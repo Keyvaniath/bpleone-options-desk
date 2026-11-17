@@ -31,11 +31,13 @@
     'flow-replay': 'options flow', 'big-bets': 'large options trades',
     'gex': 'dealer gamma exposure (GEX)', 'gex-pro': 'dealer gamma exposure (GEX)', 'opex-tracker': 'options-expiry positioning',
     'moc-imbalance': 'market-on-close imbalances', 'etf-flows': 'ETF creation/redemption flows',
-    'crypto-derivatives': 'crypto funding / open interest', 'halt-tracker': 'trading-halt feed',
+    'halt-tracker': 'trading-halt feed',
     'sweep-counter': 'options sweeps', 'liquidity-health': 'venue liquidity', 'opex': 'options-expiry positioning',
     'tape': 'the time-and-sales tape', 'trade-tape': 'the time-and-sales tape',
-    'strike-chaser': 'options volume / unusual activity', 'sector-flow': 'sector fund flows',
-    'sentiment-heat': 'social/news sentiment scoring', 'daily-stats': 'market-internals & options stats',
+    'strike-chaser': 'options volume / unusual activity',
+    // Pass 357: crypto-derivatives (OKX funding + open interest, pass 340), daily-stats and sector-flow (Worker quotes and
+    // bars, passes 280-283) and sentiment-heat (a keyword model over real Finnhub headlines, described on the page) are
+    // real; they still carried "Illustrative sample, not live" over real numbers. A page is listed only while simulated.
     'iv-skew': 'the implied-volatility surface (this page always draws a modeled smile, never a real chain)'
   };
 

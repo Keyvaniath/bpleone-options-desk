@@ -8,7 +8,7 @@
    you shouldn't repeat.
 
    Scoring criteria (each worth 1 point):
-     1. Conviction >= 65%
+     1. Defined risk at entry: a stop and a dollar risk were set (pass 357; was "conviction >= 65%")
      2. Source quality was good at entry (≥ 55%)
      3. Pattern recall hit rate was favorable (≥ 50%)
      4. No earnings crossed during hold
@@ -28,14 +28,15 @@
   function scoreTrade(trade) {
     if (!trade) return { stars: 0, criteria: {}, qualityIdx: 0 };
     const c = {
-      conviction: false,
+      definedRisk: false,
       sourceQuality: false,
       patternRecall: false,
       earningsClear: false,
       sizeAppropriate: false
     };
-    // 1. Conviction at entry
-    c.conviction = (trade.conviction || 0) >= 0.65;
+    // 1. Defined risk at entry: a stop and a dollar risk were set before the trade. Pass 357: this was "conviction at
+    // entry >= 65%", which rewarded the brain's confidence; on the live record its most confident calls hit LESS often.
+    c.definedRisk = typeof trade.stop === 'number' && isFinite(trade.stop) && trade.stop > 0 && (trade.riskDollars || 0) > 0;
     // 2. Source quality (use what's recorded; approximate)
     if (trade.priceSource && trade.priceSource.indexOf('stale') === -1) c.sourceQuality = true;
     // 3. Pattern recall — try to look up via PatternRecall if available
