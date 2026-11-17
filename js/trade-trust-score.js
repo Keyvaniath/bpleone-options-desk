@@ -37,7 +37,8 @@
 
 (function () {
   const TIER_THRESHOLDS = [
-    { min: 90, tier: 'green',  label: 'GREEN LIGHT',   color: '#10b981' },
+    // Pass 357: the score counts data/process penalties; "GREEN LIGHT" read as "go trade" on no-pick days.
+    { min: 90, tier: 'green',  label: 'CHECKS CLEAN',  color: '#10b981' },
     { min: 75, tier: 'amber',  label: 'TRUST BUT VERIFY', color: '#00d4ff' },
     { min: 60, tier: 'caution', label: 'REDUCED SIZE',  color: '#f59e0b' },
     { min: 40, tier: 'warn',   label: 'PAPER ONLY',    color: '#f59e0b' },
