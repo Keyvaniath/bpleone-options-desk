@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
-<link rel="stylesheet" href="css/style.css?v=v244">
+<link rel="stylesheet" href="css/style.css?v=v245">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
@@ -48,8 +48,8 @@
     <div class="card-header"><div class="card-title">⚙ Trade Parameters</div></div>
     <div class="input-row">
       <label>Account Size $</label><input type="number" id="account" value="50000">
-      <label>Model P(win) %</label><input type="number" id="prob" value="65" min="50" max="95">
-      <label>Win R-multiple</label><input type="number" id="winR" value="2.0" step="0.1">
+      <label>Win rate you have MEASURED %</label><input type="number" id="prob" value="50" min="1" max="99">
+      <label>Average win (R, measured)</label><input type="number" id="winR" value="1.0" step="0.1">
       <label>Loss R-multiple</label><input type="number" id="lossR" value="1.0" step="0.1">
       <label>Confidence Cap</label><select id="cap" style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text-primary);font-family:var(--font-mono);">
         <option value="0.05">5% max</option>
@@ -88,16 +88,16 @@
     <div class="card-header"><div class="card-title">🧠 Sizing rules of thumb</div></div>
     <div class="grid grid-3" style="gap:18px;">
       <div>
-        <div style="font-weight:700;color:var(--red);margin-bottom:4px;">Model 50-55%</div>
-        <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">Model has no opinion. Skip. Don't risk capital where the model can't add an edge.</div>
+        <div style="font-weight:700;color:var(--red);margin-bottom:4px;">No measured edge</div>
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">Kelly says zero. A model&rsquo;s confidence is not a measured win rate: the desk&rsquo;s brain&rsquo;s most confident calls hit less often on its live record.</div>
       </div>
       <div>
-        <div style="font-weight:700;color:var(--accent);margin-bottom:4px;">Model 55-70%</div>
-        <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">Modest size: 0.5-1.5% of account at ¼ Kelly. The model has an edge but isn't certain.</div>
+        <div style="font-weight:700;color:var(--accent);margin-bottom:4px;">A measured edge</div>
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">Use the win rate and payoff from your own graded record (dozens of independent trades), at &frac14; Kelly or less.</div>
       </div>
       <div>
-        <div style="font-weight:700;color:var(--green);margin-bottom:4px;">Model 70%+</div>
-        <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">Size up: 1.5-2.5% at ¼ Kelly. Highest expected R. Still respect the cap.</div>
+        <div style="font-weight:700;color:var(--green);margin-bottom:4px;">Always</div>
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">Cap any single trade at 1-2% of the account at risk, measured from the stop, whatever Kelly says.</div>
       </div>
     </div>
   </div>
@@ -105,13 +105,13 @@
 
 <div id="site-footer"></div>
 
-<script src="js/data-provider.js?v=v244"></script>
-<script src="js/ai-client.js?v=v244"></script>
-<script src="js/app.js?v=v244"></script>
-<script src="js/notify.js?v=v244"></script>
-<script src="js/live.js?v=v244"></script>
-<script src="js/model.js?v=v244"></script>
-<script src="js/charts.js?v=v244"></script>
+<script src="js/data-provider.js?v=v245"></script>
+<script src="js/ai-client.js?v=v245"></script>
+<script src="js/app.js?v=v245"></script>
+<script src="js/notify.js?v=v245"></script>
+<script src="js/live.js?v=v245"></script>
+<script src="js/model.js?v=v245"></script>
+<script src="js/charts.js?v=v245"></script>
 <script>
 buildNav('risk-sizer-pro');
 
@@ -126,7 +126,8 @@ let curveChart;
 function paint() {
   const account = +document.getElementById('account').value || 50000;
   const p = +document.getElementById('prob').value / 100;
-  const winR = +document.getElementById('winR').value || 2.0;
+  // Pass 357: defaults describe NO edge (50% wins, 1:1), so the page opens on Kelly = 0 until a measured record is entered.
+  const winR = +document.getElementById('winR').value || 1.0;
   const lossR = +document.getElementById('lossR').value || 1.0;
   const cap = +document.getElementById('cap').value;
 
@@ -180,7 +181,7 @@ function paint() {
   curveChart = new Chart(document.getElementById('curveChart').getContext('2d'), {
     type: 'line',
     data: { labels, datasets: [{ label: '¼ Kelly Position Size %', data, borderColor: 'rgba(16,185,129,1)', backgroundColor: 'rgba(16,185,129,0.08)', fill: true, borderWidth: 2, pointRadius: 4, tension: 0.2 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { title: { display: true, text: 'Model P(win) %', color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#9ca3af' } }, y: { title: { display: true, text: 'Account risk %', color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7280', callback: v => v.toFixed(1) + '%' } } } }
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { title: { display: true, text: 'Win rate %', color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#9ca3af' } }, y: { title: { display: true, text: 'Account risk %', color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7280', callback: v => v.toFixed(1) + '%' } } } }
   });
 }
 

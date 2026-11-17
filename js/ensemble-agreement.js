@@ -130,7 +130,9 @@
   // Multiplier for downstream sizing: amplify when all agree, shrink when split
   function sizeMultiplier(score) {
     if (score == null) return 1.0;
-    if (score >= 0.85) return 1.10;  // small amplification for strong agreement
+    // Pass 357: never ABOVE 1.0. Agreement between models is still the model's confidence, and on the desk's live record
+    // its most confident calls hit LESS often (pass 333); a strong-agreement 1.10x amplification sized up on it.
+    if (score >= 0.85) return 1.00;
     if (score >= 0.65) return 1.00;
     if (score >= 0.45) return 0.75;
     return 0.40;

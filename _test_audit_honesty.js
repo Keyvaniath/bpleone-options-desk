@@ -333,6 +333,13 @@ t('live bar history is long enough for the 50-day inputs (60 bars, not 40)', /co
 t('Brain Health / Pro: an empty new browser is not DEGRADED, and lazy modules are not CRITICAL while loading', /checks\.empty\+\+/.test(read('brain-health.html')) && /◌ NEW BROWSER/.test(read('brain-health.html')) && /const settling = \(Date\.now\(\) - PAGE_T0\) < 10000;/.test(read('brain-health-pro.html')));
 t('the sample banner is not stamped on real-data pages (crypto-derivatives, daily-stats, sector-flow, sentiment-heat)', !/'(crypto-derivatives|daily-stats|sector-flow|sentiment-heat)':/.test(read('js/sample-data-banner.js')));
 t('the risk guide never sizes or picks strikes from the brain’s confidence, and its options arithmetic is per 100 shares', !/Model probability ≥ <strong>65%/.test(read('how-to-make-money.html')) && !/buy <strong>65 contracts<\/strong>/.test(read('how-to-make-money.html')) && /\$120 a contract/.test(read('how-to-make-money.html')) && !/Conviction 75%\+ → can go further OTM/.test(read('how-to-make-money.html')) && !/auto-feeds the brain/.test(read('how-to-make-money.html')));
+(function () {
+  // Pass 357 (part 2): no page tells readers to size up on the model's confidence or a confidence tier.
+  const sizeUp = /(size up on high-confidence|could size up|size up on conviction|amplify size 1\.10|Size up: 1\.5-2\.5%|Trade these with full size|Full conviction sizing|High-conviction\. Full size)/;
+  const offenders = fs6h.readdirSync(__dirname).filter(f => f.endsWith('.html') && f !== 'audit-log.html' && sizeUp.test(read(f)));
+  t('no page sizes up on model confidence (' + (offenders.join(', ') || 'none') + ')', !offenders.length && /if \(score >= 0\.85\) return 1\.00;/.test(read('js/ensemble-agreement.js')));
+  t('ML Status: an untrained browser model is NEW, not NEEDS ATTENTION; accuracy graded against drift, not 50%', /◌ NEW BROWSER/.test(read('ml-status.html')) && !/above random baseline/.test(read('ml-status.html')));
+})();
 t('trade quality gives no star for confidence (a stop + dollar risk instead)', /c\.definedRisk = /.test(read('js/trade-quality-scorer.js')) && !/c\.conviction = \(trade\.conviction/.test(read('js/trade-quality-scorer.js')));
 t('Brain Hub explains the lean, shows the echo, and says when the inputs do not explain it', /function loadLean\(\)/.test(read('brain-hub.html')) && /the inputs barely explain today/.test(read('brain-hub.html')) && /'\/brain\/lean'/.test(read('brain-hub.html')) && /if \(path === '\/brain\/lean'\)/.test(read('worker/src/index.js')));
 
