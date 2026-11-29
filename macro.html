@@ -12,7 +12,14 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
   <link rel="canonical" href="https://options.bpleone.com/macro.html">
-  <meta name="description" content="Macro Dashboard — part of the bpleone options & technical-analysis trading desk, with a self-learning brain that grades its own edge honestly vs market drift.">
+  <meta name="description" content="Macro dashboard from real quotes: Treasury yields and spreads, the dollar, commodities, world equities, the week's US economic calendar and a transparent risk-on/risk-off read.">
+<style>
+.mc-strip { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:24px; }
+.mc-tile { padding:12px 14px; }
+.mc-name { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.3px; }
+.mc-via { font-family:var(--font-mono); font-size:10px; opacity:.8; }
+.mc-px { font-size:20px; font-weight:700; margin-top:4px; }
+</style>
 </head>
 <body>
 <div id="site-nav"></div>
@@ -20,169 +27,87 @@
 <div class="container">
   <div class="page-header">
     <div>
-      <div class="page-title">Macro Dashboard</div>
-      <div class="page-subtitle">Rates · FX · Commodities · Global indices · Central banks · <span id="market-clock">--</span></div>
-    </div>
-    <div class="filter-group">
-      <button class="filter-btn active">Live</button>
-      <button class="filter-btn">1D</button>
-      <button class="filter-btn">1W</button>
-      <button class="filter-btn">1M</button>
-      <button class="filter-btn">YTD</button>
+      <div class="page-title">Macro Dashboard <span class="feat-badge feat-live" style="vertical-align:middle;">REAL</span></div>
+      <div class="page-subtitle">Rates, the dollar, commodities and world equities from real quotes (Yahoo via the desk&rsquo;s Worker, delayed ~15 min; ETFs stand in where an index or future has no free feed) · <span id="market-clock">--</span></div>
     </div>
   </div>
 
-  <div class="demo-banner"><span class="icon">⚠</span><div><strong>Demo data on this page.</strong> Real DXY / yields / commodities / FX need an FX + futures feed. Values below are illustrative. Required upgrade: <span class="req">Polygon Forex/Futures or paid Finnhub tier + FRED API</span>. <a href="settings.html">Configure provider →</a></div></div>
+  <!-- Pass 359: this page was a mock-up frozen in mid-2024 (that year's index levels and Fed rate, a May CPI print, a
+       random gold/oil chart). Every number below now comes from /brain/quotes, /brain/history (via js/daily-history.js)
+       or the desk's economic calendar (js/econ-feed.js); a missing feed shows a dash, never an invented value. -->
 
-  <!-- Global indices strip -->
-  <div class="grid grid-12" style="margin-bottom:24px;">
-    <div class="card col-2"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;">S&P 500</div><div class="mono" style="font-size:20px;font-weight:700;margin-top:4px;">5,621.84</div><div class="mono green-text" style="font-size:12px;">+0.85%</div></div>
-    <div class="card col-2"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;">Nasdaq 100</div><div class="mono" style="font-size:20px;font-weight:700;margin-top:4px;">19,847</div><div class="mono green-text" style="font-size:12px;">+1.12%</div></div>
-    <div class="card col-2"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;">FTSE 100</div><div class="mono" style="font-size:20px;font-weight:700;margin-top:4px;">8,412</div><div class="mono red-text" style="font-size:12px;">-0.18%</div></div>
-    <div class="card col-2"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;">DAX</div><div class="mono" style="font-size:20px;font-weight:700;margin-top:4px;">18,924</div><div class="mono green-text" style="font-size:12px;">+0.42%</div></div>
-    <div class="card col-2"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;">Nikkei 225</div><div class="mono" style="font-size:20px;font-weight:700;margin-top:4px;">38,420</div><div class="mono green-text" style="font-size:12px;">+0.68%</div></div>
-    <div class="card col-2"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;">Hang Seng</div><div class="mono" style="font-size:20px;font-weight:700;margin-top:4px;">19,242</div><div class="mono red-text" style="font-size:12px;">-0.84%</div></div>
-  </div>
+  <div class="mc-strip" id="mcIndices"></div>
 
-  <!-- Yield curve + rates -->
   <div class="grid grid-12" style="margin-bottom:24px;">
     <div class="card col-7">
       <div class="card-header">
-        <div class="card-title">📉 US Treasury Yield Curve</div>
-        <div style="font-size:12px;color:var(--text-muted);">2s10s: <span class="mono yellow-text">+18 bps</span> · 3m10y: <span class="mono yellow-text">-96 bps</span></div>
+        <div class="card-title">📉 US Treasury yields</div>
+        <div style="font-size:12px;color:var(--text-muted);" id="mcSpreads">—</div>
       </div>
       <div class="chart-container"><canvas id="curveChart"></canvas></div>
+      <div style="font-size:11px;color:var(--text-muted);line-height:1.5;margin-top:8px;">13-week, 5-, 10- and 30-year yields (CBOE Treasury indices). Today against one month ago; a 2-year yield has no free feed here, so the spreads shown are 3m10y and 5s30s.</div>
     </div>
     <div class="card col-5">
-      <div class="card-header"><div class="card-title">🏦 Central Bank Rates</div></div>
+      <div class="card-header"><div class="card-title">🏦 Rates and policy</div></div>
       <table>
-        <thead><tr><th>Bank</th><th>Rate</th><th>Next Mtg</th><th>Mkt-Implied</th></tr></thead>
-        <tbody>
-          <tr><td>🇺🇸 Fed (FFR)</td><td class="mono">5.25-5.50%</td><td>Jun 18-19</td><td class="yellow-text">Hold</td></tr>
-          <tr><td>🇪🇺 ECB</td><td class="mono">3.50%</td><td>Jun 06</td><td class="green-text">-25 bps</td></tr>
-          <tr><td>🇬🇧 BoE</td><td class="mono">4.50%</td><td>Jun 20</td><td class="yellow-text">Hold</td></tr>
-          <tr><td>🇯🇵 BoJ</td><td class="mono">0.50%</td><td>Jun 14</td><td class="yellow-text">Hold</td></tr>
-          <tr><td>🇨🇭 SNB</td><td class="mono">1.50%</td><td>Jun 20</td><td class="green-text">-25 bps</td></tr>
-          <tr><td>🇨🇦 BoC</td><td class="mono">4.75%</td><td>Jun 05</td><td class="green-text">-25 bps</td></tr>
-          <tr><td>🇦🇺 RBA</td><td class="mono">4.35%</td><td>Jun 18</td><td class="yellow-text">Hold</td></tr>
-          <tr><td>🇨🇳 PBoC (1Y LPR)</td><td class="mono">3.45%</td><td>Jun 20</td><td class="green-text">-10 bps</td></tr>
-        </tbody>
+        <thead><tr><th>Measure</th><th>Level</th><th>1D</th><th>1M</th></tr></thead>
+        <tbody id="mcRates"><tr><td colspan="4" style="color:var(--text-muted);">Loading…</td></tr></tbody>
       </table>
+      <div style="font-size:11px;color:var(--text-muted);line-height:1.5;margin-top:8px;">The 13-week bill tracks where the market expects the Fed&rsquo;s policy rate to sit; changes are in basis points.</div>
     </div>
   </div>
 
-  <!-- FX -->
   <div class="grid grid-12" style="margin-bottom:24px;">
     <div class="card col-6">
-      <div class="card-header"><div class="card-title">💱 FX Majors</div></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Pair</th><th>Last</th><th>1D %</th><th>5D %</th><th>YTD %</th><th>1Y Range</th></tr></thead>
-          <tbody>
-            <tr><td class="symbol">DXY</td><td>104.42</td><td class="red-text">-0.32%</td><td class="red-text">-1.18%</td><td class="green-text">+2.84%</td><td>100.6 — 106.5</td></tr>
-            <tr><td class="symbol">EUR/USD</td><td>1.0842</td><td class="green-text">+0.28%</td><td class="green-text">+0.92%</td><td class="red-text">-1.84%</td><td>1.05 — 1.12</td></tr>
-            <tr><td class="symbol">GBP/USD</td><td>1.2682</td><td class="green-text">+0.42%</td><td class="green-text">+1.24%</td><td class="green-text">+0.42%</td><td>1.21 — 1.32</td></tr>
-            <tr><td class="symbol">USD/JPY</td><td>156.42</td><td class="green-text">+0.18%</td><td class="green-text">+0.84%</td><td class="green-text">+10.42%</td><td>140 — 161</td></tr>
-            <tr><td class="symbol">USD/CHF</td><td>0.9024</td><td class="red-text">-0.21%</td><td class="red-text">-0.68%</td><td class="green-text">+7.12%</td><td>0.84 — 0.92</td></tr>
-            <tr><td class="symbol">AUD/USD</td><td>0.6624</td><td class="green-text">+0.32%</td><td class="green-text">+1.02%</td><td class="red-text">-2.84%</td><td>0.63 — 0.69</td></tr>
-            <tr><td class="symbol">USD/CAD</td><td>1.3624</td><td class="red-text">-0.18%</td><td class="red-text">-0.42%</td><td class="green-text">+2.84%</td><td>1.32 — 1.39</td></tr>
-            <tr><td class="symbol">USD/CNY</td><td>7.2342</td><td class="green-text">+0.04%</td><td class="green-text">+0.12%</td><td class="green-text">+1.84%</td><td>7.10 — 7.32</td></tr>
-            <tr><td class="symbol">USD/MXN</td><td>17.82</td><td class="red-text">-0.42%</td><td class="red-text">-1.24%</td><td class="green-text">+4.82%</td><td>16.30 — 18.50</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <div class="card-header"><div class="card-title">💱 Dollar and currencies (ETFs)</div></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Asset</th><th>Via</th><th>Last</th><th>1D</th><th>1M</th><th>1Y range</th></tr></thead>
+        <tbody id="mcFx"></tbody>
+      </table></div>
     </div>
-
     <div class="card col-6">
-      <div class="card-header"><div class="card-title">🛢️ Commodities</div></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Asset</th><th>Last</th><th>1D %</th><th>5D %</th><th>YTD %</th><th>1Y Range</th></tr></thead>
-          <tbody>
-            <tr><td class="symbol">WTI Crude</td><td>$78.42</td><td class="green-text">+1.18%</td><td class="green-text">+2.42%</td><td class="green-text">+8.42%</td><td>$68 — $86</td></tr>
-            <tr><td class="symbol">Brent</td><td>$82.18</td><td class="green-text">+0.92%</td><td class="green-text">+2.18%</td><td class="green-text">+7.84%</td><td>$72 — $90</td></tr>
-            <tr><td class="symbol">Natural Gas</td><td>$2.42</td><td class="red-text">-1.84%</td><td class="red-text">-3.42%</td><td class="red-text">-18.42%</td><td>$1.84 — $3.42</td></tr>
-            <tr><td class="symbol">Gold</td><td>$2,398.42</td><td class="green-text">+0.55%</td><td class="green-text">+1.42%</td><td class="green-text">+16.42%</td><td>$1,820 — $2,450</td></tr>
-            <tr><td class="symbol">Silver</td><td>$28.42</td><td class="green-text">+0.84%</td><td class="green-text">+2.18%</td><td class="green-text">+18.42%</td><td>$22 — $32</td></tr>
-            <tr><td class="symbol">Copper</td><td>$4.62</td><td class="green-text">+1.24%</td><td class="green-text">+3.84%</td><td class="green-text">+12.42%</td><td>$3.80 — $5.20</td></tr>
-            <tr><td class="symbol">Platinum</td><td>$982</td><td class="green-text">+0.42%</td><td class="green-text">+1.24%</td><td class="green-text">+8.42%</td><td>$880 — $1,080</td></tr>
-            <tr><td class="symbol">Wheat</td><td>$6.42</td><td class="red-text">-0.42%</td><td class="green-text">+1.84%</td><td class="green-text">+12.42%</td><td>$5.40 — $7.20</td></tr>
-            <tr><td class="symbol">Cocoa</td><td>$8,420</td><td class="green-text">+2.42%</td><td class="green-text">+5.84%</td><td class="green-text">+98.42%</td><td>$3,200 — $11,200</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <div class="card-header"><div class="card-title">🛢️ Commodities (ETFs)</div></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Asset</th><th>Via</th><th>Last</th><th>1D</th><th>1M</th><th>1Y range</th></tr></thead>
+        <tbody id="mcCmdty"></tbody>
+      </table></div>
     </div>
   </div>
 
-  <!-- DXY chart + Gold/oil chart -->
   <div class="grid grid-12" style="margin-bottom:24px;">
     <div class="card col-6">
-      <div class="card-header"><div class="card-title">💵 DXY (Dollar Index) · 60d</div></div>
+      <div class="card-header"><div class="card-title">💵 Dollar (UUP) · last 60 sessions</div></div>
       <div class="chart-container"><canvas id="dxyChart"></canvas></div>
     </div>
     <div class="card col-6">
-      <div class="card-header"><div class="card-title">🥇 Gold vs Oil · 60d (Normalized)</div></div>
+      <div class="card-header"><div class="card-title">🥇 Gold vs oil · last 60 sessions (start = 100)</div></div>
       <div class="chart-container"><canvas id="goldOilChart"></canvas></div>
     </div>
   </div>
 
-  <!-- Macro calendar -->
-  <div class="card mb-16" style="margin-bottom:24px;">
+  <div class="card" style="margin-bottom:24px;">
     <div class="card-header">
-      <div class="card-title">📅 Macro Calendar · Next 5 Days</div>
-      <div class="filter-group">
-        <button class="filter-btn active">All</button>
-        <button class="filter-btn">High Impact</button>
-        <button class="filter-btn">USD</button>
-        <button class="filter-btn">EUR</button>
-      </div>
+      <div class="card-title">📅 This week&rsquo;s economic calendar (US, high and medium impact)</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);" id="mcCalSrc">—</div>
     </div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Date</th><th>Time ET</th><th>Country</th><th>Event</th><th>Impact</th><th>Forecast</th><th>Prior</th><th>Actual</th></tr></thead>
-        <tbody>
-          <tr><td>Wed 5/14</td><td>08:30</td><td>🇺🇸 US</td><td><strong>CPI YoY</strong></td><td><span class="pill block">HIGH</span></td><td>3.1%</td><td>3.2%</td><td>—</td></tr>
-          <tr><td>Wed 5/14</td><td>08:30</td><td>🇺🇸 US</td><td>Core CPI MoM</td><td><span class="pill block">HIGH</span></td><td>0.3%</td><td>0.4%</td><td>—</td></tr>
-          <tr><td>Wed 5/14</td><td>10:00</td><td>🇪🇺 EU</td><td>GDP QoQ Prelim</td><td><span class="pill sweep">MED</span></td><td>0.3%</td><td>0.4%</td><td>—</td></tr>
-          <tr><td>Thu 5/15</td><td>08:30</td><td>🇺🇸 US</td><td><strong>Retail Sales MoM</strong></td><td><span class="pill block">HIGH</span></td><td>0.4%</td><td>0.7%</td><td>—</td></tr>
-          <tr><td>Thu 5/15</td><td>08:30</td><td>🇺🇸 US</td><td>Initial Jobless Claims</td><td><span class="pill sweep">MED</span></td><td>220k</td><td>231k</td><td>—</td></tr>
-          <tr><td>Thu 5/15</td><td>08:30</td><td>🇺🇸 US</td><td>PPI MoM</td><td><span class="pill sweep">MED</span></td><td>0.3%</td><td>0.2%</td><td>—</td></tr>
-          <tr><td>Thu 5/15</td><td>09:15</td><td>🇺🇸 US</td><td>Industrial Production</td><td><span class="pill sweep">MED</span></td><td>0.2%</td><td>0.4%</td><td>—</td></tr>
-          <tr><td>Fri 5/16</td><td>08:30</td><td>🇺🇸 US</td><td>Building Permits</td><td><span class="pill sweep">MED</span></td><td>1.48M</td><td>1.47M</td><td>—</td></tr>
-          <tr><td>Fri 5/16</td><td>10:00</td><td>🇺🇸 US</td><td>UMich Sentiment Prelim</td><td><span class="pill sweep">MED</span></td><td>76.5</td><td>77.2</td><td>—</td></tr>
-          <tr><td>Mon 5/19</td><td>21:00</td><td>🇨🇳 CN</td><td>1Y Loan Prime Rate</td><td><span class="pill block">HIGH</span></td><td>3.35%</td><td>3.45%</td><td>—</td></tr>
-        </tbody>
-      </table>
-    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Day</th><th>Time ET</th><th>Event</th><th>Impact</th><th>Forecast</th><th>Prior</th></tr></thead>
+      <tbody id="mcCal"><tr><td colspan="6" style="color:var(--text-muted);">Loading…</td></tr></tbody>
+    </table></div>
   </div>
 
-  <!-- Risk-on / Risk-off + ETF flows -->
   <div class="grid grid-12">
-    <div class="card col-6">
-      <div class="card-header"><div class="card-title">⚖️ Risk-On / Risk-Off Gauge</div></div>
-      <div style="text-align:center;padding:14px;">
-        <svg viewBox="0 0 220 120" style="width:100%;max-width:280px;">
-          <defs>
-            <linearGradient id="rorroGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stop-color="#ef4444"/>
-              <stop offset="50%" stop-color="#f59e0b"/>
-              <stop offset="100%" stop-color="#10b981"/>
-            </linearGradient>
-          </defs>
-          <path d="M 30 100 A 80 80 0 0 1 190 100" fill="none" stroke="url(#rorroGrad)" stroke-width="16" stroke-linecap="round"/>
-          <line x1="110" y1="100" x2="166" y2="58" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="110" cy="100" r="6" fill="#fff"/>
-          <text x="40" y="115" fill="#ef4444" font-family="Inter" font-size="10">RISK OFF</text>
-          <text x="155" y="115" fill="#10b981" font-family="Inter" font-size="10">RISK ON</text>
-        </svg>
-        <div class="mono green-text" style="font-size:42px;font-weight:800;margin-top:6px;">68</div>
-        <div style="font-size:13px;color:var(--green);">Risk-On Regime</div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:10px;line-height:1.6;">Composite: VIX low, HYG / IEF tight, SPX/USD up, gold flat, copper up, BTC up. Bias: growth equities, EM, credit.</div>
+    <div class="card col-5">
+      <div class="card-header"><div class="card-title">⚖️ Risk-on / risk-off, last month</div></div>
+      <div style="text-align:center;padding:8px 0 4px;">
+        <div class="mono" id="mcRiskScore" style="font-size:40px;font-weight:800;">—</div>
+        <div id="mcRiskLabel" style="font-size:13px;font-weight:700;">—</div>
       </div>
+      <div id="mcRiskParts" style="font-size:12px;line-height:1.7;"></div>
+      <div style="font-size:11px;color:var(--text-muted);line-height:1.5;margin-top:8px;">Five plain readings of the last 21 sessions, one point each. It describes the recent tape; it is not a forecast or a signal.</div>
     </div>
-
-    <div class="card col-6">
-      <div class="card-header"><div class="card-title">📊 Cross-Asset 1-Month % Move</div></div>
+    <div class="card col-7">
+      <div class="card-header"><div class="card-title">📊 Cross-asset move, last 21 sessions</div></div>
       <div class="chart-container"><canvas id="crossAssetChart"></canvas></div>
     </div>
   </div>
@@ -194,61 +119,162 @@
 <script src="js/notify.js?v=v246"></script>
 <script src="js/charts.js?v=v246"></script>
 <script src="js/live.js?v=v246"></script>
+<script src="js/daily-history.js?v=v246"></script>
+<script src="js/econ-feed.js?v=v246"></script>
 <script>
 buildNav('macro');
-document.addEventListener('DOMContentLoaded', () => {
-  // Yield curve
-  new Chart(document.getElementById('curveChart'), {
-    type:'line',
-    data: {
-      labels:['1M','3M','6M','1Y','2Y','3Y','5Y','7Y','10Y','20Y','30Y'],
-      datasets: [
-        { label:'Today',    data:[5.32,5.18,5.04,4.84,4.42,4.32,4.18,4.20,4.22,4.48,4.42], borderColor:'#00d4ff', borderWidth:2.5, tension:0.3, pointRadius:4, pointBackgroundColor:'#00d4ff' },
-        { label:'1Wk Ago',  data:[5.34,5.20,5.08,4.88,4.46,4.34,4.22,4.24,4.26,4.52,4.46], borderColor:'rgba(0,212,255,0.4)', borderWidth:1.5, tension:0.3, pointRadius:0, borderDash:[3,3] },
-        { label:'1Mo Ago',  data:[5.40,5.30,5.14,4.94,4.58,4.42,4.34,4.36,4.36,4.62,4.54], borderColor:'rgba(100,116,139,0.6)', borderWidth:1.5, tension:0.3, pointRadius:0, borderDash:[4,3] },
-        { label:'1Y Ago',   data:[5.52,5.48,5.42,5.18,4.82,4.62,4.42,4.40,4.32,4.58,4.42], borderColor:'rgba(239,68,68,0.6)', borderWidth:1.5, tension:0.3, pointRadius:0, borderDash:[6,4] }
-      ]
-    },
-    options: { ...baseOptions(true), scales: { ...baseOptions().scales, y: { ...baseOptions().scales.y, ticks: { ...baseOptions().scales.y.ticks, callback: v => v + '%' }}}}
-  });
+(function () {
+  const W = (window.WorkerBridge && WorkerBridge.getUrl && WorkerBridge.getUrl()) || 'https://bpleone-brain-worker.brandonpleone.workers.dev';
+  const $ = id => document.getElementById(id);
+  const MINUS = '−';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const INDICES = [['SPY', 'S&P 500'], ['QQQ', 'Nasdaq 100'], ['DIA', 'Dow'], ['IWM', 'Russell 2000'], ['EWU', 'UK'], ['EWG', 'Germany'], ['EWJ', 'Japan'], ['EWH', 'Hong Kong']];
+  const YIELDS = [['IRX', '13-week bill'], ['FVX', '5-year'], ['TNX', '10-year'], ['TYX', '30-year']];
+  const FX = [['UUP', 'US dollar'], ['FXE', 'Euro'], ['FXY', 'Japanese yen'], ['FXB', 'British pound'], ['FXC', 'Canadian dollar']];
+  const CMDTY = [['USO', 'WTI crude'], ['BNO', 'Brent crude'], ['UNG', 'Natural gas'], ['GLD', 'Gold'], ['SLV', 'Silver'], ['CPER', 'Copper'], ['PPLT', 'Platinum'], ['WEAT', 'Wheat']];
+  const CROSS = [['SPY', 'S&P 500'], ['QQQ', 'Nasdaq'], ['EFA', 'Developed ex-US'], ['EEM', 'Emerging'], ['LQD', 'IG bonds'], ['HYG', 'HY bonds'], ['TLT', 'Long Treasuries'], ['GLD', 'Gold'], ['SLV', 'Silver'], ['CPER', 'Copper'], ['USO', 'Oil'], ['UNG', 'Nat gas'], ['UUP', 'Dollar'], ['FXE', 'Euro'], ['FXY', 'Yen'], ['BTC', 'Bitcoin'], ['ETH', 'Ether']];
+  const EXTRA = ['VIX', 'IEF'];
+  const ALL = [...new Set([].concat(INDICES, YIELDS, FX, CMDTY, CROSS).map(x => x[0]).concat(EXTRA))];
 
-  // DXY
-  renderPriceChart('dxyChart', 104, 60);
+  const pctTxt = (v, dp) => v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : MINUS) + Math.abs(v).toFixed(dp == null ? 2 : dp) + '%';
+  const cls = v => v == null || !isFinite(v) ? '' : v >= 0 ? 'green-text' : 'red-text';
+  const bpsTxt = v => { if (v == null || !isFinite(v)) return '—'; const r = Math.round(v); return r === 0 ? '0 bp' : (r > 0 ? '+' : MINUS) + Math.abs(r) + ' bp'; };
+  const pxTxt = v => v == null || !isFinite(v) ? '—' : v >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 0 }) : v.toFixed(2);
 
-  // Gold vs Oil normalized
-  const n = 60;
-  const gold = [100]; const oil = [100];
-  for (let i = 1; i < n; i++) {
-    gold.push(+(gold[i-1] * (1 + (Math.random() - 0.48) * 0.012)).toFixed(2));
-    oil.push (+(oil[i-1]  * (1 + (Math.random() - 0.50) * 0.020)).toFixed(2));
+  let Q = {}, H = {};
+  // A history is used only when its last close agrees with the live quote (yields within 0.15 points, prices within
+  // 4%): before worker pass-335 the history route asked Yahoo for "TNX" rather than "^TNX", a different symbol.
+  function hist(sym) {
+    const h = H[sym], q = Q[sym];
+    if (!h || !h.length) return null;
+    if (q && q.last > 0) {
+      const last = h[h.length - 1].c;
+      const yieldSym = YIELDS.some(y => y[0] === sym);
+      if (yieldSym ? Math.abs(last - q.last) > 0.15 : Math.abs(last / q.last - 1) > 0.04) return null;
+    }
+    return h;
   }
-  new Chart(document.getElementById('goldOilChart'), {
-    type:'line',
-    data: { labels: Array.from({length:n}, (_,i) => 'D'+(i+1)), datasets: [
-      { label:'Gold', data:gold, borderColor:'#f59e0b', borderWidth:2.5, tension:0.3, pointRadius:0, fill:false },
-      { label:'Oil',  data:oil,  borderColor:'#00d4ff', borderWidth:2.5, tension:0.3, pointRadius:0, fill:false }
-    ]},
-    options: { ...baseOptions(true), scales: { ...baseOptions().scales, y: { ...baseOptions().scales.y, ticks: { ...baseOptions().scales.y.ticks, callback: v => v.toFixed(0) }}}}
-  });
+  function back(sym, n) { const h = hist(sym); return h && h.length > n ? h[h.length - 1 - n].c : null; }
+  function chg1m(sym) { const q = Q[sym], b = back(sym, 21); return q && q.last > 0 && b > 0 ? (q.last / b - 1) * 100 : null; }
+  function range1y(sym) { const h = hist(sym); if (!h || h.length < 100) return '—'; const c = h.slice(-252).map(p => p.c); return pxTxt(Math.min(...c)) + ' — ' + pxTxt(Math.max(...c)); }
 
-  // Cross-asset
-  const ca = [
-    { a:'SPX', v: 3.2 }, { a:'NDX', v: 4.8 }, { a:'EAFE', v: 1.4 }, { a:'EM', v: 0.8 },
-    { a:'IG Bond', v: 0.4 }, { a:'HY Bond', v: 1.2 }, { a:'TLT', v: -0.8 },
-    { a:'Gold', v: 1.4 }, { a:'Silver', v: 2.2 }, { a:'Copper', v: 3.8 },
-    { a:'WTI', v: 2.4 }, { a:'NatGas', v: -3.4 },
-    { a:'DXY', v: -1.2 }, { a:'EUR', v: 0.9 }, { a:'JPY', v: 0.8 }, { a:'CNY', v: 0.1 },
-    { a:'BTC', v: 2.8 }, { a:'ETH', v: 1.9 }
-  ];
-  new Chart(document.getElementById('crossAssetChart'), {
-    type:'bar',
-    data: {
-      labels: ca.map(x => x.a),
-      datasets: [{ data: ca.map(x => x.v), backgroundColor: ca.map(x => x.v >= 0 ? '#10b981' : '#ef4444'), borderRadius: 3 }]
-    },
-    options: { ...baseOptions(), plugins: { ...baseOptions().plugins, legend: { display: false } }, scales: { ...baseOptions().scales, y: { ...baseOptions().scales.y, ticks: { ...baseOptions().scales.y.ticks, callback: v => v + '%' }}}}
-  });
-});
+  function paintIndices() {
+    $('mcIndices').innerHTML = INDICES.map(([s, name]) => {
+      const q = Q[s];
+      return '<div class="card mc-tile"><div class="mc-name">' + esc(name) + ' <span class="mc-via">' + s + '</span></div><div class="mono mc-px">' + (q ? '$' + pxTxt(q.last) : '—') + '</div><div class="mono ' + cls(q && q.changePct) + '" style="font-size:12px;">' + pctTxt(q && q.changePct) + ' <span style="color:var(--text-muted);">· 1M ' + pctTxt(chg1m(s), 1) + '</span></div></div>';
+    }).join('');
+  }
+  let curveChart = null;
+  function paintRates() {
+    const y = s => Q[s] && Q[s].last > 0 ? Q[s].last : null;
+    const rows = YIELDS.map(([s, name]) => {
+      const q = Q[s], b = back(s, 21);
+      const d1 = q && q.prevClose ? (q.last - q.prevClose) * 100 : null, m1 = q && b != null ? (q.last - b) * 100 : null;
+      return '<tr><td>' + esc(name) + '</td><td class="mono">' + (q ? q.last.toFixed(3) + '%' : '—') + '</td><td class="mono ' + cls(d1) + '">' + bpsTxt(d1) + '</td><td class="mono ' + cls(m1) + '">' + bpsTxt(m1) + '</td></tr>';
+    });
+    const s310 = y('TNX') != null && y('IRX') != null ? (y('TNX') - y('IRX')) * 100 : null;
+    const s530 = y('TYX') != null && y('FVX') != null ? (y('TYX') - y('FVX')) * 100 : null;
+    rows.push('<tr><td>3m10y spread</td><td class="mono">' + bpsTxt(s310) + '</td><td></td><td></td></tr>');
+    rows.push('<tr><td>5s30s spread</td><td class="mono">' + bpsTxt(s530) + '</td><td></td><td></td></tr>');
+    const v = Q.VIX;
+    rows.push('<tr><td>Volatility (VIX)</td><td class="mono">' + (v ? v.last.toFixed(2) : '—') + '</td><td class="mono ' + cls(v && -v.changePct) + '">' + pctTxt(v && v.changePct, 1) + '</td><td class="mono">' + pctTxt(chg1m('VIX'), 1) + '</td></tr>');
+    $('mcRates').innerHTML = rows.join('');
+    $('mcSpreads').innerHTML = '3m10y: <span class="mono">' + bpsTxt(s310) + '</span> · 5s30s: <span class="mono">' + bpsTxt(s530) + '</span>';
+    const today = YIELDS.map(([s]) => y(s));
+    const ago = YIELDS.map(([s]) => back(s, 21));
+    const ds = [{ label: 'Today', data: today, borderColor: '#00d4ff', borderWidth: 2.5, tension: 0.3, pointRadius: 4, pointBackgroundColor: '#00d4ff' }];
+    if (ago.some(v => v != null)) ds.push({ label: '1 month ago', data: ago, borderColor: 'rgba(148,163,184,0.8)', borderWidth: 1.5, tension: 0.3, pointRadius: 3, borderDash: [4, 3] });
+    if (curveChart) curveChart.destroy();
+    curveChart = new Chart($('curveChart'), { type: 'line', data: { labels: YIELDS.map(x => x[1]), datasets: ds },
+      options: { ...baseOptions(true), scales: { ...baseOptions().scales, y: { ...baseOptions().scales.y, ticks: { ...baseOptions().scales.y.ticks, callback: v => v.toFixed(2) + '%' } } } } });
+  }
+  function assetRows(list) {
+    return list.map(([s, name]) => {
+      const q = Q[s], m = chg1m(s);
+      return '<tr><td class="symbol">' + esc(name) + '</td><td class="mono" style="color:var(--text-muted);">' + s + '</td><td class="mono">' + (q ? '$' + pxTxt(q.last) : '—') + '</td><td class="mono ' + cls(q && q.changePct) + '">' + pctTxt(q && q.changePct) + '</td><td class="mono ' + cls(m) + '">' + pctTxt(m, 1) + '</td><td class="mono">' + range1y(s) + '</td></tr>';
+    }).join('');
+  }
+  const charts = {};
+  function lineChart(id, sets) {
+    if (charts[id]) charts[id].destroy();
+    const n = Math.max(...sets.map(s => s.data.length));
+    charts[id] = new Chart($(id), { type: 'line', data: { labels: Array.from({ length: n }, (_, i) => i === n - 1 ? 'today' : ''), datasets: sets },
+      options: { ...baseOptions(sets.length > 1), scales: { ...baseOptions().scales, x: { ...baseOptions().scales.x, ticks: { display: false } } } } });
+  }
+  function paintCharts() {
+    const u = hist('UUP');
+    if (u) lineChart('dxyChart', [{ label: 'UUP', data: u.slice(-60).map(p => p.c), borderColor: '#00d4ff', borderWidth: 2, tension: 0.25, pointRadius: 0 }]);
+    const g = hist('GLD'), o = hist('USO');
+    if (g && o) {
+      const norm = h => { const s = h.slice(-60); return s.map(p => +(p.c / s[0].c * 100).toFixed(2)); };
+      lineChart('goldOilChart', [{ label: 'Gold (GLD)', data: norm(g), borderColor: '#f59e0b', borderWidth: 2.5, tension: 0.25, pointRadius: 0 },
+        { label: 'Oil (USO)', data: norm(o), borderColor: '#00d4ff', borderWidth: 2.5, tension: 0.25, pointRadius: 0 }]);
+    }
+    const ca = CROSS.map(([s, name]) => ({ a: name, v: chg1m(s) })).filter(x => x.v != null);
+    if (ca.length) {
+      if (charts.ca) charts.ca.destroy();
+      charts.ca = new Chart($('crossAssetChart'), { type: 'bar', data: { labels: ca.map(x => x.a), datasets: [{ data: ca.map(x => +x.v.toFixed(2)), backgroundColor: ca.map(x => x.v >= 0 ? '#10b981' : '#ef4444'), borderRadius: 3 }] },
+        options: { ...baseOptions(), plugins: { ...baseOptions().plugins, legend: { display: false } }, scales: { ...baseOptions().scales, y: { ...baseOptions().scales.y, ticks: { ...baseOptions().scales.y.ticks, callback: v => v + '%' } } } } });
+    }
+  }
+  function paintRisk() {
+    const parts = [
+      ['S&P 500 up over the month', chg1m('SPY'), v => v > 0],
+      ['VIX below 20', Q.VIX ? Q.VIX.last : null, v => v < 20, v => v.toFixed(1)],
+      ['High-yield bonds beat Treasuries', chg1m('HYG') != null && chg1m('IEF') != null ? chg1m('HYG') - chg1m('IEF') : null, v => v > 0],
+      ['Copper beat gold', chg1m('CPER') != null && chg1m('GLD') != null ? chg1m('CPER') - chg1m('GLD') : null, v => v > 0],
+      ['Dollar weaker', chg1m('UUP'), v => v < 0]
+    ];
+    const known = parts.filter(p => p[1] != null);
+    if (known.length < 4) { $('mcRiskScore').textContent = '—'; $('mcRiskLabel').textContent = 'waiting for prices'; return; }
+    const score = known.filter(p => p[2](p[1])).length;
+    $('mcRiskScore').textContent = score + ' / ' + known.length;
+    const on = score >= Math.ceil(known.length * 0.8), off = score <= Math.floor(known.length * 0.2);
+    $('mcRiskLabel').textContent = on ? 'Risk-on' : off ? 'Risk-off' : 'Mixed';
+    $('mcRiskLabel').style.color = on ? 'var(--green)' : off ? 'var(--red)' : 'var(--yellow)';
+    $('mcRiskScore').style.color = on ? 'var(--green)' : off ? 'var(--red)' : 'var(--yellow)';
+    $('mcRiskParts').innerHTML = parts.map(p => {
+      const has = p[1] != null, yes = has && p[2](p[1]);
+      const val = !has ? '—' : p[3] ? p[3](p[1]) : pctTxt(p[1], 1);
+      return '<div style="display:flex;justify-content:space-between;gap:10px;"><span>' + (has ? (yes ? '✓ ' : '✗ ') : '· ') + esc(p[0]) + '</span><span class="mono ' + (has ? (yes ? 'green-text' : 'red-text') : '') + '">' + val + '</span></div>';
+    }).join('');
+  }
+  async function paintCalendar() {
+    if (typeof EconFeed === 'undefined') { $('mcCal').innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">Calendar module did not load.</td></tr>'; return; }
+    const r = await EconFeed.load();
+    if (!r.ok) { $('mcCal').innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No calendar that covers this week is available right now (' + esc(r.reason) + '). Nothing is shown rather than a stale week.</td></tr>'; $('mcCalSrc').textContent = 'unavailable'; return; }
+    $('mcCalSrc').textContent = 'source: ' + r.source + (r.coverage ? ' · ' + r.coverage.first + ' to ' + r.coverage.last : '');
+    const ev = EconFeed.us(r.events, { impacts: ['high', 'medium'] }).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+    if (!ev.length) { $('mcCal').innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No US high- or medium-impact events listed this week.</td></tr>'; return; }
+    const now = Date.now();
+    $('mcCal').innerHTML = ev.map(e => {
+      const t = Date.parse(e.date), past = t < now;
+      const day = new Date(t).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'numeric', day: 'numeric' });
+      const time = new Date(t).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false });
+      const hi = String(e.impact).toLowerCase() === 'high';
+      return '<tr style="' + (past ? 'opacity:0.55;' : '') + '"><td>' + esc(day) + '</td><td class="mono">' + esc(time) + '</td><td>' + (hi ? '<strong>' + esc(e.title) + '</strong>' : esc(e.title)) + '</td><td><span class="pill ' + (hi ? 'block' : 'sweep') + '">' + (hi ? 'HIGH' : 'MED') + '</span></td><td class="mono">' + esc(e.forecast || '—') + '</td><td class="mono">' + esc(e.previous || '—') + '</td></tr>';
+    }).join('');
+  }
+  function paintAll() { paintIndices(); paintRates(); $('mcFx').innerHTML = assetRows(FX); $('mcCmdty').innerHTML = assetRows(CMDTY); paintCharts(); paintRisk(); }
+
+  async function load() {
+    try {
+      const r = await fetch(W + '/brain/quotes?syms=' + ALL.filter(s => s !== 'BTC' && s !== 'ETH').join(','), { cache: 'no-store' });
+      const j = r.ok ? await r.json() : null;
+      Q = (j && j.quotes) || {};
+    } catch (e) { Q = {}; }
+    ['BTC', 'ETH'].forEach(s => { const q = typeof QUOTES !== 'undefined' ? QUOTES[s] : null; if (q && q.last > 0 && q.priceSource !== 'stale-seed' && q.priceSource !== 'mock') Q[s] = { last: q.last, changePct: q.changePct }; });
+    paintAll();
+    if (typeof DailyHistory !== 'undefined') {
+      await Promise.all(ALL.map(async s => { H[s] = await DailyHistory.closes(s); }));
+      paintAll();
+    }
+  }
+  load();
+  paintCalendar();
+  window.addEventListener('bpleone:quotes', () => { ['BTC', 'ETH'].forEach(s => { const q = QUOTES[s]; if (q && q.last > 0 && q.priceSource === 'coinbase') Q[s] = { last: q.last, changePct: q.changePct }; }); paintCharts(); });
+  setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
+})();
 </script>
 </body>
 </html>

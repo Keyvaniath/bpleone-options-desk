@@ -1131,6 +1131,9 @@ async function fetchYahooHistorical(sym, days) {
   if (sym === 'BTC') yhSym = 'BTC-USD';
   else if (sym === 'ETH') yhSym = 'ETH-USD';
   else if (sym === 'VIX') yhSym = '^VIX';
+  // Pass-335: the same caret indices fetchYahooQuote serves (vol complex, SKEW, Treasury yields), so /brain/history can
+  // give a month of yields for the Macro page's curve (it asked Yahoo for "TNX", a different symbol).
+  else if (['VIX9D', 'VIX3M', 'VIX6M', 'VXN', 'VVIX', 'SKEW', 'TNX', 'IRX', 'FVX', 'TYX'].includes(sym)) yhSym = '^' + sym;
   const rangeStr = days > 365 ? '5y' : (days > 90 ? '1y' : (days > 30 ? '3mo' : '1mo'));
   const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yhSym) + '?range=' + rangeStr + '&interval=1d';
   try {
