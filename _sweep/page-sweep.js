@@ -13,6 +13,9 @@
 //        SHOT=<dir> screenshot (SHOT_SEL=<css> captures just that element; SHOT_FULL=1 the whole page, up to 6,000px)
 //        PRE=<file> script run before both   LIVE=1 load the PRODUCTION site (no local files; /track still blocked)
 //        DESKTOP=1 a desktop browser (no mobile emulation, scale 1, desktop user agent) instead of a phone
+//        WPREVIEW=<file.json>  { "/brain/metrics": {...}, ... }: answer those Worker paths from the file, to see
+//          pages against a Worker build that is not deployed yet (e.g. the routes _research/replay-retrain.js
+//          dumps from the real code on real data). A preview only: never use it to make a check pass.
 // Default check: elements whose right edge passes the viewport and that no scroll/clip ancestor contains
 // (body overflow-x:hidden hides this bug class: nothing scrolls, the content is just cut off).
 // Baseline 11/16/26: 0 clipped at 390px and 1,280px, 0 uncaught errors, on all 427 pages.
@@ -23,6 +26,7 @@ const PORT = 9333 + Math.floor(Math.random() * 300);
 const EDGE_DIR = path.resolve(path.dirname(OUT), 'edge-prof-' + PORT);
 const ORIGIN = 'https://options.bpleone.com';
 const TABS = +(process.env.TABS || 4), SETTLE_MS = +(process.env.SETTLE || 4000), LOAD_TIMEOUT = 15000;
+const WPREVIEW = process.env.WPREVIEW ? JSON.parse(fs.readFileSync(process.env.WPREVIEW, 'utf8')) : null;
 
 const CHECK = process.env.PROBE ? fs.readFileSync(process.env.PROBE, "utf8") : `(() => {
   const W = document.documentElement.clientWidth;
@@ -67,6 +71,9 @@ async function main() {
         const u = new URL(m.params.request.url);
         try {
           if (/\/track$/.test(u.pathname)) return await send('Fetch.failRequest', { requestId: m.params.requestId, errorReason: 'BlockedByClient' });
+          if (WPREVIEW && /workers\.dev$/.test(u.hostname) && Object.prototype.hasOwnProperty.call(WPREVIEW, u.pathname)) {
+            return await send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Cache-Control', value: 'no-store' }], body: Buffer.from(JSON.stringify(WPREVIEW[u.pathname])).toString('base64') });
+          }
           if (u.origin === ORIGIN && !process.env.LIVE) {
             let p = decodeURIComponent(u.pathname); if (p === '/' ) p = '/index.html';
             const ext = path.extname(p); const f = path.join(REPO, p);
@@ -87,7 +94,7 @@ async function main() {
     await send('Network.setBypassServiceWorker', { bypass: true });
     if (process.env.THEME) await send('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.setItem('bpleone_theme_v1','" + process.env.THEME + "')}catch(e){}" });
     if (process.env.PERF) await send('Page.addScriptToEvaluateOnNewDocument', { source: "window.__lt=[];try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){window.__lt.push(Math.round(e.duration))})}).observe({type:'longtask',buffered:true})}catch(e){}" });
-    await send('Fetch.enable', { patterns: [{ urlPattern: ORIGIN + '/*', requestStage: 'Request' }, { urlPattern: '*/track', requestStage: 'Request' }] });
+    await send('Fetch.enable', { patterns: [{ urlPattern: ORIGIN + '/*', requestStage: 'Request' }, { urlPattern: '*/track', requestStage: 'Request' }].concat(WPREVIEW ? [{ urlPattern: '*workers.dev/*', requestStage: 'Request' }] : []) });
     const DESK = !!process.env.DESKTOP;
     await send('Emulation.setDeviceMetricsOverride', { width: +(process.env.VW || 390), height: DESK ? 900 : 844, deviceScaleFactor: DESK ? 1 : 2, mobile: !DESK });
     await send('Emulation.setUserAgentOverride', { userAgent: DESK ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' : 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36' });

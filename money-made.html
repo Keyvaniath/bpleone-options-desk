@@ -6,7 +6,7 @@
 <title>Brain P&amp;L — bpleone</title>
 <meta name="description" content="Every brain call graded honestly against the market's drift — the real running record (currently no edge), plus a this-browser P&amp;L simulator. Research, not advice.">
 <meta property="og:title" content="Brain P&amp;L — the brain's real, resolved track record — bpleone / trade">
-<meta property="og:description" content="Every high-conviction call, graded honestly against the market's drift — no imaginary gains. The real running record, stated plainly (currently mostly drift). Research, not advice.">
+<meta property="og:description" content="Every high-conviction call, graded honestly against what its own up/down mix would score at random. No imaginary gains. The real running record, stated plainly (currently no proven edge). Research, not advice.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://options.bpleone.com/assets/og-card.png">
 <meta property="og:url" content="https://options.bpleone.com/money-made.html">
@@ -14,11 +14,11 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://options.bpleone.com/assets/og-card.png">
 <meta name="twitter:title" content="Brain P&amp;L — the brain's real, resolved track record — bpleone / trade">
-<meta name="twitter:description" content="Every high-conviction call, graded honestly against the market's drift — no imaginary gains. The real running record, stated plainly (currently mostly drift). Research, not advice.">
+<meta name="twitter:description" content="Every high-conviction call, graded honestly against what its own up/down mix would score at random. No imaginary gains. The real running record, stated plainly (currently no proven edge). Research, not advice.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap"></noscript>
-<link rel="stylesheet" href="css/style.css?v=v247">
+<link rel="stylesheet" href="css/style.css?v=v248">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
 <style>
@@ -148,15 +148,15 @@ table.t td { padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.04);fo
 <div id="site-footer"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="js/data-provider.js?v=v247"></script>
-<script src="js/ai-client.js?v=v247"></script>
-<script src="js/app.js?v=v247"></script>
-<script src="js/notify.js?v=v247"></script>
-<script src="js/charts.js?v=v247"></script>
-<script src="js/live.js?v=v247"></script>
+<script src="js/data-provider.js?v=v248"></script>
+<script src="js/ai-client.js?v=v248"></script>
+<script src="js/app.js?v=v248"></script>
+<script src="js/notify.js?v=v248"></script>
+<script src="js/charts.js?v=v248"></script>
+<script src="js/live.js?v=v248"></script>
 <!-- Direct loads so render() doesn't wait on lazy-load timer -->
-<script src="js/money-tracker.js?v=v247"></script>
-<script src="js/demo-data.js?v=v247"></script>
+<script src="js/money-tracker.js?v=v248"></script>
+<script src="js/demo-data.js?v=v248"></script>
 <script>buildNav('money-made');</script>
 <script>
 let currentWindow = 'd7';
@@ -220,18 +220,23 @@ async function renderWorkerTrack() {
   const acc = lr.accuracy != null ? lr.accuracy * 100 : null;     // live directional accuracy
   const bss = lr.bss;                                             // >0 = better than always-guess-base-rate
   const wfAcc = wf.accuracy != null ? wf.accuracy * 100 : null;
-  const drift = wf.base_rate != null ? wf.base_rate * 100 : null; // market's natural up-rate (the real bar)
-  const skill = wf.skill_above_base != null ? wf.skill_above_base * 100 : null;
-  const sig = wf.beats_base_rate_95;
+  // Pass 361: the backtest's bar is what the model's own up/down mix would hit at random (wfRead, js/app.js). The
+  // old bar (base_rate) was the test window's most common direction: after a falling month that is the share of
+  // names that fell, and this page called it "the market's up-drift".
+  const R = window.wfRead ? window.wfRead(wf) : null;
+  const drift = R && R.bar != null ? R.bar * 100 : null;
+  const skill = R && R.skill != null ? R.skill * 100 : null;
+  const sig = !!(R && R.beats);
+  const versus = R ? R.versus : (wfAcc != null ? wfAcc.toFixed(1) + '%' : 'unknown');
   const ece = wf.ece != null ? wf.ece * 100 : null;               // calibration error
 
   // Honest verdict chip (gates on skill beating drift at 95%, never raw accuracy)
   let vTxt, vCol;
   const liveBad = resolved >= 100 && ((bss != null && bss < 0) || (acc != null && acc < 50));
-  if (liveBad) { vCol = 'var(--red)'; vTxt = 'No edge in live trading. The live 5-day calls are right ' + acc.toFixed(1) + '% of the time on ' + resolved.toLocaleString() + ' graded calls' + (bss != null ? ', and the probabilities score worse than a constant guess (Brier skill ' + bss.toFixed(2) + ')' : '') + '. The backtest’s ' + (wfAcc != null ? wfAcc.toFixed(1) + '%' : 'accuracy') + ' is the market’s ' + (drift != null ? drift.toFixed(1) + '%' : '') + ' up-drift, not skill.'; }
-  else if (sig === true) { vCol = 'var(--green)'; vTxt = 'Beats the market’s drift at 95% confidence — a real, statistically-significant timing edge.'; }
-  else if (skill != null && skill > 0) { vCol = 'var(--yellow)'; vTxt = 'Beats a coin flip (50%), but <strong>not yet the market’s drift</strong> (' + (drift != null ? drift.toFixed(1) + '%' : 'base rate') + ') at 95% confidence — the +' + skill.toFixed(1) + 'pp skill isn’t statistically significant. We publish this rather than hide it; that honesty is the point.'; }
-  else { vCol = 'var(--red)'; vTxt = 'No positive timing skill over market drift yet.'; }
+  if (liveBad) { vCol = 'var(--red)'; vTxt = 'No edge in live trading. The live 5-day calls are right ' + acc.toFixed(1) + '% of the time on ' + resolved.toLocaleString() + ' graded calls' + (bss != null ? ', and the probabilities score worse than a constant guess (Brier skill ' + (bss < 0 ? '\u2212' : '+') + Math.abs(bss).toFixed(2) + ')' : '') + '. Its last backtest was right ' + versus + '.'; }
+  else if (sig === true) { vCol = 'var(--green)'; vTxt = 'The last backtest was right ' + versus + ', and the gap holds week by week at 95%. One backtest in twenty passes that by luck, so the live record decides.'; }
+  else if (skill != null && skill > 0) { vCol = 'var(--yellow)'; vTxt = 'No proven edge. The last backtest was right ' + versus + ': ' + R.skillText + ', <strong>inside the noise</strong>. We publish this rather than hide it; that honesty is the point.'; }
+  else { vCol = 'var(--red)'; vTxt = 'No skill in the last backtest: right ' + versus + '.'; }
 
   const stat = (label, val, col) => '<div><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;">' + label + '</div><div style="font-family:var(--font-mono);font-size:20px;font-weight:800;' + (col ? 'color:' + col + ';' : '') + '">' + val + '</div></div>';
 
@@ -249,8 +254,8 @@ async function renderWorkerTrack() {
   html += '<div style="display:flex;gap:26px;flex-wrap:wrap;">'
     + stat('Live accuracy', acc != null ? acc.toFixed(1) + '%' : '—', acc != null && acc >= 50 ? 'var(--green)' : '')
     + stat('Walk-forward acc', wfAcc != null ? wfAcc.toFixed(1) + '%' : '—')
-    + stat('Market drift (the bar)', drift != null ? drift.toFixed(1) + '%' : '—')
-    + stat('Skill over drift (backtest)', skill != null ? (skill >= 0 ? '+' : '') + skill.toFixed(1) + 'pp' : '—', skill != null ? (sig ? 'var(--green)' : (skill > 0 ? 'var(--yellow)' : 'var(--red)')) : '')
+    + stat('Own mix at random (the bar)', drift != null ? drift.toFixed(1) + '%' : '—')
+    + stat('Skill vs the bar (backtest)', skill != null ? (skill >= 0 ? '+' : '') + skill.toFixed(1) + 'pp' : '—', skill != null ? (sig ? 'var(--green)' : (skill > 0 ? 'var(--yellow)' : 'var(--red)')) : '')
     + stat('Brier / BSS', (lr.brier != null ? lr.brier.toFixed(3) : '—') + ' / ' + (bss != null ? (bss >= 0 ? '+' : '') + bss.toFixed(3) : '—'), bss != null ? (bss >= 0 ? 'var(--green)' : 'var(--red)') : '')
     + stat('Calibration err', ece != null ? ece.toFixed(1) + '%' : '—')
     + '</div>';

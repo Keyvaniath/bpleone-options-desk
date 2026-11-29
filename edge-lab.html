@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
-<link rel="stylesheet" href="css/style.css?v=v247">
+<link rel="stylesheet" href="css/style.css?v=v248">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
 <style>
@@ -52,7 +52,7 @@
     <div class="card-header"><div class="card-title">🧠 How to read this — and why it's the honest move</div></div>
     <div style="font-size:13px;color:var(--text-secondary);line-height:1.75;">
       <strong>The bar is always "beat the market's natural drift," never "beat a coin flip."</strong> Stocks drift up over time, so a coin flip already "wins" &gt;50%. The only thing that counts as <em>edge</em> is accuracy/return <strong>above the unconditional drift base rate</strong>, and only if it clears a one-sided 95% bound (z &gt; 1.64). Anything short of that is noise dressed up as skill.
-      <div style="margin-top:12px;">Right now, <strong>none of the free signals clear that bar</strong> — analyst revisions and price momentum are essentially priced in on liquid names, and the brain's own 5-day technicals are mostly drift (the honest pass-267 finding). That's not a bug; it's the efficient market. The point of this page is that we <strong>look rigorously and tell you the truth</strong> — most "AI trading" sites fake exactly the edge we refuse to claim. The day a signal genuinely clears the drift bar, this row turns <span style="color:var(--green);font-weight:700;">green</span> automatically.</div>
+      <div style="margin-top:12px;">Right now, <strong>none of the free signals clear that bar</strong> — analyst revisions and price momentum are essentially priced in on liquid names, and the brain's own 5-day technicals show no skill beyond their own up/down mix (the honest pass-267 finding). That's not a bug; it's the efficient market. The point of this page is that we <strong>look rigorously and tell you the truth</strong> — most "AI trading" sites fake exactly the edge we refuse to claim. The day a signal genuinely clears the drift bar, this row turns <span style="color:var(--green);font-weight:700;">green</span> automatically.</div>
       <div style="margin-top:12px;color:var(--text-muted);">Backtested signals (analyst revisions, momentum) are computed from real Yahoo daily history + Finnhub recommendation trends, refreshed by a scheduled job. The brain-TA and confluence rows are pulled <strong>live</strong> from the 24/7 worker. The strongest <em>untested</em> free signal is open-market insider BUY-clustering — it can't be backtested (no free history) so it's accruing a live forward test on the <a href="edge-scorecard.html" style="color:var(--accent);">Edge Scorecard</a>. A real, durable edge most likely needs <em>different data</em> (paid order/option flow), not more indicators.</div>
     </div>
   </div>
@@ -60,11 +60,11 @@
 
 <div id="site-footer"></div>
 
-<script src="js/data-provider.js?v=v247"></script>
-<script src="js/ai-client.js?v=v247"></script>
-<script src="js/app.js?v=v247"></script>
-<script src="js/notify.js?v=v247"></script>
-<script src="js/live.js?v=v247"></script>
+<script src="js/data-provider.js?v=v248"></script>
+<script src="js/ai-client.js?v=v248"></script>
+<script src="js/app.js?v=v248"></script>
+<script src="js/notify.js?v=v248"></script>
+<script src="js/live.js?v=v248"></script>
 <script>
 buildNav('edge-lab');
 
@@ -113,23 +113,25 @@ async function load() {
   try {
     const m = await (await fetch(WORKER + '/brain/metrics', { cache: 'no-store' }).then(r => r.ok ? r.json() : null)) || {};
     const wf = m.walk_forward_test || {};
-    const acc = wf.accuracy, base = wf.base_rate;
-    const skill = wf.skill_above_base != null ? wf.skill_above_base : (acc != null && base != null ? acc - base : null);
-    const beats = wf.beats_base_rate_95 === true;
+    // Pass 361: wfRead (js/app.js): the bar is the model's own mix at random, not "drift".
+    const R = window.wfRead ? window.wfRead(wf) : null;
+    const acc = wf.accuracy, base = R ? R.bar : null;
+    const skill = R ? R.skill : null;
+    const beats = !!(R && R.beats);
     const n = wf.n;
     if (acc != null && base != null) {
       rows.push({
         name: 'Brain 5-day TA (the model)', desc: 'The self-learning logistic brain on 22 technical features, walk-forward.',
         n: n, z: null, edge_pp: +((skill) * 100).toFixed(2),
-        compare: (acc * 100).toFixed(1) + '% vs ' + (base * 100).toFixed(1) + '% drift',
-        verdict: beats ? 'EDGE' : 'MOSTLY DRIFT'
+        compare: R.versus,
+        verdict: beats ? 'EDGE' : 'NO EDGE'
       });
       if (beats) anyEdge = true;
     } else {
-      rows.push({ name: 'Brain 5-day TA (the model)', desc: 'Walk-forward accuracy vs drift — see the full audit on Proof.', n: null, z: null, edge_pp: null, compare: 'see proof.html', verdict: 'MOSTLY DRIFT' });
+      rows.push({ name: 'Brain 5-day TA (the model)', desc: 'Walk-forward accuracy against its own mix at random: see the full audit on Proof.', n: null, z: null, edge_pp: null, compare: 'see proof.html', verdict: 'NO EDGE' });
     }
   } catch (e) {
-    rows.push({ name: 'Brain 5-day TA (the model)', desc: 'Live metrics unavailable right now — see Proof for the full audit.', n: null, z: null, edge_pp: null, compare: 'see proof.html', verdict: 'MOSTLY DRIFT' });
+    rows.push({ name: 'Brain 5-day TA (the model)', desc: 'Live metrics unavailable right now — see Proof for the full audit.', n: null, z: null, edge_pp: null, compare: 'see proof.html', verdict: 'NO EDGE' });
   }
 
   // 4: brain + insider confluence — live from /brain/confluence-score

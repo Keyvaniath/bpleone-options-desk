@@ -58,3 +58,41 @@ rose. One retrain runs under the fixed guard as soon as pass-335 is live.
 Restart: the test counts calls made from the first full trading day after that first fixed-guard retrain (served as
 `echo_test.change_day` at /brain/lean). Same predictions, same thresholds, same 40 days: lag-6 echo below +0.25; s.d. of
 the daily share called UP below 0.338. Skill is still not predicted.
+
+## Note, 2026-11-29 (guard) (written the same day, before any post-change session has been scored; predictions unchanged)
+
+The first retrain under pass-335 ran on Sun 11/29 (no session in between). It KEPT the incumbent and reset its level
+(mean published probability 0.27 -> 0.46). A replay of that retrain on the same Yahoo history
+(`_research/replay-retrain.js`) showed the comparison that kept it was still unfair, in two ways:
+
+1. The incumbent was re-scored with today's weights. The live update trains on every graded call, so those weights had
+   already learned from the test window's outcomes: in sample. Re-scored, its AUC on the 1,881 test rows was 0.571. Its
+   calls as it actually made them, live, on those same name-days: AUC 0.447 (published probability) / 0.455 (raw).
+2. The measure was raw accuracy. The incumbent called DOWN on all 1,881 rows in a window where 59.8% of names fell, so
+   it "hit" 0.5976 with zero skill against its own mix; the candidate (called UP 54.7%) hit 0.4662 (own-mix chance
+   0.4908, AUC 0.478).
+
+Worker pass-336 changes the guard: the incumbent is judged on its own journaled calls (logged before the outcome), the
+candidate on its walk-forward predictions, on the name-days they share, by AUC (tolerance 0.01; under 300 shared
+name-days the new fit deploys). The daily "edge recovery" retrain now arms on the deployed model's out-of-sample AUC
+under 0.45 instead of accuracy under 0.50. One retrain runs under this guard as soon as pass-336 is live. On the 11/29
+replay it deploys the new fit (0.478 vs 0.447). Neither number is skill: both are under 0.5.
+
+Effect on this test: none on the predictions, thresholds or the 40-day count. The start day stays the first full
+trading day after the first pass-335 retrain (Mon 11/30/2026, `echo_test.change_day`). If pass-336 goes live after
+that session's calls are logged, the model can change once more inside the test window, as it can at any weekly
+retrain; that is part of normal operation and is not a reason to restart the count.
+
+## Note, 2026-11-29 (a pinned lean is not a pass) (same day, still before any post-change session has been scored)
+
+After the level reset the brain's published probabilities average the 120-session share of names that rose (46.5%),
+not 50%. On the 11/27 inputs the live model puts 11% of names above 0.5 (mean 0.42, 10th-90th percentile 0.36-0.50);
+the new fit that pass-336 would deploy is flatter still and put 0.05% of its random-split test rows above 0.5. A model
+with no skill and a base rate under one half calls DOWN on nearly everything, legitimately. That is the same shape as
+the void 11/17-11/27 sessions: a lean with no swing has a low s.d. and no echo to measure, and would "pass" for nothing.
+
+Rule added now, before the data: a test day is one-sided when at least 90% of its calls go the same way (the pass-351
+definition). If more than 20 of the 40 test days are one-sided, the verdict is "not testable" and is reported as that,
+with the count: not a pass, not a fail. `/brain/lean` `echo_test` carries `one_sided_days`, `pinned` and the verdict
+`not_testable` (worker/src/lean.js, pass-336). The two predictions and their thresholds are unchanged for a test that
+is readable.

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap"></noscript>
-<link rel="stylesheet" href="css/style.css?v=v247">
+<link rel="stylesheet" href="css/style.css?v=v248">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
 <link rel="canonical" href="https://options.bpleone.com/system-status.html">
@@ -80,11 +80,11 @@ table.ss td.note { color:var(--text-muted);font-size:11.5px;line-height:1.5;min-
 </div>
 <div id="site-footer"></div>
 
-<script src="js/data-provider.js?v=v247"></script>
-<script src="js/ai-client.js?v=v247"></script>
-<script src="js/app.js?v=v247"></script>
-<script src="js/notify.js?v=v247"></script>
-<script src="js/live.js?v=v247"></script>
+<script src="js/data-provider.js?v=v248"></script>
+<script src="js/ai-client.js?v=v248"></script>
+<script src="js/app.js?v=v248"></script>
+<script src="js/notify.js?v=v248"></script>
+<script src="js/live.js?v=v248"></script>
 <script>buildNav('system-status');</script>
 <script>
 (function () {
@@ -92,7 +92,7 @@ table.ss td.note { color:var(--text-muted);font-size:11.5px;line-height:1.5;min-
   // Read-only: public worker GETs, the site's own data files, and GitHub's public Actions API. No keys.
   const WORKER = (window.WorkerBridge && WorkerBridge.getUrl && WorkerBridge.getUrl()) || 'https://bpleone-brain-worker.brandonpleone.workers.dev';
   const REPO = 'Keyvaniath/bpleone-options-desk';
-  const EXPECTED_WORKER_VERSION = 'pass-335';   // bump with WORKER_VERSION in worker/src/index.js (and worker-setup.html)
+  const EXPECTED_WORKER_VERSION = 'pass-336';   // bump with WORKER_VERSION in worker/src/index.js (and worker-setup.html)
   const CONFLUENCE_CAP = 4000;                  // confluence_log_v1 retention cap in the worker
 
   // Freshness targets, minutes. "hours" = when the target applies; outside it the row is IDLE, not stale.
@@ -231,10 +231,14 @@ table.ss td.note { color:var(--text-muted);font-size:11.5px;line-height:1.5;min-
 
     // Pass 346: the brain's other scheduled work. A retrain, the nightly bar finalizer or the calibration history can
     // stop without the minute tick noticing; each now has a row.
-    if (!health._err && health.auto_bootstrap_ts) {
-      const t = health.auto_bootstrap_ts, age = now - t, days = age / 864e5;
+    // Pass 361: the last fit that actually ran (health.last_retrain, worker pass-336). auto_bootstrap_ts is only the
+    // weekly slot's clock; a recovery or one-off retrain does not move it, so this row read "3d" hours after a run.
+    const lastFit = !health._err ? Math.max(health.auto_bootstrap_ts || 0, (health.last_retrain && health.last_retrain.ts) || 0) : 0;
+    if (lastFit) {
+      const t = lastFit, age = now - t, days = age / 864e5, lr = health.last_retrain;
       add('Weekly model retrain', KIND.batch, t, age, '7 days', days <= 8 ? 'ok' : days <= 10 ? 'warn' : 'bad',
-        'The Worker refits the model on the latest 120 sessions every 7 days; a new fit replaces the live model only if it is not worse on walk-forward. Trained on ' + Number(health.model_trained || 0).toLocaleString() + ' examples.');
+        'The Worker refits the model on the latest 120 sessions every 7 days. The new fit replaces the live model unless the live model’s own calls on the same names and days ranked clearly better. '
+        + (lr && lr.reason ? 'Last run: ' + esc(lr.reason) + '. ' : '') + 'Trained on ' + Number(health.model_trained || 0).toLocaleString() + ' examples.');
     }
     if (spyBars._err || !spyBars.bars || !Array.isArray(spyBars.bars.SPY)) add('Daily bar finalizer', KIND.batch, null, null, 'holds ' + lastSessionDay(), 'bad', 'SPY bars unreadable' + (spyBars._err ? ': ' + spyBars._err : '.'));
     else {

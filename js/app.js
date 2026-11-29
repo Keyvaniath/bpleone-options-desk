@@ -842,10 +842,39 @@ async function workerBrainStatus() {
   let metrics = 'tick ' + tick;
   if (lr && lr.accuracy != null) metrics += ' · live 5-day ' + (lr.accuracy * 100).toFixed(1) + '% (n=' + Number(lr.n).toLocaleString() + ')' + (lr.bss != null ? ' · Brier skill ' + (lr.bss >= 0 ? '+' : '') + lr.bss.toFixed(2) : '');
   if (liveBad) return { color: 'var(--yellow)', headline: 'Brain running · no edge in live trading' + (d.noPlay ? ' · no pick today' : ''), metrics };
-  if (wf && wf.beats_base_rate_95) return { color: 'var(--green)', headline: 'Brain running · beats market drift on held-out data (still research, not advice)', metrics };
-  return { color: 'var(--yellow)', headline: 'Brain running · no proven edge over market drift' + (d.noPlay ? ' · no pick today' : ''), metrics };
+  if (wf && wf.beats_base_rate_95) return { color: 'var(--green)', headline: 'Brain running · its last backtest shows skill beyond its own up/down mix (still research, not advice)', metrics };
+  return { color: 'var(--yellow)', headline: 'Brain running · no proven edge' + (d.noPlay ? ' · no pick today' : ''), metrics };
 }
 if (typeof window !== 'undefined') window.workerBrainStatus = workerBrainStatus;
+
+// Pass 361: ONE reading of the Worker's walk-forward backtest (/brain/metrics walk_forward_test) for every page.
+// A dozen pages said "the backtest's X% is the market's Y% up-drift": true only while the test window's majority
+// direction was UP. The window is the last ~24 sessions before each retrain, so after a falling month Y is the share
+// of names that FELL (59.8% on the 11/29/2026 retrain) and "up-drift" is false. The fair bar is what the model's own
+// up/down mix would hit at random (worker pass-336: chance_rate, called_up, up_rate; pass 350's rule). base_rate
+// ("always the window's majority direction") needs hindsight and is never shown: with a Worker older than pass-336
+// there is simply no bar and no skill figure. Returns null without a test. `beats` is the Worker's week-by-week 95%
+// test and needs the own-mix fields too (an older Worker's flag was a row-count test).
+function wfRead(wf) {
+  if (!wf || typeof wf.accuracy !== 'number') return null;
+  const pct = x => (x * 100).toFixed(1) + '%';
+  const md = k => { const t = String(k || ''); return t.length === 8 ? (+t.slice(4, 6)) + '/' + (+t.slice(6, 8)) : null; };
+  const hasMix = typeof wf.chance_rate === 'number' && typeof wf.called_up === 'number' && typeof wf.up_rate === 'number';
+  const bar = hasMix ? wf.chance_rate : null;
+  const skill = bar == null ? null : wf.accuracy - bar;
+  const win = (wf.window_from && wf.window_to && md(wf.window_from) && md(wf.window_to)) ? md(wf.window_from) + ' to ' + md(wf.window_to) : null;
+  const mixText = hasMix ? 'it called UP on ' + pct(wf.called_up) + ' of names while ' + pct(wf.up_rate) + ' rose, a mix that hits ' + pct(bar) + ' at random' : '';
+  const skillText = skill == null ? 'not measured' : (skill >= 0 ? '+' : '\u2212') + Math.abs(skill * 100).toFixed(1) + ' pts';
+  return {
+    acc: wf.accuracy, bar, skill, hasMix, beats: hasMix && wf.beats_base_rate_95 === true, n: wf.n || null, window: win, weeks: typeof wf.weeks === 'number' ? wf.weeks : null,
+    accText: pct(wf.accuracy), barText: bar == null ? '\u2014' : pct(bar), skillText,
+    // "46.6% against 49.1% for its own up/down mix at random"
+    versus: pct(wf.accuracy) + (bar != null ? ' against ' + pct(bar) + ' for its own up/down mix at random' : ' of the time'),
+    // a full sentence, safe in any market
+    sentence: 'In its last out-of-sample backtest' + (win ? ' (' + win + ')' : '') + ' the model was right ' + pct(wf.accuracy) + ' of the time' + (wf.n ? ' on ' + Number(wf.n).toLocaleString() + ' calls' : '') + (mixText ? '; ' + mixText : '') + '.'
+  };
+}
+if (typeof window !== 'undefined') window.wfRead = wfRead;
 
 // Sticky brain-status footer — slim bar at the very bottom of every page
 // that shows the live brain coach headline + key metrics. Polls BrainCoach

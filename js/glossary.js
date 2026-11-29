@@ -16,13 +16,13 @@
     'conviction':          { t: 'Conviction',               d: "How far P(up) sits from 50% — i.e. how strong the lean is. A conviction of 0.12 means P(up) is 62% (up) or 38% (down). Higher = the brain is more sure." },
     'horizon':             { t: 'Horizon',                  d: "The holding window the brain predicts over. Here it's 5 trading days (about a week) — a swing-trade horizon, not day-trading." },
     'walk-forward':        { t: 'Walk-forward accuracy',    d: "How often the brain was right when tested only on the future it never saw during training. The honest test — far harder to fake than testing on data it already studied." },
-    'drift-skill':         { t: 'Drift vs Skill',           d: "Stocks tend to drift up over time, so part of being right just rides that drift (beta). Skill is accuracy above that baseline (alpha) — the only part that's a real edge. The desk separates the two." },
-    'base-rate':           { t: 'Base rate',                d: "How often a name rises over the horizon regardless of any prediction — the bar any real edge has to clear." },
+    'drift-skill':         { t: 'Drift vs Skill',           d: "Part of any hit rate comes from which way the market happened to move and how often the model called that way. Skill is the hit rate minus what the model's own mix of up and down calls would score at random on the same names and days. Only that gap is an edge, and the desk shows it separately." },
+    'base-rate':           { t: 'Base rate',                d: "How often names rose over the horizon regardless of any prediction. It sets the bar: a model that calls UP a given share of the time scores a known hit rate from that alone, with no skill." },
     'bss':                 { t: 'Brier skill (BSS)',        d: "A score for how well-calibrated the probabilities are versus random guessing. Positive = better than random; 0 = no better than a coin." },
     'calibration':         { t: 'Calibration (Platt)',      d: "A correction applied so that when the brain says \"70%,\" it really happens about 70% of the time — not 55% or 85%." },
     'confluence':          { t: 'Confluence',               d: "When two independent signals — the brain and insider buying — agree on direction. The bet is that agreement is stronger than either signal alone." },
     'champion-challenger': { t: 'Champion / Challenger',    d: "The brain always trains a rival model in the background. The challenger only takes over if it genuinely beats the current champion on unseen data — so the desk never quietly downgrades itself." },
-    'significant':         { t: 'Statistically significant', d: "Unlikely to be luck. On this desk it means the edge clears a 95% confidence bar above the base rate — not merely above a coin flip. Drift alone can beat a coin flip; only real skill clears the base rate." }
+    'significant':         { t: 'Statistically significant', d: "Unlikely to be luck. On this desk it means the gap over the model's own up/down mix at random holds at 95% when tested week by week (5-day calls on neighbouring days overlap, so weeks are the unit, not single calls). Beating a coin flip is not the test." }
   };
 
   function injectCss() {

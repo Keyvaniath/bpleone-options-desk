@@ -86,6 +86,15 @@ const model = { weights: Array.from({ length: 22 }, (_, i) => (i === 21 ? 0 : (r
   ok(passed.ready && passed.days === 40 && passed.verdict === (passed.echo_lag6 < 0.25 ? 'pass' : 'fail'), 'at 40 days the verdict follows the lag-6 echo (' + passed.echo_lag6 + ' -> ' + passed.verdict + ')');
   const failed = L.echoTest(mk(true, 52));
   ok(failed.ready && failed.verdict === 'fail', 'a lean that still copies last week fails (' + failed.echo_lag6 + ')');
+  // Pass-336 (registered 11/29/2026, before any post-change day): a lean pinned to one side cannot pass.
+  ok(passed.pinned === false && typeof passed.one_sided_days === 'number' && passed.one_sided_days <= 20, 'a lean that swings is testable (' + passed.one_sided_days + ' one-sided days of 40)');
+  const pinnedJ = [];
+  post.forEach((k, di) => { for (let n = 0; n < 30; n++) pinnedJ.push({ dayKey: k, predProb: (di % 9 === 0 && n < 4) ? 0.55 : 0.4, resolved: { mid: n < Math.round(rose[di] * 30) ? 'wrong' : 'correct' } }); });
+  const pin = L.echoTest(pinnedJ);
+  ok(pin.ready && pin.pinned === true && pin.one_sided_days > 20 && pin.verdict === 'not_testable' && pin.up_share_sd < 0.338,
+    'DOWN on (nearly) everything for 40 days: s.d. ' + pin.up_share_sd + ' is under the target, but the verdict is not_testable, never pass (' + pin.one_sided_days + ' one-sided days)');
+  const pinEarly = L.echoTest(pinnedJ.filter(e => e.dayKey <= post[25]));
+  ok(pinEarly.verdict === 'running' && pinEarly.pinned === true, 'before 40 days it still reads running, with the pinned flag already visible');
 }
 
 ok(/import \{ leanToday, echoByLag(, echoTest)? \} from '\.\/lean\.js';/.test(idx) && /if \(path === '\/brain\/lean'\)/.test(idx), '/brain/lean serves the lean and the echo (echo_test is wired with the next Worker deploy)');

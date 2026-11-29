@@ -80,6 +80,11 @@ export function echoByLag(journal, lags, minCalls, since) {
 // called UP is below 0.338 (the last 60 pre-change days).
 export const CHANGE_DAY = 20261117;
 export const ECHO_TARGET = 0.25, SD_TARGET = 0.338, TEST_DAYS = 40;
+// Pass-336 (pre-registration note of 11/29/2026, written before any post-change day existed): a day is ONE-SIDED when
+// at least 90% of its calls go the same way (the pass-351 definition). A lean pinned to one side has almost no
+// day-to-day variance, so a low echo and a low s.d. would "pass" without saying anything about the live update. If
+// more than half of the 40 test days are one-sided the verdict is 'not_testable', never 'pass' or 'fail'.
+export const ONE_SIDED = 0.9;
 // sinceDay (optional YYYYMMDD number): score from this day on. Pass-335: the 11/17-11/27 sessions ran with a stuck level
 // (the retrain guard never replaced the model; ~98% of calls DOWN), so the Worker passes the day after the first run under
 // the fixed guard (amendment in the pre-registration); with no argument it starts at CHANGE_DAY.
@@ -99,10 +104,13 @@ export function echoTest(journal, minCalls, sinceDay) {
   const sd = shares.length > 1 ? Math.sqrt(shares.reduce((a, b) => a + (b - mean) ** 2, 0) / shares.length) : null;
   const e6 = echoByLag(journal, [6], min, start)[6];
   const ready = days.length >= TEST_DAYS;
+  const oneSided = shares.filter(x => x >= ONE_SIDED || x <= 1 - ONE_SIDED).length;
+  const pinned = oneSided > days.length / 2;
   return { change_day: String(start), days: days.length, needed: TEST_DAYS, ready,
     echo_lag6: e6.r, echo_days: e6.days, up_share_sd: sd == null ? null : Math.round(sd * 1000) / 1000,
-    targets: { echo_lag6_below: ECHO_TARGET, up_share_sd_below: SD_TARGET },
-    verdict: !ready ? 'running' : (e6.r != null && e6.r < ECHO_TARGET ? 'pass' : 'fail') };
+    one_sided_days: oneSided, pinned,
+    targets: { echo_lag6_below: ECHO_TARGET, up_share_sd_below: SD_TARGET, one_sided_days_at_most: TEST_DAYS / 2 },
+    verdict: !ready ? 'running' : (pinned ? 'not_testable' : (e6.r != null && e6.r < ECHO_TARGET ? 'pass' : 'fail')) };
 }
 export const LEAN_BASELINE_DAYS = 60;
 

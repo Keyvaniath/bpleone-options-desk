@@ -57,6 +57,9 @@ const blocks = [...ss.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>
 let parses = true; blocks.forEach(b => { try { new vm.Script(b); } catch (e) { parses = false; } });
 t('system-status inline scripts parse', parses && blocks.length >= 2);
 t('system-status expected worker version matches worker', (ss.match(/EXPECTED_WORKER_VERSION = '([^']+)'/) || [])[1] === (read('worker/src/index.js').match(/WORKER_VERSION = '([^']+)'/) || [])[1]);
+// Pass 361: the other two pages that name the expected Worker (the owner checklist still said pass-269 on 11/29/2026
+// and told its reader to deploy that).
+t('worker-setup and the owner checklist expect the same worker version', [(read('worker-setup.html').match(/EXPECTED_WORKER_VERSION = '([^']+)'/) || [])[1], (read('owner-checklist.html').match(/EXPECTED_VERSION = '([^']+)'/) || [])[1]].every(v => v === (read('worker/src/index.js').match(/WORKER_VERSION = '([^']+)'/) || [])[1]));
 
 // 5. One cache-bust version across every page (a stale ?v= freezes fixes in returning browsers).
 const versions = new Set();
@@ -237,7 +240,7 @@ const liveBadge = allSrc.filter(([f]) => f.endsWith('.html') && f !== 'brain-hea
 t('no static LIVE badge on a delayed-data page' + (liveBadge.length ? ' (' + liveBadge.join(', ') + ')' : ''), liveBadge.length === 0);
 t('brain-proof writes no test or force-resolved entry into the real journal', !/function injectTest|function forceResolve/.test(read('brain-proof.html')));
 t('market timestamps are ET (alpha, confluence, alerts, brain-proof)', /timeZone: 'America\/New_York', hour: 'numeric', minute: '2-digit' \}\) \+ ' ET · ' \+ _allSignals/.test(read('alpha-scanner.html')) && /' ET · insider feed cached hourly'/.test(read('smart-money-confluence.html')));
-t('backtest skill is labeled backtest next to live accuracy', /stat\('Skill over drift \(backtest\)'/.test(read('money-made.html')));
+t('backtest skill is labeled backtest next to live accuracy', /stat\('Skill vs the bar \(backtest\)'/.test(read('money-made.html')));
 
 t('earnings-playbook never re-shows a pre-EDGAR cached analysis, and analyzes on load', /const KEY = 'bpleone_earnings_playbook_v3';/.test(read('earnings-playbook.html')) && /localStorage\.removeItem\('bpleone_earnings_playbook_v2'\)/.test(read('earnings-playbook.html')) && /\} else \{\s*runAnalysis\(\);\s*\}/.test(read('earnings-playbook.html')));
 
@@ -343,7 +346,20 @@ t('the risk guide never sizes or picks strikes from the brain’s confidence, an
 t('profit calculators open on NO edge (projector, risk of ruin) and say inputs must be measured', /id="wr" value="50"/.test(read('pnl-projector.html')) && /id="winR" value="1\.0"/.test(read('pnl-projector.html')) && /id="winRate" value="50"/.test(read('risk-of-ruin.html')) && /id="winR" value="1\.0"/.test(read('risk-of-ruin.html')));
 t('self-test no longer expects confidence to size up, and measures risk by drawdown', /confidence never sizes past the 5% cap/.test(read('self-test.html')) && !/higher conviction -> more size/.test(read('self-test.html')) && /bigger risk -> deeper drawdowns/.test(read('self-test.html')));
 // 6v. Pass 358 (11/29; worker pass-335): the retrain guard compares on the same window; a kept model's level resets.
-t('retrain guard scores the incumbent on the same window and re-anchors a kept incumbent', /incumbentSameWf = c \/ wfTestSet\.length;/.test(read('worker/src/index.js')) && /let reanchor = null;/.test(read('worker/src/index.js')) && /guard_version: 2,/.test(read('worker/src/index.js')) && /## Amendment, 2026-11-29/.test(read('_research/PREREG-2026-11-16-live-update-echo.md')));
+t('a kept incumbent is re-anchored, and the echo pre-registration carries its dated amendment', /let reanchor = null;/.test(read('worker/src/index.js')) && /## Amendment, 2026-11-29/.test(read('_research/PREREG-2026-11-16-live-update-echo.md')));
+// 6y. Pass 361 (11/29; worker pass-336). The pass-335 guard re-scored the incumbent with today's weights (in sample:
+//     the live update trains on graded calls) and by raw accuracy (a constant DOWN call "hit" 59.8% of a falling
+//     window), so it kept it over the new fit. Now: the incumbent's own journaled calls vs the candidate's
+//     walk-forward predictions, same name-days, by AUC. Detail: node _test_retrain_guard.js.
+t('retrain guard: live calls vs walk-forward on shared name-days by AUC; recovery arms on AUC; one re-run when live', /compareOnSharedCalls\(/.test(read('worker/src/index.js')) && /liveCallMap\(guardJournal, isNyseHolidayWeekday\)/.test(read('worker/src/index.js')) && /guard_version: 3,/.test(read('worker/src/index.js')) && /deployedAuc < RECOVERY_AUC/.test(read('worker/src/index.js')) && !/PROMOTE_TOL/.test(read('worker/src/index.js')) && /champs\.guard_version !== 3/.test(read('worker/src/index.js')) && /## Note, 2026-11-29 \(guard\)/.test(read('_research/PREREG-2026-11-16-live-update-echo.md')));
+t('a retrain stores finished sessions’ bars final, and the last-retrain time is the last fit that ran', /if \(finalSrc && \(dayKey < bootTodayKey \|\| \(dayKey === bootTodayKey && bootAfterClose\)\)\) bar\.fin = 1;/.test(read('worker/src/index.js')) && /last_retrain: \(champsH && champsH\.fittedAt\)/.test(read('worker/src/index.js')) && /health\.last_retrain/.test(ss) && /health\.last_retrain/.test(read('brain-hub.html')));
+t('the quotes route fetches names it has no quote for on every request (detail: _test_quotes_missing.js)', /const missing = req\.filter\(s => !q\[s\] && !\(now - \(QUOTE_MISS\.get\(s\) \|\| 0\) < QUOTE_MISS_MS\)\);/.test(read('worker/src/index.js')) && /: missing;/.test(read('worker/src/index.js')));
+t('every page reads the backtest through wfRead; none calls its base rate the market’s up-drift', ['today.html', 'pick-of-day.html', 'proof.html', 'money-made.html', 'edge-scorecard.html', 'start-here.html', 'edge-lab.html', 'brain-proof.html', 'daily-post.html', 'brain-coach.html'].every(f => /window\.wfRead/.test(read(f))) && /window\.wfRead = wfRead;/.test(read('js/app.js')) && ['today.html', 'pick-of-day.html', 'proof.html', 'money-made.html', 'index.html', 'edge-scorecard.html', 'start-here.html', 'brain-proof.html', 'share.html', 'daily-post.html', 'brain-coach.html'].every(f => !/up-drift, not skill|upward drift \(base rate|market\'s ' \+ \(\(base|natural drift \(~|genuine signal/.test(read(f))));
+t('wfRead shows no hindsight bar: without the own-mix fields there is no bar and no pass', /const bar = hasMix \? wf\.chance_rate : null;/.test(read('js/app.js')) && /beats: hasMix && wf\.beats_base_rate_95 === true/.test(read('js/app.js')));
+t('the home page pairs the live hit rate with the live record’s own chance, not the backtest’s base rate', /fetch\(W \+ '\/brain\/record'/.test(read('index.html')) && /id="home-tr-read"/.test(read('index.html')) && !/wf\.base_rate/.test(read('index.html')));
+t('/brain/metrics tests the backtest by week and keeps the row-count figures only as *_raw', /weeklySkill\(dated\.map/.test(read('worker/src/index.js')) && /z_score_raw:/.test(read('worker/src/index.js')) && /beats_base_rate_95: beats,/.test(read('worker/src/index.js')));
+t('the level reset applies to whichever model is deployed; a one-sided day is explained as a level; a pinned echo test is not a pass', /reanchor = levelReset\(deployedModel, deployedPlatt, trainingExamples\);/.test(read('worker/src/index.js')) && /That is a level, not a signal/.test(read('brain-hub.html')) && /pinned \? 'not_testable'/.test(read('worker/src/lean.js')) && /not testable/.test(read('edge-scorecard.html')));
+t('the proof page describes the retrain as new fit vs live model and shows the comparison', /id="champ-guard"/.test(read('brain-proof.html')) && /g\.incumbent_live\.auc/.test(read('brain-proof.html')) && !/promotes the winner as the live model/.test(read('brain-proof.html')) && !/genuine autonomous experimentation/.test(read('brain-proof.html')));
 // 6w. Pass 359 (11/29): Macro is built from real quotes (it was a mid-2024 mock-up with a Math.random gold/oil chart).
 t('Macro reads real quotes, history and the calendar; no random series, no frozen 2024 numbers', /'\/brain\/quotes\?syms='/.test(read('macro.html')) && /DailyHistory\.closes/.test(read('macro.html')) && /EconFeed\.load\(\)/.test(read('macro.html')) && !/Math\.random/.test(read('macro.html')) && !/5,621\.84|5\.25-5\.50%/.test(read('macro.html')) && !/'macro\.html'/.test(read('all-tools.html').split('SAMPLE_FILES')[1] ? read('all-tools.html').split('SAMPLE_FILES')[1].split(']);')[0] : ''));
 t('trade quality gives no star for confidence (a stop + dollar risk instead)', /c\.definedRisk = /.test(read('js/trade-quality-scorer.js')) && !/c\.conviction = \(trade\.conviction/.test(read('js/trade-quality-scorer.js')));
@@ -359,7 +375,7 @@ t('closed-day calls stay in the journal, are not trained on, and are disclosed b
 
 // 7. Worker sources parse strictly. `node --check` passed an ES-module file with an unescaped quote in a
 //    string (found 2026-11-03), so parse the bodies as scripts with imports/exports stripped.
-['worker/src/index.js', 'worker/src/grading.js', 'worker/src/radar.js', 'worker/src/bars.js', 'worker/src/snapshots.js', 'worker/src/econ.js', 'worker/src/earnings.js', 'worker/src/calendar.js', 'worker/src/quote.js', 'worker/src/record.js', 'worker/src/lean.js'].forEach(f => {
+['worker/src/index.js', 'worker/src/grading.js', 'worker/src/radar.js', 'worker/src/bars.js', 'worker/src/snapshots.js', 'worker/src/econ.js', 'worker/src/earnings.js', 'worker/src/calendar.js', 'worker/src/quote.js', 'worker/src/record.js', 'worker/src/lean.js', 'worker/src/guard.js'].forEach(f => {
   const body = read(f).replace(/^import .*$/mg, '').replace(/^export default /mg, 'const __d = ').replace(/^export /mg, '');
   let okParse = true; try { new vm.Script('(async () => {' + body + '\n})'); } catch (e) { okParse = false; console.log('  ' + f + ': ' + e.message); }
   t(f + ' parses strictly', okParse);

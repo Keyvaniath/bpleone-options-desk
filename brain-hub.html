@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
-<link rel="stylesheet" href="css/style.css?v=v247">
+<link rel="stylesheet" href="css/style.css?v=v248">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -54,7 +54,7 @@
       <div><div class="tile-sub">State</div><div class="tile-stat" id="dbState" style="font-size:20px;">&hellip;</div><div class="tile-sub" id="dbHeadline">checking the Worker&hellip;</div></div>
       <div><div class="tile-sub">Live record, every graded 5-day call</div><div class="tile-stat" id="dbLive" style="font-size:20px;">&mdash;</div><div class="tile-sub" id="dbLiveSub">&mdash;</div></div>
       <div><div class="tile-sub">Today&rsquo;s self-check slope (a pick needs more than 0.2)</div><div class="tile-stat" id="dbSlope" style="font-size:20px;">&mdash;</div><div class="tile-sub" id="dbSlopeSub">&mdash;</div></div>
-      <div><div class="tile-sub">Last weekly retrain</div><div class="tile-stat" id="dbRetrain" style="font-size:20px;">&mdash;</div><div class="tile-sub" id="dbTick">&mdash;</div></div>
+      <div><div class="tile-sub">Last retrain (weekly)</div><div class="tile-stat" id="dbRetrain" style="font-size:20px;">&mdash;</div><div class="tile-sub" id="dbTick">&mdash;</div></div>
     </div>
   </div>
   <!-- Pass 355 (worker pass-333): why the brain leans the way it does today -->
@@ -154,14 +154,14 @@
 
 <div id="site-footer"></div>
 
-<script src="js/data-provider.js?v=v247"></script>
-<script src="js/ai-client.js?v=v247"></script>
-<script src="js/app.js?v=v247"></script>
-<script src="js/notify.js?v=v247"></script>
-<script src="js/live.js?v=v247"></script>
-<script src="js/train-rows.js?v=v247"></script>
-<script src="js/no-play-gate.js?v=v247" defer></script>
-<script src="js/model.js?v=v247"></script>
+<script src="js/data-provider.js?v=v248"></script>
+<script src="js/ai-client.js?v=v248"></script>
+<script src="js/app.js?v=v248"></script>
+<script src="js/notify.js?v=v248"></script>
+<script src="js/live.js?v=v248"></script>
+<script src="js/train-rows.js?v=v248"></script>
+<script src="js/no-play-gate.js?v=v248" defer></script>
+<script src="js/model.js?v=v248"></script>
 <script>
 buildNav('brain-hub');
 
@@ -339,11 +339,14 @@ async function deskBrain(first) {
   } else if (picks && !picks.no_play) {
     set('dbSlope', 'above 0.2', 'var(--green)'); set('dbSlopeSub', 'the signal is informative today');
   }
-  if (health.auto_bootstrap_ts) {
-    const days = (Date.now() - health.auto_bootstrap_ts) / 864e5;
-    set('dbRetrain', days < 1 ? 'today' : days.toFixed(1) + ' days ago', days <= 8 ? '' : 'var(--yellow)');
+  // Pass 361: the last fit that ran, of any kind (health.last_retrain, worker pass-336); the weekly slot's own clock
+  // does not move for a recovery or one-off retrain, so this tile said "3.0 days ago" an hour after one.
+  const lastFit = Math.max(health.auto_bootstrap_ts || 0, (health.last_retrain && health.last_retrain.ts) || 0);
+  if (lastFit) {
+    const days = (Date.now() - lastFit) / 864e5;
+    set('dbRetrain', days < 1 ? Math.max(1, Math.round(days * 24)) + ' h ago' : days.toFixed(1) + ' days ago', days <= 8 ? '' : 'var(--yellow)');
   }
-  set('dbTick', 'trained on ' + Number(health.model_trained || 0).toLocaleString() + ' examples; last tick ' + (health.lastTickAgo != null ? (health.lastTickAgo < 120 ? health.lastTickAgo + 's' : Math.round(health.lastTickAgo / 60) + 'm') + ' ago' : 'unknown'));
+  set('dbTick', (health.last_retrain ? (health.last_retrain.promoted ? 'new fit deployed; ' : 'live model kept; ') : '') + 'trained on ' + Number(health.model_trained || 0).toLocaleString() + ' examples; last tick ' + (health.lastTickAgo != null ? (health.lastTickAgo < 120 ? health.lastTickAgo + 's' : Math.round(health.lastTickAgo / 60) + 'm') + ' ago' : 'unknown'));
 }
 deskBrain(true);
 setInterval(() => deskBrain(false), 60000);
@@ -361,6 +364,27 @@ async function loadLean() {
   const day = j.day.slice(4, 6).replace(/^0/, '') + '/' + j.day.slice(6).replace(/^0/, '');
   head.innerHTML = 'On ' + day + ' it called <strong>UP on ' + pct(j.called_up) + '</strong> of its ' + j.calls + ' names, against ' + pct(j.baseline.called_up) + ' on an average day over the previous ' + j.baseline.days + '. '
     + 'Its published probabilities ran from ' + pct(j.published.p10) + ' to ' + pct(j.published.p90) + ' (middle 80%), centred on ' + pct(j.published.median) + '; on an average recent day the centre was ' + pct(j.published.baseline_median) + '.';
+  // Pass 361: a one-sided day is a LEVEL, not a signal. A model with no skill gives every name roughly the recent
+  // share of names that rose; when that share is under one half, nearly every call is DOWN (and UP when it is over).
+  // True only for days AFTER the last level reset (/brain/champions reanchor): 11/17-11/27/2026 were one-sided
+  // because the level was a leftover (centre ~30% against a 46.5% share), and the note says that instead.
+  if (j.called_up <= 0.1 || j.called_up >= 0.9) {
+    const side = j.called_up <= 0.1 ? 'DOWN' : 'UP';
+    let ch = null;
+    try { const rc = await fetch(W + '/brain/champions'); ch = rc.ok ? await rc.json() : null; } catch (e) {}
+    const share = ch && ch.reanchor && typeof ch.reanchor.window_up_rate === 'number' ? ch.reanchor.window_up_rate : null;
+    const resetDay = ch && ch.fittedAt && ch.reanchor ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(ch.fittedAt)).replace(/-/g, '') : null;
+    const resetTxt = resetDay ? (+resetDay.slice(4, 6)) + '/' + (+resetDay.slice(6)) : null;
+    let note;
+    if (share != null && resetDay && j.day > resetDay) {
+      note = 'Nearly every call went ' + side + '. That is a level, not a signal: a model with no skill gives every name about the share of names that rose over the last 120 sessions (' + (share * 100).toFixed(1) + '% at the ' + resetTxt + ' retrain), and that share is ' + (share < 0.5 ? 'under' : 'over') + ' one half.';
+    } else if (share != null && resetDay) {
+      note = 'Nearly every call went ' + side + '. That day ran before the level was reset on ' + resetTxt + ': its probabilities were centred on ' + pct(j.published.median) + ' while ' + (share * 100).toFixed(1) + '% of names had risen over the last 120 sessions. The next session\u2019s calls use the reset level.';
+    } else {
+      note = 'Nearly every call went ' + side + '. With no skill in the record, read that as the model\u2019s level, not as a market call.';
+    }
+    head.innerHTML += ' <span style="color:var(--text-secondary);">' + note + '</span>';
+  }
   const e6 = j.echo && j.echo['6'];
   if (e6 && e6.r != null) {
     const el = document.getElementById('leanEcho');
@@ -368,7 +392,7 @@ async function loadLean() {
     el.style.color = e6.r > 0.25 ? 'var(--red)' : 'var(--green)';
     document.getElementById('leanEchoSub').innerHTML = 'Correlation, across ' + e6.days + ' days, of the share it called UP with the share that rose among the calls it made 6 sessions earlier (the batch graded just before). '
       + (e6.r > 0.25 ? 'High: its market-wide lean mostly repeats last week. ' : 'Low: its lean no longer repeats last week. ')
-      + 'Pass-333 (11/16) changed the live update to stop this; pre-registered to fall below +0.25 once 40 post-change days are graded (it counts every day until then, so it moves slowly). Amended 11/29: from 11/17 to 11/27 the fix froze a leftover level and the brain called DOWN on ~98% of names; worker pass-335 lets the weekly retrain reset the level, and the test restarts after it.';
+      + 'Pass-333 (11/16) changed the live update to stop this; pre-registered to fall below +0.25 once 40 post-change days are graded (it counts every day until then, so it moves slowly). Amended 11/29: from 11/17 to 11/27 the fix froze a leftover level and the brain called DOWN on ~98% of names; worker pass-335 lets the weekly retrain reset the level, and the test restarts after it. If most of the 40 test days go at least 90% one way, the result is reported as not testable (registered 11/29), never as a pass.';
   }
   const top = (j.drivers || []).slice(0, 4);
   const max = Math.max(0.01, ...top.map(d => Math.abs(d.contribution)));

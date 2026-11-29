@@ -8,6 +8,7 @@ import { weekOf, recordByWeek, recordByDay } from './record.js';
 import { dailyQuoteFromChart } from './quote.js';
 import { leanToday, echoByLag, echoTest } from './lean.js';
 import { isNyseTradingDay, isNyseHolidayWeekday, nyseClosedReason } from './calendar.js';
+import { GUARD_TOL_AUC, GUARD_MIN_MATCHED, RECOVERY_AUC, mixStats, liveCallMap, compareOnSharedCalls, guardDecision, weeklySkill } from './guard.js';
 /* ===========================================
    BPLEONE Brain Worker — 24/7 server-side brain
    ---
@@ -48,7 +49,7 @@ import { isNyseTradingDay, isNyseHolidayWeekday, nyseClosedReason } from './cale
 // Pass 200: version stamp so brain-proof.html + worker-setup.html can detect
 // when the deployed worker is behind the repo source. Bump on every meaningful
 // behavior change. Read via /brain/health → worker_version field.
-const WORKER_VERSION = 'pass-335';
+const WORKER_VERSION = 'pass-336';
 
 const UNIVERSE = [
   'SPY','QQQ','IWM','DIA','AAPL','NVDA','TSLA','MSFT','META','AMZN','GOOGL','AMD',
@@ -1199,7 +1200,8 @@ async function fetchFinnhubCandles(env, sym, days) {
 // issue here because we're server-side). Falls back to Stooq, then Finnhub.
 async function fetchHistoricalBars(env, sym, days) {
   const yahooResult = await fetchYahooHistorical(sym, days);
-  if (yahooResult && yahooResult.length > 0) return yahooResult;
+  // Pass-336: name the source on the array, so the retrain can mark Yahoo's finished daily bars final (below).
+  if (yahooResult && yahooResult.length > 0) { yahooResult.src = 'yahoo'; return yahooResult; }
   const stooqResult = await fetchStooqHistorical(sym, days);
   if (stooqResult && stooqResult.length > 0) return stooqResult;
   return await fetchFinnhubCandles(env, sym, days);
@@ -1981,12 +1983,13 @@ async function handleRequest(request, env, ctx) {
   if (path === '/brain/health' || path === '/healthz') {
     // Pass 296 (scale): per-colo cached reads (30s). The cron rewrites these ~1/min,
     // and the freshness thresholds below are 300s/2400s, so 30s of read lag is noise.
-    const [lt, autoTs, model, platt, sigSnap] = await Promise.all([
+    const [lt, autoTs, model, platt, sigSnap, champsH] = await Promise.all([
       kvGet(env, KV_KEYS.LAST_TICK, { ts: 0 }, 30),
       kvGet(env, KV_KEYS.AUTO_BOOTSTRAP_TS, 0, 30),   // pass 229: autonomous bootstrap observability
       kvGet(env, KV_KEYS.MODEL, null, 30),            // pass 233: expose trained count for liveness UI
       kvGet(env, KV_KEYS.PLATT, null, 30),            // pass 258: calibration self-audit
-      kvGet(env, KV_KEYS.SIGNALS, { updatedAt: 0, signals: {} }, 30) // pass 258: scanner freshness self-audit
+      kvGet(env, KV_KEYS.SIGNALS, { updatedAt: 0, signals: {} }, 30), // pass 258: scanner freshness self-audit
+      kvGet(env, KV_KEYS.CHAMPIONS, null, 30)         // pass-336: the last retrain of any kind (weekly, recovery, one-off)
     ]);
     const ageS = lt.ts ? Math.floor((Date.now() - lt.ts) / 1000) : null;
     const marketOpen = isMarketLikelyOpen();
@@ -2013,7 +2016,7 @@ async function handleRequest(request, env, ctx) {
     chk('cron_tick_fresh', tickFresh, ageS == null ? 'no tick recorded' : ageS + 's ago (' + (marketOpen ? 'market open' : 'off-hours') + ')');
     chk('model_trained', trained > 0, trained.toLocaleString() + ' examples');
     chk('model_weights_finite', weightsFinite, weightsFinite ? (model.weights.length + ' weights, all finite') : 'weights missing or non-finite');
-    chk('calibration_not_inverted', calA == null || calA >= 0.2, calA == null ? 'using raw probabilities (no Platt fit yet — fine)' : 'Platt a=' + calA.toFixed(3) + (calA >= 0.2 ? ' (healthy)' : ' (REJECTED — would invert)'));
+    chk('calibration_not_inverted', calA == null || calA >= 0.2, calA == null ? ((platt && platt.rejected) ? 'the retrain’s calibration fit was rejected (' + (platt.reason || 'guard') + '): using raw probabilities' : 'using raw probabilities (no Platt fit yet — fine)') :'Platt a=' + calA.toFixed(3) + (calA >= 0.2 ? ' (healthy)' : ' (REJECTED — would invert)'));
     chk('scanner_signals_present', sigCount >= 8, sigCount + ' symbols scored' + (sigAgeMin != null ? ', ' + sigAgeMin + 'm old' : ''));
     const auditPass = audit.every(a => a.pass);
     return json({
@@ -2031,6 +2034,10 @@ async function handleRequest(request, env, ctx) {
       snapshot_dispatch: { configured: !!env.GH_DISPATCH_TOKEN, schedule: SNAPSHOT_SCHEDULE },
       auto_bootstrap_ts: autoTs || 0,  // pass 229
       auto_bootstrap_ago_h: autoTs ? +((Date.now() - autoTs) / 3600000).toFixed(2) : null,
+      // Pass-336: auto_bootstrap_ts is only the WEEKLY slot's clock. A recovery or one-off retrain does not move it,
+      // so pages read "last retrain 3 days ago" hours after one ran. This is the last fit that actually ran.
+      last_retrain: (champsH && champsH.fittedAt) ? { ts: champsH.fittedAt, promoted: !!champsH.promoted, reason: champsH.promote_reason || null,
+        guard_version: champsH.guard_version || null } : null,
       // Pass 233: data-liveness summary for the scanner status bar
       model_trained: trained,
       journal_total: typeof lt.journalTotal === 'number' ? lt.journalTotal : null,
@@ -2242,6 +2249,8 @@ async function handleRequest(request, env, ctx) {
   // replace every seed with a real, delayed price. 60s-cached in KV so a flood of
   // browser polls can't hammer Yahoo or blow the Workers subrequest budget.
   if (path === '/brain/quotes') {
+    if (!globalThis.__bpQuoteMiss) globalThis.__bpQuoteMiss = new Map();
+    const QUOTE_MISS = globalThis.__bpQuoteMiss, QUOTE_MISS_MS = 5 * 60000;   // pass-336: see below
     const reqRaw = (url.searchParams.get('syms') || '').toUpperCase();
     let req = reqRaw ? reqRaw.split(',').map(s => s.trim()).filter(Boolean) : UNIVERSE.slice();
     // Allow ANY plausible ticker (sanity-checked + capped), so pages can request
@@ -2275,7 +2284,16 @@ async function handleRequest(request, env, ctx) {
     // meant symbols past position 24 were never refreshed by this path (their ts
     // froze for hours while updatedAt kept stamping the whole cache "current").
     // Each stored quote carries its own ts, so rotation is free.
-    const pick = fresh ? req.filter(s => !q[s]) : (shouldRefresh ? req.slice().sort((a, b) => ((q[a] && q[a].ts) || 0) - ((q[b] && q[b].ts) || 0)) : []);
+    // Pass-336: a requested symbol with NO cached quote is fetched on every request, not only on the one in four
+    // that takes the refresh. There is nothing stale to serve for it, so while the cache was 1-15 min old a page
+    // asking for names nobody had asked for yet got nothing three times in four (Macro's Treasury yields and country
+    // funds sat on a dash for a poll or two after every quiet spell). A symbol Yahoo could not price is not asked
+    // again for 5 minutes (QUOTE_MISS, per isolate), so an unresolvable ticker cannot be turned into a fetch per hit.
+    const missing = req.filter(s => !q[s] && !(now - (QUOTE_MISS.get(s) || 0) < QUOTE_MISS_MS));
+    const refreshAll = !fresh && shouldRefresh;
+    const pick = refreshAll
+      ? req.filter(s => q[s] || missing.includes(s)).sort((a, b) => ((q[a] && q[a].ts) || 0) - ((q[b] && q[b].ts) || 0))
+      : missing;
     const need = pick.slice(0, 24);
     if (need.length) {
       const fetched = await Promise.all(need.map(s => fetchYahooQuote(s).catch(() => null)));
@@ -2289,9 +2307,17 @@ async function handleRequest(request, env, ctx) {
         if (r && typeof r.last === 'number' && r.last > 0) {
           q[need[i]] = { last: r.last, prevClose: r.prevClose, changePct: r.changePct, volume: r.volume, dayHigh: r.dayHigh, dayLow: r.dayLow, ts: r.ts };
           dirty = true;
+          QUOTE_MISS.delete(need[i]);
+        } else if (!q[need[i]]) {
+          if (QUOTE_MISS.size > 2000) QUOTE_MISS.clear();
+          QUOTE_MISS.set(need[i], now);
         }
       });
-      if (dirty) { try { await env.BRAIN_KV.put(CACHE_KEY, JSON.stringify({ updatedAt: now, quotes: q }), { expirationTtl: 900 }); } catch (e) {} }
+      // Pass-336: only a full refresh restamps the cache. Filling in missing names keeps the old stamp, or a stream of
+      // new symbols would keep the cache "fresh" while every other quote in it aged past 15 minutes (each quote
+      // still carries its own ts). An empty cache starts its clock now.
+      const stamp = (refreshAll || !cache.updatedAt) ? now : cache.updatedAt;
+      if (dirty) { try { await env.BRAIN_KV.put(CACHE_KEY, JSON.stringify({ updatedAt: stamp, quotes: q }), { expirationTtl: 900 }); } catch (e) {} }
     }
     const out = {};
     req.forEach(s => { if (q[s]) out[s] = q[s]; });
@@ -3828,24 +3854,59 @@ async function handleRequest(request, env, ctx) {
       const zBase = Math.sqrt(baseRate * (1 - baseRate) / valid.length) > 0
         ? skill / Math.sqrt(baseRate * (1 - baseRate) / valid.length) : 0;
       const pBase = 2 * (1 - normalCdf(Math.abs(zBase)));
-      return {
+      // Pass-336 (honest significance + the fair bar). Two things were wrong with the fields below:
+      //  1. z_score / p_value / beats_base_rate_95 counted every row as an independent trial. A walk-forward test is
+      //     ~24 sessions x ~80 names of overlapping 5-day outcomes; on 11/29/2026 the stored test read z = 8.8,
+      //     p = 0.0000 "significant" for a model with no skill. Now the unit is the ET week: each week's hit rate
+      //     minus what that week's own up/down mix would hit at random, t-tested across weeks (guard.js weeklySkill).
+      //     Rows without a date cannot be grouped, so they can never read as significant.
+      //  2. base_rate is "always the window's majority direction", which needs hindsight and is not always UP. The
+      //     fair bar is the model's own mix at random (pass 350): chance_rate, skill_vs_own_mix.
+      //  The row-count figures stay as *_raw for the record.
+      const ms = mixStats(valid.map(it => it.p), valid.map(it => it.y));
+      const dated = valid.filter(it => typeof it.ts === 'number' && it.ts > 0);
+      const wk = dated.length === valid.length ? weeklySkill(dated.map(it => ({ dayKey: etDayKey(it.ts), p: it.p, y: it.y }))) : null;
+      const beats = !!(wk && wk.beats_95);
+      const ownSkill = ms ? ms.skill : null;
+      const out = {
         n: valid.length,
         accuracy: +acc.toFixed(4),
-        base_rate: +baseRate.toFixed(4),               // pass 266: naive "predict the drift" accuracy
-        skill_above_base: +skill.toFixed(4),           // pass 266: real timing edge = accuracy - base_rate
-        beats_base_rate_95: pBase < 0.05 && skill > 0, // pass 266: is the edge above drift, not just above a coin flip?
+        up_rate: ms ? ms.up_rate : null,                // share of the test's name-days that rose
+        called_up: ms ? ms.called_up : null,            // share the model called UP
+        chance_rate: ms ? ms.chance : null,             // what that mix hits at random (the fair bar)
+        skill_vs_own_mix: ownSkill,                     // accuracy - chance_rate
+        auc: ms ? ms.auc : null,                        // ranking skill; 0.5 = none
+        weeks: wk ? wk.weeks : null,                    // independent-ish units behind the test
+        mean_weekly_skill: wk ? wk.mean_weekly_skill : null,
+        mean_weekly_skill_se: wk ? wk.mean_weekly_skill_se : null,
+        skill_t: wk ? wk.t : null, skill_df: wk ? wk.df : null,
+        base_rate: +baseRate.toFixed(4),               // pass 266: "always the majority direction" (needs hindsight)
+        skill_above_base: +skill.toFixed(4),           // pass 266: accuracy - base_rate
+        beats_base_rate_95: beats,                     // pass-336: weekly skill vs own mix > 0 at one-sided 95%, >= 4 full weeks
         brier: +brier.toFixed(4),
         bss: +bss.toFixed(4),
         ece: +ece.toFixed(4),
-        z_score: +z.toFixed(3),
-        p_value: +pValue.toFixed(4),
-        significant: pValue < 0.05,
-        verdict: skill > 0.02 && pBase < 0.05 ? 'REAL SIGNAL (beats drift)' : (skill > 0 ? 'MOSTLY DRIFT (little timing edge)' : 'BELOW BASELINE')
+        z_score: wk && wk.t != null ? wk.t : null,     // pass-336: the weekly t statistic (was a row-count z vs 50%)
+        p_value: wk && wk.p_one_sided != null ? wk.p_one_sided : null,   // pass-336: one-sided, from the weekly t-test
+        significant: beats,
+        z_score_raw: +z.toFixed(3),                    // vs a 50% coin flip, every row counted as independent: overstated
+        p_value_raw: +pValue.toFixed(4),
+        significance_basis: wk ? 'ET weeks (' + wk.weeks + ' full): weekly hit rate minus the week’s own-mix chance, one-sample t-test' : 'these rows carry no dates, so they cannot be grouped by week: not testable',
+        verdict: beats ? 'SKILL (beats its own mix across weeks, 95%)' : (ownSkill != null && ownSkill > 0 ? 'NO PROVEN SKILL (above its own mix, inside the noise)' : 'NO SKILL (at or below its own mix)')
       };
+      const tsV = dated.map(it => it.ts);
+      if (tsV.length) { out.window_from = etDayKey(Math.min.apply(null, tsV)); out.window_to = etDayKey(Math.max.apply(null, tsV)); }
+      return out;
     }
 
     const randomMetrics = computeMetrics(heldout);
     const walkForwardMetrics = computeMetrics(walkForwardSet);
+    // Pass-336: say WHEN these tests were run. They belong to the deployed model's own retrain, so they can be weeks
+    // old while an incumbent is kept (window_from / window_to come from the rows; fitted_at from pass-336 on).
+    if (heldoutRaw && heldoutRaw.fittedAt) {
+      if (walkForwardMetrics) walkForwardMetrics.fitted_at = heldoutRaw.fittedAt;
+      if (randomMetrics) randomMetrics.fitted_at = heldoutRaw.fittedAt;
+    }
 
     // ---- Live journal metrics (from resolved captures) ----
     // Pass 218k: prefer MID (5d) resolution since the brain trains on that
@@ -3976,6 +4037,31 @@ async function handleRequest(request, env, ctx) {
   return json({ error: 'not found', paths: ['/brain/health', '/brain/state', '/brain/journal', '/brain/model', '/brain/metrics', '/brain/symbols', '/brain/champions', '/brain/learning', '/brain/signals', '/brain/predict?sym=X', '/brain/debug/fetch?sym=X', '/brain/bootstrap (POST)', '/brain/tick (POST)', '/auth/register (POST)', '/auth/login (POST)', '/auth/me', '/auth/logout (POST)', '/auth/prefs (POST)'] }, 404);
 }
 
+// Pass-335/336: reset a model's LEVEL. Shifts its intercept until the published chain (raw -> symBias -> Platt)
+// averages the share of `examples` that rose (the 120-session training window). Monotone in the shift, so a bisection
+// finds it. Mutates model.bias; returns what it did. The weights (what separates one name from another) are untouched.
+function levelReset(model, platt, examples) {
+  if (!model || !Array.isArray(model.weights) || !Array.isArray(examples) || !examples.length) return null;
+  const ybar = examples.reduce((a, e) => a + (e.label === 1 ? 1 : 0), 0) / examples.length;
+  const meanPub = d => {
+    let s = 0;
+    for (const e of examples) {
+      let z = model.bias + d;
+      for (let i = 0; i < 22; i++) z += (model.weights[i] || 0) * (e.features[i] || 0);
+      s += applyPlatt(applySymBias(sigmoid(z), e.sym, model), platt);
+    }
+    return s / examples.length;
+  };
+  let lo = -4, hi = 4;
+  for (let it = 0; it < 32; it++) { const mid = (lo + hi) / 2; if (meanPub(mid) < ybar) lo = mid; else hi = mid; }
+  const delta = (lo + hi) / 2;
+  const out = { delta: +delta.toFixed(4), window_up_rate: +ybar.toFixed(4), mean_published_before: +meanPub(0).toFixed(4),
+    mean_published_after: +meanPub(delta).toFixed(4), n: examples.length, bias_before: +model.bias.toFixed(4) };
+  model.bias += delta;
+  out.bias_after = +model.bias.toFixed(4);
+  return out;
+}
+
 async function runBootstrap(env) {
   // Pass 208 (CRITICAL): start from a fresh model EVERY bootstrap call.
   // Previously this loaded the existing KV model and trained on top of it,
@@ -4056,6 +4142,8 @@ async function runBootstrap(env) {
   // definitive: the features genuinely don't predict 5d direction even
   // when training distribution matches test distribution.
   const BOOTSTRAP_DAYS = 120;
+  const bootTodayKey = etDayKey(Date.now());
+  const bootAfterClose = isNyseTradingDay(bootTodayKey) && etHour() >= 16.75;   // pass-336: the finalizer's 4:45 PM ET rule
   for (const sym of UNIVERSE) {
     const bars = await fetchHistoricalBars(env, sym, 250);
     if (!bars || bars.length < 30) {
@@ -4064,11 +4152,18 @@ async function runBootstrap(env) {
     }
     symbolsFetched++;
     // Pass 193: seed bar history for this symbol with the last 40 bars
-    barsHistory[sym] = bars.slice(-LIVE_BARS).map(b => ({
-      ts: b.ts,
-      dayKey: new Date(b.ts).getUTCFullYear() * 10000 + (new Date(b.ts).getUTCMonth() + 1) * 100 + new Date(b.ts).getUTCDate(),
-      open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume
-    }));
+    // Pass-336: a finished session's bar from Yahoo's daily history IS the real daily OHLCV (the source the evening
+    // finalizer verifies against), so it is stored final. Before this every retrain rewrote the history with no
+    // fin marks: from the retrain until the next 4:45 PM ET finalize, the pages that read only verified bars
+    // (pivots, ATR, RSI alerts) had none and System Status called the finalizer late. Today's bar stays unmarked
+    // until the close has settled (the finalizer's own rule).
+    const finalSrc = bars.src === 'yahoo';
+    barsHistory[sym] = bars.slice(-LIVE_BARS).map(b => {
+      const dayKey = new Date(b.ts).getUTCFullYear() * 10000 + (new Date(b.ts).getUTCMonth() + 1) * 100 + new Date(b.ts).getUTCDate();
+      const bar = { ts: b.ts, dayKey, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
+      if (finalSrc && (dayKey < bootTodayKey || (dayKey === bootTodayKey && bootAfterClose))) bar.fin = 1;
+      return bar;
+    });
     // Pass 206: pivot the prediction problem to a tractable one.
     // OLD: predict next-day direction at ±0.3% threshold. On liquid stocks
     //      this is famously near-random — most days are noise around the
@@ -4271,7 +4366,7 @@ async function runBootstrap(env) {
   let brierSum = 0;
   for (const ex of testSet) {
     const p = predict(model, ex.features);
-    heldout.push({ p, y: ex.label, sym: ex.sym });
+    heldout.push({ p, y: ex.label, sym: ex.sym, ts: ex.ts });   // pass-336: dated, so /brain/metrics can group by week
     if ((p >= 0.5 ? 1 : 0) === ex.label) testCorrect++;
     brierSum += (p - ex.label) * (p - ex.label);
   }
@@ -4453,48 +4548,43 @@ async function runBootstrap(env) {
   // rose, vs 0.5035 for the 11/26 candidate on a window where fewer rose). Different windows, different base rates:
   // the incumbent could not lose, so the weekly retrain never replaced it and its intercept stayed wherever the
   // pre-pass-333 live updates left it on 11/16 (raw median ~0.22: ~98% of calls DOWN for nine sessions, 11/17-11/27).
-  // Now the incumbent is scored on the same window, through the same chain (raw -> symBias), before comparing.
+  // Pass-335 scored the incumbent on the same window, through the same chain (raw -> symBias), before comparing.
+  // Pass-336 (CRITICAL, the comparison was still unfair): that re-scored the incumbent with TODAY's weights. The live
+  // update trains on every graded call, so the incumbent had already learned from the test window's outcomes; and raw
+  // accuracy rewards a constant call. On 11/29/2026 the incumbent called DOWN on all 1,881 test rows of a window where
+  // 59.8% of names fell, scored 0.5976 and was kept over the candidate's 0.4662. Its calls as it actually made them
+  // live on those same name-days rank at AUC 0.447, under the candidate's 0.478 (_research/replay-retrain.js).
+  // Now (worker/src/guard.js): the incumbent is judged on its own journaled calls, logged before the outcome; the
+  // candidate on its walk-forward predictions; both on the name-days they share, by AUC, which no shift in a model's
+  // level can change. The re-scored figures stay in the record, labelled, and decide nothing.
   const incumbentModel = await kvGet(env, KV_KEYS.MODEL, null);
   const incumbentPlatt = await kvGet(env, KV_KEYS.PLATT, null);
-  let incumbentSameWf = null;
-  if (incumbentModel && Array.isArray(incumbentModel.weights) && wfTestSet.length) {
-    let c = 0;
-    for (const ex of wfTestSet) { const p = applySymBias(predict(incumbentModel, ex.features), ex.sym, incumbentModel); if ((p >= 0.5 ? 1 : 0) === ex.label) c++; }
-    incumbentSameWf = c / wfTestSet.length;
-  }
+  const hasIncumbent = !!(incumbentModel && Array.isArray(incumbentModel.weights) && incumbentModel.n_trained > 0);
+  const wfLabels = wfTestSet.map(ex => ex.label);
+  const incumbentRecomputed = (hasIncumbent && wfTestSet.length)
+    ? mixStats(wfTestSet.map(ex => applySymBias(predict(incumbentModel, ex.features), ex.sym, incumbentModel)), wfLabels) : null;
+  const incumbentSameWf = incumbentRecomputed ? incumbentRecomputed.acc : null;
   const wfWindowUpRate = wfTestSet.length ? wfTestSet.filter(ex => ex.label === 1).length / wfTestSet.length : null;
-  const incumbentWf = incumbentSameWf != null ? incumbentSameWf
-    : (prevChamps && typeof prevChamps.champion_wf_acc === 'number' ? prevChamps.champion_wf_acc : null);
-  const PROMOTE_TOL = 0.015;
-  let promote = true, promoteReason = 'no incumbent baseline — deploying';
-  if (incumbentWf != null && newWf != null) {
-    if (newWf >= incumbentWf - PROMOTE_TOL) { promote = true; promoteReason = 'new wf ' + newWf.toFixed(4) + ' >= incumbent ' + incumbentWf.toFixed(4) + ' - tol'; }
-    else { promote = false; promoteReason = 'KEPT incumbent: new wf ' + newWf.toFixed(4) + ' worse than incumbent ' + incumbentWf.toFixed(4); }
-  }
-  if (incumbentSameWf != null) promoteReason += ' (same window, up-rate ' + (wfWindowUpRate != null ? (wfWindowUpRate * 100).toFixed(1) + '%' : '?') + ')';
-  // Pass-335: when the incumbent is kept, its base rate is still reset from this run's 120-day window (what pass-333
-  // assumed the weekly retrain would do): shift its intercept until the published chain (raw -> symBias -> Platt)
-  // averages the window's share of names that rose. Monotone in the shift, so a bisection finds it exactly.
+  const candidateWf = walkForward.length ? mixStats(walkForward.map(r => r.p), walkForward.map(r => r.y)) : null;
+  const guardJournal = hasIncumbent ? await kvGet(env, KV_KEYS.JOURNAL, []) : [];
+  const guardCmp = compareOnSharedCalls(
+    wfTestSet.map((ex, i) => ({ sym: ex.sym, dayKey: etDayKey(ex.ts), y: ex.label, pc: walkForward[i].p })),
+    liveCallMap(guardJournal, isNyseHolidayWeekday));
+  const guardCall = guardDecision(guardCmp, hasIncumbent);
+  const promote = guardCall.promote;
+  const promoteReason = guardCall.reason;
+  // Pass-335: the deployed model's level is reset from this run's 120-session window (levelReset below).
+  // Pass-336: for WHICHEVER model is deployed, not only a kept incumbent. A promoted fit's level came from its
+  // calibration step, which is fitted on half of the walk-forward window (~12 sessions): on 11/29/2026 that put b at
+  // -0.40 after five falling weeks and the new fit would have published ~33% "chance of up" on every name (the
+  // 120-session share that rose was 46.5%). Five weeks of overlapping outcomes is about five observations of the
+  // market's direction; that is the monthly version of the weekly echo pass-333 removed.
   let reanchor = null;
-  if (!promote && incumbentModel && Array.isArray(incumbentModel.weights) && trainingExamples.length >= 500) {
-    const ex = trainingExamples;
-    const ybar = ex.reduce((a, e) => a + (e.label === 1 ? 1 : 0), 0) / ex.length;
-    const meanPub = d => {
-      let s = 0;
-      for (const e of ex) {
-        let z = incumbentModel.bias + d;
-        for (let i = 0; i < 22; i++) z += (incumbentModel.weights[i] || 0) * (e.features[i] || 0);
-        s += applyPlatt(applySymBias(sigmoid(z), e.sym, incumbentModel), incumbentPlatt);
-      }
-      return s / ex.length;
-    };
-    let lo = -4, hi = 4;
-    for (let it = 0; it < 32; it++) { const mid = (lo + hi) / 2; if (meanPub(mid) < ybar) lo = mid; else hi = mid; }
-    const delta = (lo + hi) / 2;
-    reanchor = { delta: +delta.toFixed(4), window_up_rate: +ybar.toFixed(4), mean_published_before: +meanPub(0).toFixed(4),
-      mean_published_after: +meanPub(delta).toFixed(4), n: ex.length, bias_before: +incumbentModel.bias.toFixed(4) };
-    incumbentModel.bias += delta;
-    reanchor.bias_after = +incumbentModel.bias.toFixed(4);
+  const deployedModel = promote ? model : incumbentModel;
+  const deployedPlatt = promote ? platt : incumbentPlatt;
+  if (deployedModel && Array.isArray(deployedModel.weights) && trainingExamples.length >= 500) {
+    reanchor = levelReset(deployedModel, deployedPlatt, trainingExamples);
+    if (reanchor) reanchor.model = promote ? 'new fit' : 'kept live model';
   }
   const championRecord = {
     fittedAt: Date.now(),
@@ -4505,17 +4595,29 @@ async function runBootstrap(env) {
     champion_final_bss: championFinal.bss,       // honest, never used for selection
     champion_final_acc: championFinal.acc,
     champion_final_n: championFinal.n,
-    champion_wf_acc: promote ? newWf : incumbentWf,   // pass 260: the DEPLOYED model's walk-forward acc (pass-335: same window)
+    // Pass-336: the DEPLOYED model's out-of-sample record on this window. Promoted: the new fit's walk-forward test.
+    // Kept: the live model's own calls on the shared name-days (never today's weights re-scored).
+    champion_wf_acc: promote ? newWf : (guardCmp.incumbent_live ? guardCmp.incumbent_live.acc : null),
+    champion_wf_auc: promote ? (candidateWf ? candidateWf.auc : null) : (guardCmp.incumbent_live ? guardCmp.incumbent_live.auc : null),
     candidate_wf_acc: newWf,                          // pass 260: what this run produced
-    incumbent_same_window_wf: incumbentSameWf,        // pass-335
-    wf_window_up_rate: wfWindowUpRate,                // pass-335: the base rate of the window both were scored on
-    reanchor,                                         // pass-335: the kept incumbent's intercept reset (null when promoted)
-    guard_version: 2,                                 // pass-335
-    guard_v2_day: (prevChamps && prevChamps.guard_v2_day) || etDayKeyNow(),   // the first run under the fixed guard
+    candidate_wf: candidateWf,                        // pass-336: the new fit on the whole test window (mix, chance, skill, AUC)
+    guard: {                                          // pass-336: what decided, in full
+      metric: 'auc', tol: GUARD_TOL_AUC, min_matched: GUARD_MIN_MATCHED,
+      matched_n: guardCmp.matched_n, from: guardCmp.from, to: guardCmp.to,
+      candidate: guardCmp.candidate, incumbent_live: guardCmp.incumbent_live,
+      incumbent_recomputed: incumbentRecomputed,
+      note: 'candidate = the new fit’s walk-forward predictions; incumbent_live = the live model’s own journaled calls, logged before the outcome; both on the name-days they share. incumbent_recomputed = today’s live weights re-scored on the window: in sample (the live update has trained on those outcomes), shown for the record and never used to decide.'
+    },
+    incumbent_same_window_wf: incumbentSameWf,        // pass-335; in sample, see guard.note (not used since pass-336)
+    wf_window_up_rate: wfWindowUpRate,                // pass-335: the share of the test window's name-days that rose
+    reanchor,                                         // pass-335/336: the deployed model's intercept reset (either branch)
+    guard_version: 3,                                 // pass-336
+    guard_v2_day: (prevChamps && prevChamps.guard_v2_day) || etDayKeyNow(),   // the first run under the pass-335 guard (the echo test's start)
+    guard_v3_day: (prevChamps && prevChamps.guard_v3_day) || etDayKeyNow(),   // the first run under the pass-336 guard
     promoted: promote,                                // pass 260
     promote_reason: promoteReason,                    // pass 260
     leaderboard,
-    note: 'Champion picked by pooled forward-chaining CV accuracy over the whole training window (robust/transferable); promotion guarded by walk-forward acc vs the deployed model so a bad-regime re-bootstrap cannot regress the live edge.'
+    note: 'Champion config picked by pooled forward-chaining CV accuracy over the training window. Promotion (pass-336): the new fit replaces the live model unless the live model’s own calls on the same name-days rank clearly better (AUC, tolerance ' + GUARD_TOL_AUC + '); see guard.'
   };
 
   const writes = [
@@ -4523,10 +4625,10 @@ async function runBootstrap(env) {
     kvPut(env, KV_KEYS.CHAMPIONS, championRecord),    // pass 222/260
     kvPut(env, KV_KEYS.RESEARCH, research)            // pass 264: signal-research backtest
   ];
-  if (!promote && reanchor) writes.push(kvPut(env, KV_KEYS.MODEL, incumbentModel));   // pass-335: level reset only
+  if (!promote && reanchor) writes.push(kvPut(env, KV_KEYS.MODEL, incumbentModel));   // pass-335: level reset only (a promoted model is written below, already reset)
   if (promote) {
     writes.push(kvPut(env, KV_KEYS.MODEL, model));
-    writes.push(kvPut(env, KV_KEYS.HELDOUT, { random_split: heldout, walk_forward: walkForward }));
+    writes.push(kvPut(env, KV_KEYS.HELDOUT, { random_split: heldout, walk_forward: walkForward, fittedAt: Date.now() }));   // pass-336: dated
     writes.push(kvPut(env, KV_KEYS.PLATT, platt));   // pass 213/220
   }
   await Promise.all(writes);
@@ -4626,21 +4728,23 @@ async function maybeAutoBootstrap(env) {
     // runBootstrap ensures only a BETTER model deploys, so this ratchets the edge
     // back up as the 120-day window shifts, and stops on its own once we clear 50%.
     const champs = await kvGet(env, KV_KEYS.CHAMPIONS, null);
-    // Pass-335: one re-run under the fixed (same-window) guard as soon as this version is live, rather than at the
-    // next weekly slot: the deployed model's level is stale until it runs. Claimed first; 20 h cooldown on failure.
-    if (champs && champs.guard_version !== 2) {
-      const gTs = await kvGet(env, 'guard_v2_ts_v1', 0);
+    // Pass-335/336: one re-run under the current guard as soon as this version is live, rather than at the next
+    // weekly slot (pass-335: the deployed level was stale; pass-336: the 11/29 run kept the incumbent on an in-sample
+    // score). Claimed first; 20 h cooldown on failure.
+    if (champs && champs.guard_version !== 3) {
+      const gTs = await kvGet(env, 'guard_v3_ts_v1', 0);
       if (Date.now() - (gTs || 0) >= EDGE_RECOVERY_COOLDOWN_MS) {
-        await kvPut(env, 'guard_v2_ts_v1', Date.now());
+        await kvPut(env, 'guard_v3_ts_v1', Date.now());
         await runBootstrap(env);
         return;
       }
     }
-    // Prefer the new champion_wf_acc; fall back to champion_final_acc (the honest
-    // held-back accuracy present on older records) so recovery arms immediately.
-    const deployedWf = champs && typeof champs.champion_wf_acc === 'number' ? champs.champion_wf_acc
-                     : (champs && typeof champs.champion_final_acc === 'number' ? champs.champion_final_acc : null);
-    if (deployedWf != null && deployedWf < 0.50) {
+    // Pass-336: the daily fresh attempt arms on the deployed model's out-of-sample RANKING (AUC under RECOVERY_AUC),
+    // not on raw accuracy under 0.50. Accuracy under 50% mostly says which way the model leaned in that window: a
+    // no-skill model that called UP 55% of the time while 40% of names rose scores ~48% and would have retrained
+    // every day for nothing.
+    const deployedAuc = champs && typeof champs.champion_wf_auc === 'number' ? champs.champion_wf_auc : null;
+    if (deployedAuc != null && deployedAuc < RECOVERY_AUC) {
       const edgeTs = await kvGet(env, 'edge_recovery_ts_v1', 0);
       if (Date.now() - (edgeTs || 0) < EDGE_RECOVERY_COOLDOWN_MS) return;
       await kvPut(env, 'edge_recovery_ts_v1', Date.now());  // claim before running

@@ -15,7 +15,7 @@
 <meta name="twitter:image" content="https://options.bpleone.com/assets/og-card.png">
 <meta name="twitter:title" content="bpleone / trade — Today's Command Center">
 <meta name="twitter:description" content="Today's highest-conviction pick, the live proof record, and the honest edge status - stated plainly. Research, not advice.">
-<link rel="stylesheet" href="css/style.css?v=v247">
+<link rel="stylesheet" href="css/style.css?v=v248">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
 <style>
@@ -65,7 +65,7 @@
   <!-- DOES IT WORK? -->
   <div class="proof-strip" id="proof-strip">
     <div class="proof-cell"><div class="l">Live accuracy (5-day calls)</div><div class="v" id="pf-live">—</div></div>
-    <div class="proof-cell"><div class="l">Beats market drift? <span class="gloss-q" data-term="significant"></span></div><div class="v" id="pf-sig">—</div></div>
+    <div class="proof-cell"><div class="l">Skill beyond its own mix? <span class="gloss-q" data-term="significant"></span></div><div class="v" id="pf-sig">—</div></div>
     <div class="proof-cell"><div class="l">Live forward test</div><div class="v" id="pf-graded">—</div></div>
     <div class="proof-cell" style="border-right:none;"><div class="l">Backtest (walk-forward)</div><div class="v" id="pf-acc">—</div></div>
   </div>
@@ -78,7 +78,7 @@
     <a class="tool" href="options-tranches.html"><div class="t">🎯 Strikes &amp; Tranches <span class="badge">NEW</span></div><div class="d">Live options ladders for day / week / month / quarter+ with real premiums, greeks &amp; ATR entry levels.</div></a>
     <a class="tool" href="alpha-scanner.html"><div class="t">📡 Alpha Scanner <span class="badge">REAL</span></div><div class="d">The full universe ranked by unusual volume + the brain's conviction (delayed quotes; all HOLD on no-play days).</div></a>
     <a class="tool" href="smart-money-confluence.html"><div class="t">🐳 Smart-Money Confluence <span class="badge">REAL</span></div><div class="d">Where the brain, real insider buying, and news all agree.</div></a>
-    <a class="tool" href="edge-scorecard.html"><div class="t">📊 Edge Scorecard <span class="badge">PROOF</span></div><div class="d">Does it beat market drift (the honest bar, not a coin flip)? Live forward test, no cherry-picking.</div></a>
+    <a class="tool" href="edge-scorecard.html"><div class="t">📊 Edge Scorecard <span class="badge">PROOF</span></div><div class="d">Does it beat its own up/down mix at random (the honest bar, not a coin flip)? Live forward test, no cherry-picking.</div></a>
     <a class="tool" href="horizons.html"><div class="t">📆 Horizons <span class="badge">NEW</span></div><div class="d">One name across every timeframe — daily, weekly, month, months, year. Only the 5-day is a model call.</div></a>
     <a class="tool" href="broadcast.html"><div class="t">📣 Broadcast <span class="badge">NEW</span></div><div class="d">Honest ready-to-post tweets for your daily + long-term plays. You review, you post.</div></a>
     <a class="tool" href="money-made.html"><div class="t">💵 Brain P&amp;L</div><div class="d">Paper $ record of the 24/7 brain's graded calls (hypothetical sizing, not real money).</div></a>
@@ -100,13 +100,13 @@
 
 <div id="site-footer"></div>
 
-<script src="js/data-provider.js?v=v247"></script>
-<script src="js/ai-client.js?v=v247"></script>
-<script src="js/app.js?v=v247"></script>
-<script src="js/notify.js?v=v247"></script>
-<script src="js/live.js?v=v247"></script>
-<script src="js/worker-bridge.js?v=v247"></script>
-<script src="js/glossary.js?v=v247"></script>
+<script src="js/data-provider.js?v=v248"></script>
+<script src="js/ai-client.js?v=v248"></script>
+<script src="js/app.js?v=v248"></script>
+<script src="js/notify.js?v=v248"></script>
+<script src="js/live.js?v=v248"></script>
+<script src="js/worker-bridge.js?v=v248"></script>
+<script src="js/glossary.js?v=v248"></script>
 <script>
 buildNav('today');
 const WORKER = (window.WorkerBridge && WorkerBridge.getUrl && WorkerBridge.getUrl())
@@ -195,7 +195,9 @@ async function load() {
     $('pf-live').style.color = liveBad ? 'var(--red)' : '';
   }
   if (wf) {
-    $('pf-acc').innerHTML = wf.accuracy != null ? (wf.accuracy * 100).toFixed(1) + '% <span style="color:var(--text-muted);font-size:10px;">vs ' + ((wf.base_rate || 0) * 100).toFixed(1) + '% drift</span>' : '—';
+    // Pass 361: beside its own bar (wfRead, js/app.js); the old "vs X% drift" was the window's most common direction.
+    const Rp = window.wfRead ? window.wfRead(wf) : null;
+    $('pf-acc').innerHTML = wf.accuracy != null ? (wf.accuracy * 100).toFixed(1) + '%' + (Rp && Rp.bar != null ? ' <span style="color:var(--text-muted);font-size:10px;">vs ' + Rp.barText + ' own mix</span>' : '') : '—';
     $('pf-acc').style.color = 'var(--text-muted)';
   }
   const beats = !!(wf && wf.beats_base_rate_95) && !liveBad;
@@ -216,25 +218,30 @@ async function load() {
   const es = $('edge-status');
   const noPick = !!(picks && (picks.no_play || !picks.pick_of_day));
   if (es && wf && wf.accuracy != null) {
-    const a = wf.accuracy, base = wf.base_rate, skill = wf.skill_above_base, beatsBase = wf.beats_base_rate_95;
-    const pp = x => (x >= 0 ? '+' : '') + (x * 100).toFixed(1) + 'pp';
+    // Pass 361: the backtest is read through wfRead (js/app.js): against the model's own up/down mix at random, and
+    // never as "up-drift" (after a falling month the old baseline was the share of names that FELL). Green needs the
+    // Worker's week-by-week 95% test and still claims a backtest, not a signal; the live record is checked first.
+    const R = window.wfRead ? window.wfRead(wf) : null;
+    const versus = R ? R.versus : (wf.accuracy * 100).toFixed(1) + '%';
+    const skill = R ? R.skill : null, beatsBase = !!(R && R.beats);
+    const proofLink = ' <a href="proof.html" style="color:var(--accent);">Proof →</a>';
     let bg, bd, col, txt;
     if (liveBad) {
       // Audit 2026-11-03: the live record decides, not the backtest.
       bg = 'rgba(220,38,38,0.10)'; bd = 'rgba(220,38,38,0.45)'; col = 'var(--red)';
       txt = '⚠ No edge in live trading. The brain’s live 5-day calls are right ' + (lr.accuracy * 100).toFixed(1) + '% of the time (n=' + Number(lr.n).toLocaleString() + ')' +
-        (lr.bss != null ? ' and its probabilities score worse than a constant guess (Brier skill ' + lr.bss.toFixed(2) + ')' : '') +
-        '. The backtest’s ' + (a * 100).toFixed(1) + '% is the market’s ' + ((base != null ? base : 0.5) * 100).toFixed(1) + '% up-drift, not skill. ' +
-        (noPick ? 'No pick is published today.' : 'Treat any pick as research, not a signal.') + ' <a href="proof.html" style="color:var(--accent);">Proof →</a>';
-    } else if (skill != null && beatsBase) {
+        (lr.bss != null ? ' and its probabilities score worse than a constant guess (Brier skill ' + (lr.bss < 0 ? '\u2212' : '+') + Math.abs(lr.bss).toFixed(2) + ')' : '') +
+        '. Its last backtest was right ' + versus + '. ' +
+        (noPick ? 'No pick is published today.' : 'Treat any pick as research, not a signal.') + proofLink;
+    } else if (beatsBase) {
       bg = 'rgba(16,185,129,0.10)'; bd = 'rgba(16,185,129,0.45)'; col = 'var(--green)';
-      txt = '✓ Real timing edge — the brain beats the market\'s drift baseline by ' + pp(skill) + ' (statistically significant). Today\'s pick is a genuine signal.';
+      txt = '✓ Backtest positive: right ' + versus + ', and the gap holds week by week at 95%. One backtest in twenty passes that by luck, so the live record decides. Research, not advice.' + proofLink;
     } else if (skill != null && skill > 0) {
       bg = 'rgba(234,179,8,0.10)'; bd = 'rgba(234,179,8,0.45)'; col = 'var(--yellow)';
-      txt = '○ Mostly market drift — the ' + (a * 100).toFixed(1) + '% accuracy is mostly the market\'s ' + ((base != null ? base : 0.5) * 100).toFixed(1) + '% up-bias; only ' + pp(skill) + ' of (unproven) timing skill on top. ' + (noPick ? 'No pick is published today.' : 'Treat the pick as long-biased, not a real edge.') + ' <a href="proof.html" style="color:var(--accent);">Proof →</a>';
+      txt = '○ No proven edge. The last backtest was right ' + versus + ' (' + R.skillText + ', inside the noise). ' + (noPick ? 'No pick is published today.' : 'Treat the pick as research, not a signal.') + proofLink;
     } else {
       bg = 'rgba(220,38,38,0.10)'; bd = 'rgba(220,38,38,0.45)'; col = 'var(--red)';
-      txt = '⚠ No edge — at or below the market\'s drift baseline (' + ((base != null ? base : 0.5) * 100).toFixed(1) + '%). Treat today\'s pick as RESEARCH, not a signal. <a href="proof.html" style="color:var(--accent);">See the proof →</a>';
+      txt = '⚠ No edge. The last backtest was right ' + versus + '. ' + (noPick ? 'No pick is published today.' : 'Treat today’s pick as research, not a signal.') + proofLink;
     }
     es.style.display = 'block'; es.style.background = bg; es.style.border = '1px solid ' + bd; es.style.color = col;
     es.innerHTML = '<span style="text-transform:uppercase;font-size:10px;letter-spacing:1px;opacity:0.8;">Edge status</span><br>' + txt;
