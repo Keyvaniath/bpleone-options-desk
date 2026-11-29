@@ -102,7 +102,7 @@ ok(R.recordByWeek([]).total.chance_rate === null && R.recordByWeek([]).total.mea
 
 // route wiring
 ok(/import \{ weekOf, recordByWeek, recordByDay \} from '\.\/record\.js';/.test(idx), 'index.js imports record.js');
-ok(/rec\.by_day = recordByDay\(journal\);/.test(idx), '/brain/record carries the by-day split (worker pass-332)');
+ok(/rec\.by_day = recordByDay\(scoredR\);/.test(idx) && /const scoredR = scoredCalls\(journal\);/.test(idx), '/brain/record carries the by-day split (worker pass-332; pass-335: on the scored calls)');
 ok(/if \(path === '\/brain\/record'\)/.test(idx) && /recordByWeek\(journal\)/.test(idx), '/brain/record is served from the journal');
 ok(/caches\.default/.test(idx.slice(idx.indexOf("if (path === '/brain/record')"), idx.indexOf("if (path === '/brain/record')") + 1500)), '/brain/record is edge-cached (never recomputed per visitor)');
 

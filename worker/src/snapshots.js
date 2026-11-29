@@ -11,26 +11,31 @@
 
 export const SNAPSHOT_REPO = 'Keyvaniath/bpleone-options-desk';
 export const SNAPSHOT_WORKFLOW = 'snapshots.yml';
-export const SNAPSHOT_SCHEDULE = 'every 15 min on weekdays 9:00-16:15 ET, hourly otherwise (rides the minute tick)';
+export const SNAPSHOT_SCHEDULE = 'every 15 min on NYSE trading days 9:00-16:15 ET, hourly otherwise (rides the minute tick)';
+
+import { isNyseTradingDay } from './calendar.js';
 
 const WD = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
 export function etClock(ts) {
   const p = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York', hour12: false, weekday: 'short', hour: '2-digit', minute: '2-digit'
+    timeZone: 'America/New_York', hour12: false, weekday: 'short', hour: '2-digit', minute: '2-digit',
+    year: 'numeric', month: '2-digit', day: '2-digit'
   }).formatToParts(new Date(ts));
   const g = t => (p.find(x => x.type === t) || {}).value;
-  return { wd: WD[g('weekday')], h: parseInt(g('hour'), 10) % 24, m: parseInt(g('minute'), 10) };
+  return { wd: WD[g('weekday')], h: parseInt(g('hour'), 10) % 24, m: parseInt(g('minute'), 10),
+    day: parseInt(g('year'), 10) * 10000 + parseInt(g('month'), 10) * 100 + parseInt(g('day'), 10) };
 }
 
 // Called on every minute tick with the tick's scheduledTime. Due at :00/:15/:30/:45 on weekdays from 9:00
 // to 16:15 ET, and at :00 otherwise. 16:30 and 16:45 are skipped on purpose: that is when the radar ledger
 // and the bar finalizer spend the tick's subrequest budget; the 17:00 run carries the closing prices.
-// Market holidays run on the weekday schedule: harmless, the job commits only when the data changed.
+// Pass-335: NYSE holidays run on the hourly schedule (they ran every 15 min before; harmless, since the job commits
+// only when the data changed, but 28 runs of a closed market's data on 11/26/2026).
 export function snapshotDispatchDue(ts) {
-  const { wd, h, m } = etClock(ts);
+  const { wd, h, m, day } = etClock(ts);
   if (m % 15 !== 0) return false;
-  const weekday = wd >= 1 && wd <= 5;
+  const weekday = wd >= 1 && wd <= 5 && isNyseTradingDay(day);
   if (weekday && ((h >= 9 && h < 16) || (h === 16 && m === 15))) return true;
   return m === 0;
 }

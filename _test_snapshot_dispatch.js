@@ -4,7 +4,9 @@
 const fs = require('fs');
 const path = require('path');
 const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
-const src = read('worker/src/snapshots.js').replace(/^export (const|function)/gm, '$1');
+// Pass-335: snapshots.js imports the NYSE calendar; both are evaluated as plain source here.
+const cal = read('worker/src/calendar.js').replace(/^export (const|function)/gm, '$1');
+const src = cal + '\n' + read('worker/src/snapshots.js').replace(/^import .*$/gm, '').replace(/^export (const|function)/gm, '$1');
 const S = new Function(src + '\nreturn { SNAPSHOT_REPO, SNAPSHOT_WORKFLOW, SNAPSHOT_SCHEDULE, etClock, snapshotDispatchDue, buildDispatchRequest, cleanToken, tokenShape };')();
 
 let fails = 0;
@@ -34,6 +36,15 @@ for (let i = 0; i < 1440; i++) {
 }
 ok(wk === 46, 'weekday dispatches = 46 (got ' + wk + ')');
 ok(we === 24, 'weekend dispatches = 24 (got ' + we + ')');
+// Pass-335: an NYSE holiday (Thanksgiving, Thu 11/26/2026) runs the hourly schedule, the day after the weekday one.
+let hol = 0, after = 0;
+for (let i = 0; i < 1440; i++) {
+  if (S.snapshotDispatchDue(Date.UTC(2026, 10, 26, 5, 0) + i * 60000)) hol++;
+  if (S.snapshotDispatchDue(Date.UTC(2026, 10, 27, 5, 0) + i * 60000)) after++;
+}
+ok(hol === 24, 'Thanksgiving dispatches = 24, hourly (got ' + hol + ')');
+ok(after === 46, 'the Friday after trades: 46 (got ' + after + ')');
+ok(S.etClock(Date.UTC(2026, 10, 26, 17, 0)).day === 20261126, 'etClock carries the ET day key');
 
 // The request: token only in the Authorization header, never in the URL; body names the branch.
 const rq = S.buildDispatchRequest('TEST-TOKEN-VALUE', 'main');

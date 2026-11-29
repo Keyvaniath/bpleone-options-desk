@@ -349,9 +349,16 @@ t('Macro reads real quotes, history and the calendar; no random series, no froze
 t('trade quality gives no star for confidence (a stop + dollar risk instead)', /c\.definedRisk = /.test(read('js/trade-quality-scorer.js')) && !/c\.conviction = \(trade\.conviction/.test(read('js/trade-quality-scorer.js')));
 t('Brain Hub explains the lean, shows the echo, and says when the inputs do not explain it', /function loadLean\(\)/.test(read('brain-hub.html')) && /the inputs barely explain today/.test(read('brain-hub.html')) && /'\/brain\/lean'/.test(read('brain-hub.html')) && /if \(path === '\/brain\/lean'\)/.test(read('worker/src/index.js')));
 
+// 6x. Pass 360 (11/29; worker pass-335): NYSE holidays. The tick ran on closed days (6/19, 7/3, 9/7, 11/26/2026) and
+//     copied the prior session's bars and calls; the gate now knows the calendar, a stale-session quote logs nothing,
+//     the copied bar is removed, and the copied calls are disclosed, not scored. Tests: node _test_calendar.js,
+//     node _test_holiday_tick.js, node _test_bars.js.
+t('the minute tick, digests and snapshots skip NYSE holidays; a stale-session quote pushes no bar and logs no call', /if \(!isNyseTradingDay\(etDayKey\(Date\.now\(\)\)\)\) return false;/.test(read('worker/src/index.js')) && /if \(staleSession\) continue;/.test(read('worker/src/index.js')) && /isNyseTradingDay\(day\)/.test(read('worker/src/snapshots.js')));
+t('closed-day calls stay in the journal, are not trained on, and are disclosed beside the record (with the total if included)', /rec\.closed_day = closedDayCalls\(journal\);/.test(read('worker/src/index.js')) && /total_if_included/.test(read('worker/src/index.js')) && /!isNyseHolidayWeekday\(entry\.dayKey\)\) liveBatch\.push/.test(read('worker/src/index.js')) && /Also left out: /.test(read('edge-scorecard.html')));
+
 // 7. Worker sources parse strictly. `node --check` passed an ES-module file with an unescaped quote in a
 //    string (found 2026-11-03), so parse the bodies as scripts with imports/exports stripped.
-['worker/src/index.js', 'worker/src/grading.js', 'worker/src/radar.js', 'worker/src/bars.js', 'worker/src/snapshots.js', 'worker/src/econ.js', 'worker/src/earnings.js'].forEach(f => {
+['worker/src/index.js', 'worker/src/grading.js', 'worker/src/radar.js', 'worker/src/bars.js', 'worker/src/snapshots.js', 'worker/src/econ.js', 'worker/src/earnings.js', 'worker/src/calendar.js', 'worker/src/quote.js', 'worker/src/record.js', 'worker/src/lean.js'].forEach(f => {
   const body = read(f).replace(/^import .*$/mg, '').replace(/^export default /mg, 'const __d = ').replace(/^export /mg, '');
   let okParse = true; try { new vm.Script('(async () => {' + body + '\n})'); } catch (e) { okParse = false; console.log('  ' + f + ': ' + e.message); }
   t(f + ' parses strictly', okParse);

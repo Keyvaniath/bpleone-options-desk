@@ -558,6 +558,21 @@ async function loadWeekly() {
   // Pass 352: the calibration card's count (/brain/metrics) includes calls from May 2026 that carry no date; say so.
   const undated = rec && rec.total && typeof rec.total.undated === 'number' ? rec.total.undated : (rec && rec.by_day && rec.by_day.summary ? rec.by_day.summary.undated : null);
   if (undated) note.innerHTML += ' The live record above counts ' + (n + undated).toLocaleString() + ': the other ' + undated.toLocaleString() + ' are calls from May 2026 logged before calls carried a date, so they cannot be placed in a week.';
+  // Pass 360 (worker pass-335): calls logged on NYSE holidays are left out of every number on this page; say how
+  // many, on which days, how they did on their own, and what the hit rate would be with them in.
+  const cd = rec && rec.closed_day;
+  if (cd && cd.n) {
+    const ds = Object.keys(cd.days || {}).sort().map(k => (+k.slice(4, 6)) + '/' + (+k.slice(6, 8)) + '/' + k.slice(0, 4)).join(', ');
+    note.innerHTML += ' Also left out: ' + cd.n.toLocaleString() + ' calls logged on days the exchange was closed (' + ds
+      + '). Until worker pass-335 the brain&rsquo;s market clock did not know exchange holidays, so on those days it re-logged the previous session&rsquo;s calls at that session&rsquo;s close; they stay in the journal'
+      + (cd.graded ? ', and graded on their own they hit ' + pct(cd.hit_rate) + ' of ' + cd.graded.toLocaleString()
+        + (cd.total_if_included && cd.total_if_included.hit_rate != null
+          ? (pct(cd.total_if_included.hit_rate) === pct(hits)   // same at one decimal: show the gap at two
+            ? ' (with them in, the overall hit rate would be ' + (cd.total_if_included.hit_rate * 100).toFixed(2) + '% instead of ' + (hits * 100).toFixed(2) + '%)'
+            : ' (with them in, the overall hit rate would be ' + pct(cd.total_if_included.hit_rate) + ')')
+          : '') : '')
+      + '.';
+  }
   renderByDay(rec && rec.by_day);
 }
 

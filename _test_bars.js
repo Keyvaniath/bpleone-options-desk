@@ -38,6 +38,24 @@ r = B.reconcileBars(copy, y, 20261103, true);
 ok(r.changed === 0 && r.verified === 4, 'idempotent: a second pass changes nothing');
 ok(B.reconcileBars(null, y, 0, true).verified === 0 && B.reconcileBars([], null, 0, true).verified === 0, 'bad input is a no-op');
 
+// Pass-335: the Thanksgiving copy. The tick stored Thu 11/26/2026 with Wednesday's OHLC; Yahoo has no 11/26 bar.
+{
+  const wed = { dayKey: 20261125, open: 703.2, high: 718.43, low: 695.45, close: 716.7, volume: 72919200, fin: 1 };
+  const h2 = [wed, Object.assign({}, wed, { dayKey: 20261126, volume: 72380475, fin: 0 }),
+    { dayKey: 20261127, open: 725.86, high: 729, low: 724, close: 728.32, volume: 3e7 },
+    { dayKey: 20261020, open: 1, high: 2, low: 0.5, close: 1.5, volume: 1 }];   // a trading day Yahoo lacks
+  const y2 = [{ ts: Date.UTC(2026, 10, 25, 14, 30), open: 703.2, high: 718.43, low: 695.45, close: 716.7, volume: 72919200 },
+    { ts: Date.UTC(2026, 10, 27, 14, 30), open: 725.86, high: 729.5, low: 724, close: 728.32, volume: 3.1e7 }];
+  const holiday = k => k === 20261126;
+  const r2 = B.reconcileBars(h2, y2, 20261127, true, holiday);
+  ok(r2.removed === 1 && h2.length === 3 && !h2.some(b => b.dayKey === 20261126), 'the copied holiday bar is removed: ' + JSON.stringify(r2));
+  ok(h2.some(b => b.dayKey === 20261020), 'a TRADING day Yahoo lacks is kept (only calendar + Yahoo together remove a bar)');
+  const h3 = [Object.assign({}, wed, { dayKey: 20261126 })];
+  ok(B.reconcileBars(h3, [], 20261127, true, holiday).removed === 0 && h3.length === 1, 'no Yahoo data at all: nothing removed');
+  const h4 = [Object.assign({}, wed, { dayKey: 20261126 })];
+  ok(B.reconcileBars(h4, y2, 20261127, true).removed === 0 && h4.length === 1, 'without the calendar nothing is removed (old callers)');
+}
+
 // overlayToday: today's morning-snapshot bar served with the latest session quote
 const today = { ts: Date.UTC(2026, 10, 3, 14, 31), o: 753, h: 753.25, l: 752.41, c: 753.21, v: 1e6, fin: 0 };
 const qMid = { last: 754.44, dayHigh: 757.07, dayLow: 752.41, volume: 6e7, ts: Date.UTC(2026, 10, 3, 20, 0) };   // 3:00 PM ET

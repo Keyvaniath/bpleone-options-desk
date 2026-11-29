@@ -7,6 +7,7 @@ import { earningsFrom8K, tickerMap, cikFor, cikPath } from './earnings.js';
 import { weekOf, recordByWeek, recordByDay } from './record.js';
 import { dailyQuoteFromChart } from './quote.js';
 import { leanToday, echoByLag, echoTest } from './lean.js';
+import { isNyseTradingDay, isNyseHolidayWeekday, nyseClosedReason } from './calendar.js';
 /* ===========================================
    BPLEONE Brain Worker — 24/7 server-side brain
    ---
@@ -1223,6 +1224,9 @@ function isMarketLikelyOpen() {
     if (p.type === 'minute') mm = parseInt(p.value, 10);
   }
   if (dow === 'Sat' || dow === 'Sun') return false;
+  // Pass-335: NYSE holidays (worker/src/calendar.js). Without this the tick ran on closed days on the last session's
+  // quotes: a copied day-bar and a full day of calls at the prior close on 6/19, 7/3, 9/7 and 11/26/2026.
+  if (!isNyseTradingDay(etDayKey(Date.now()))) return false;
   const t = hh + mm / 60;
   // 8:00am ET (pre-market activity starts) to 5:00pm ET (post-market close)
   return t >= 8 && t < 17;
@@ -1425,13 +1429,17 @@ async function tick(env) {
     if (!barsHistory[sym]) barsHistory[sym] = [];
     const history = barsHistory[sym];
     const lastBar = history.length > 0 ? history[history.length - 1] : null;
+    // Pass-335: the quote's own session (ET date of Yahoo's regularMarketTime). After the open it is today; if it is
+    // still an earlier date the name has not traded today (an unscheduled closure the calendar does not know, or a
+    // halt), so no day-bar is pushed and no call is logged on a stale price. Finnhub quotes carry no session.
+    const staleSession = !!(q.session && Number(String(q.session).replace(/-/g, '')) !== dayKey);
     if (lastBar && lastBar.dayKey === dayKey) {
       // Same day — update existing bar in memory only; do NOT mark dirty
       lastBar.close = q.last;
       if (q.dayHigh && q.dayHigh > lastBar.high) lastBar.high = q.dayHigh;
       if (q.dayLow && q.dayLow < lastBar.low) lastBar.low = q.dayLow;
       lastBar.volume = q.volume || lastBar.volume || 0;
-    } else if (etHour() >= 9.5) {
+    } else if (etHour() >= 9.5 && !staleSession) {
       // New day — push a new bar; this changes the persistent shape so flush.
       // Pass 306 (data-integrity fix): only AFTER the RTH open. The cron starts
       // at 8:00 ET, but pre-open Yahoo still reports the PRIOR session's
@@ -1480,6 +1488,7 @@ async function tick(env) {
     const lastCap = journal.filter(e => e.sym === sym).slice(-1)[0];
     if (lastCap && lastCap.dayKey === dayKey) continue;  // already captured today
     if (etHour() < 15) continue;                          // wait for the near-close snapshot
+    if (staleSession) continue;                           // pass-335: not traded today -> no call on a stale price
 
     journal.push({
       id: 'w-' + Date.now() + '-' + sym + '-' + Math.random().toString(36).slice(2, 6),
@@ -1533,7 +1542,9 @@ async function tick(env) {
       // language: 5-day direction at ±1pp (HORIZON_MIN_MOVE.mid = 0.01).
       if (outcome !== 'flat' && horizon === 'mid') {
         const label = outcome === 'correct' ? (predUp ? 1 : 0) : (predUp ? 0 : 1);
-        if (Array.isArray(entry.features)) liveBatch.push({ f: entry.features, y: label });
+        // Pass-335: a call logged on a closed day (6/19, 7/3, 9/7, 11/26/2026, before the holiday gate) copies the prior
+        // session's call; it stays in the journal and is graded, but the model does not learn the same week twice.
+        if (Array.isArray(entry.features) && !isNyseHolidayWeekday(entry.dayKey)) liveBatch.push({ f: entry.features, y: label });
       }
       resolved++;
     });
@@ -1592,6 +1603,7 @@ async function tick(env) {
       const e = journal[k];
       const out = e && e.resolved && e.resolved.mid;
       if (out !== 'correct' && out !== 'wrong') continue;
+      if (isNyseHolidayWeekday(e.dayKey)) continue;   // pass-335: closed-day copies are not fitted twice
       const raw = typeof e.predProbRaw === 'number' ? e.predProbRaw : e.predProb;
       if (typeof raw !== 'number' || !isFinite(raw) || typeof e.predProb !== 'number') continue;
       const adj = applySymBias(raw, e.sym, model);
@@ -2080,12 +2092,13 @@ async function handleRequest(request, env, ctx) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
     const [journal, model] = await Promise.all([kvGet(env, KV_KEYS.JOURNAL, [], 60), kvGet(env, KV_KEYS.MODEL, null, 60)]);
-    const lean = leanToday(journal, model);
-    const echo = echoByLag(journal, [4, 5, 6, 7, 8]);
+    const scoredL = scoredCalls(journal);   // pass-335: closed-day copies would add a duplicate day to every lag
+    const lean = leanToday(scoredL, model);
+    const echo = echoByLag(scoredL, [4, 5, 6, 7, 8]);
     // Pass-334/335: the pre-registered pass-333 test, scored on days after the level was fixed (the first run under the
     // pass-335 guard); the 11/17-11/27 sessions had a stuck level (~98% DOWN) and are void for it (see the amendment).
     const champsL = await kvGet(env, KV_KEYS.CHAMPIONS, null, 60);
-    const echo_test = echoTest(journal, null, champsL && champsL.guard_v2_day ? champsL.guard_v2_day + 1 : null);
+    const echo_test = echoTest(scoredL, null, champsL && champsL.guard_v2_day ? champsL.guard_v2_day + 1 : null);
     const body = Object.assign({ version: WORKER_VERSION, computed_at: new Date().toISOString(), echo, echo_test,
       note: 'drivers: each input\u2019s share of the gap between today\u2019s average raw model score (log-odds, current weights) and the previous 60 days\u2019 average; they sum to logit_shift. echo[lag].r: correlation across days of the share called UP with the share that rose among calls made lag sessions earlier (lag ~6 = the calls graded just before). A description of the call, not evidence it is right.' }, lean);
     const resp = json(body, 200, 3600);
@@ -2100,13 +2113,16 @@ async function handleRequest(request, env, ctx) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
     const journal = await kvGet(env, KV_KEYS.JOURNAL, [], 60);
-    const rec = recordByWeek(journal);
+    const scoredR = scoredCalls(journal);   // pass-335: calls logged on NYSE holidays are disclosed, not scored
+    const rec = recordByWeek(scoredR);
+    rec.closed_day = closedDayCalls(journal);
+    if (rec.closed_day.n) { const all = recordByWeek(journal).total; rec.closed_day.total_if_included = { n: all.n, hit_rate: all.hit_rate, skill: all.skill }; }
     // Pass-332: by_day splits the same calls into timing (does its daily UP share track the share that rose?) and
     // selection (within a day, are its higher-rated names the ones that rose?), and counts one-sided days.
-    rec.by_day = recordByDay(journal);
+    rec.by_day = recordByDay(scoredR);
     const resp = json(Object.assign({ ok: rec.rows.length > 0, version: WORKER_VERSION, journal_total: journal.length,
       this_week: String(weekOf(etDayKeyNow()) || ''), computed_at: new Date().toISOString(),
-      note: 'Graded 5-day calls (correct or wrong; flat and still-open calls left out), grouped by the ET week they were made. up_rate is the share of those names that rose, which is what calling UP every time would have hit. chance_rate is what calls in the brain’s own up/down mix would hit if assigned to names at random; skill = hit_rate - chance_rate is the part that comes from choosing which names. All names in one week share one market, so each week is close to one independent observation. by_day: the same calls by ET day; timing_corr relates the share it called UP to the share that rose across days, rank_corr is the within-day correlation of predProb with rising, errors are taken across week averages (days overlap). Calls logged before the journal carried a dayKey (May 2026) are left out (undated).' }, rec), 200, 3600);
+      note: 'Graded 5-day calls (correct or wrong; flat and still-open calls left out), grouped by the ET week they were made. up_rate is the share of those names that rose, which is what calling UP every time would have hit. chance_rate is what calls in the brain’s own up/down mix would hit if assigned to names at random; skill = hit_rate - chance_rate is the part that comes from choosing which names. All names in one week share one market, so each week is close to one independent observation. by_day: the same calls by ET day; timing_corr relates the share it called UP to the share that rose across days, rank_corr is the within-day correlation of predProb with rising, errors are taken across week averages (days overlap). Calls logged before the journal carried a dayKey (May 2026) are left out (undated). Calls logged on NYSE holidays before worker pass-335 are left out too and shown under closed_day, with the total as it would be with them in.' }, rec), 200, 3600);
     if (rec.rows.length) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
     return resp;
   }
@@ -3721,7 +3737,7 @@ async function handleRequest(request, env, ctx) {
       if (!o || o === false || o === 'flat') return null;
       return o;
     }
-    const live = (Array.isArray(journal) ? journal : []).filter(e => liveOutcomeOf(e));
+    const live = scoredCalls(journal).filter(e => liveOutcomeOf(e));   // pass-335: closed-day copies left out
     const liveBySym = {};
     for (const e of live) {
       if (!liveBySym[e.sym]) liveBySym[e.sym] = { n: 0, correct: 0 };
@@ -3843,7 +3859,7 @@ async function handleRequest(request, env, ctx) {
       if (!o || o === false || o === 'flat') return null;
       return o;
     }
-    const resolved = journal.filter(e => liveResolvedOutcome(e));
+    const resolved = scoredCalls(journal).filter(e => liveResolvedOutcome(e));   // pass-335: closed-day copies left out
     let liveMetrics = null;
     if (resolved.length > 0) {
       let correct = 0, brierSum = 0;
@@ -3861,7 +3877,8 @@ async function handleRequest(request, env, ctx) {
         accuracy: +acc.toFixed(4),
         brier: +brier.toFixed(4),
         bss: +(1 - brier / 0.25).toFixed(4),
-        captures_pending: journal.length - total
+        captures_pending: scoredCalls(journal).length - total,   // pass-335: held-out closed-day calls are not pending
+        closed_day_calls: journal.length - scoredCalls(journal).length   // logged on NYSE holidays; see /brain/record closed_day
       };
     }
 
@@ -4651,6 +4668,31 @@ async function maybeAutoBootstrap(env) {
 // it never burdens the core tick (1 KV write/day to snapshot; resolution capped
 // at 6 Yahoo fetches/tick).
 // ============================================================
+// Pass-335: before the holiday gate the tick ran on NYSE holidays on the last session's quotes and logged a full day
+// of calls at the prior close (6/19: 75, 7/3: 75, 9/7: 75, 11/26/2026: 82). Those calls stay in the journal (it is
+// append-only) and are graded, but they are copies of the session before, made on a closed market, so the scored
+// record, the echo measures and the live calibration leave them out and say so. Decided 11/29/2026, before the 11/26
+// calls were graded; the other three days had been graded (46.2% on 225 calls vs 48.4% for the rest), so leaving
+// them out raises the published hit rate slightly; closed_day carries their own numbers and the total with them in.
+function scoredCalls(journal) {
+  return (Array.isArray(journal) ? journal : []).filter(e => !(e && isNyseHolidayWeekday(e.dayKey)));
+}
+function closedDayCalls(journal) {
+  const days = {};
+  let n = 0, graded = 0, hits = 0;
+  for (const e of Array.isArray(journal) ? journal : []) {
+    if (!e || !isNyseHolidayWeekday(e.dayKey)) continue;
+    n++;
+    const k = String(e.dayKey);
+    if (!days[k]) days[k] = { n: 0, reason: nyseClosedReason(e.dayKey) };
+    days[k].n++;
+    const o = e.resolved && e.resolved.mid;
+    if (o === 'correct' || o === 'wrong') { graded++; if (o === 'correct') hits++; }
+  }
+  return { n, graded, hit_rate: graded ? Math.round((hits / graded) * 10000) / 10000 : null, days,
+    note: 'Calls logged on NYSE holidays before worker pass-335 (the tick ran on a closed market and copied the prior session’s calls at its close). Kept in the journal and graded; left out of the scored numbers.' };
+}
+
 function etDayKeyNow() {
   const et = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
   return et.getUTCFullYear() * 10000 + (et.getUTCMonth() + 1) * 100 + et.getUTCDate();
@@ -4754,6 +4796,7 @@ async function maybeDailyDigest(env) {
     const etDow = nowEt.getUTCDay();
     const etHour = nowEt.getUTCHours();
     if (etDow < 1 || etDow > 5) return;             // weekdays only
+    if (!isNyseTradingDay(etDayKeyNow())) return;   // pass-335: and not on an NYSE holiday
     if (etHour < 9 || etHour >= 12) return;         // morning window (~9:00-11:59 ET)
     const dayKey = etDayKeyNow();
     const sentDay = await kvGet(env, 'discord_potd_day_v1', 0);
@@ -4939,7 +4982,7 @@ async function maybeFlowScorecard(env) {
     const etDow = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })).getUTCDay();
     const isWeekday = etDow >= 1 && etDow <= 5;
     const snapDay = await kvGet(env, 'flow_snap_day_v1', 0);
-    if (snapDay !== dayKey && isWeekday) {
+    if (snapDay !== dayKey && isWeekday && isNyseTradingDay(dayKey)) {   // pass-335: no snapshot on an NYSE holiday
       const snap = await kvGet(env, KV_KEYS.SIGNALS, { signals: {} });
       const sigFresh = snap.updatedAt && (Date.now() - snap.updatedAt) < 12 * 3600 * 1000;
       const sigMap = snap.signals || {};
@@ -5104,9 +5147,11 @@ async function maybeFinalizeBars(env) {
       state.tries[sym] = (state.tries[sym] || 0) + 1;
       const hist = await fetchYahooHistorical(sym, 60);
       if (!Array.isArray(hist) || !hist.length) { if (state.tries[sym] >= 3) state.done.push(sym); continue; }
-      const r = reconcileBars(barsHistory[sym], hist, todayKey, true);
-      if (r.changed || r.verified) dirty = true;
-      state.changed += r.changed; state.verified += r.verified;
+      // Pass-335: a stored bar for an NYSE holiday (the tick copied the prior session's OHLC onto Thu 11/26/2026) is
+      // removed when Yahoo has no bar for that day either; it was never market data.
+      const r = reconcileBars(barsHistory[sym], hist, todayKey, true, isNyseHolidayWeekday);
+      if (r.changed || r.verified || r.removed) dirty = true;
+      state.changed += r.changed; state.verified += r.verified; state.removed = (state.removed || 0) + (r.removed || 0);
       state.done.push(sym);
     }
     if (dirty) await kvPut(env, KV_KEYS.BARS_HISTORY, barsHistory);
@@ -5125,7 +5170,7 @@ async function maybeConfluenceScorecard(env) {
     const etDow = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })).getUTCDay();
     const isWeekday = etDow >= 1 && etDow <= 5;
     const snapDay = await kvGet(env, 'confluence_snap_day_v1', 0);
-    if (snapDay !== dayKey && isWeekday) {
+    if (snapDay !== dayKey && isWeekday && isNyseTradingDay(dayKey)) {   // pass-335: no snapshot on an NYSE holiday
       const snap = await kvGet(env, KV_KEYS.SIGNALS, { signals: {} });
       const sigFresh = snap.updatedAt && (Date.now() - snap.updatedAt) < 12 * 3600 * 1000;
       const signals = Object.values(snap.signals || {}).filter(s => s && typeof s.predProb === 'number' && s.last > 0);
