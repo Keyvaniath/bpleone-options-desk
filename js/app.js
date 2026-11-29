@@ -607,6 +607,76 @@ function buildFooter() {
     + '</footer>';
 }
 
+// Pass 360: the NYSE calendar, the same rules as the Worker's worker/src/calendar.js (_test_market_calendar.js checks
+// they agree on every day of 2021-2028), plus the 1:00 PM early closes. detectSession said OPEN on Thanksgiving and
+// every other weekday holiday, and OPEN until 4 PM on early-close days; the "next session" loops on the scanner,
+// debrief and playbook pages skipped weekends only. Dates passed in are calendar dates: a YYYYMMDD number, or a Date
+// whose local fields are the ET date (the pages build those with toLocaleString(..., { timeZone: 'America/New_York' })).
+window.MarketCalendar = (function () {
+  const SPECIAL = {
+    20181205: 'National Day of Mourning (President George H. W. Bush)',
+    20250109: 'National Day of Mourning (President Jimmy Carter)'
+  };
+  const key = (y, m, d) => y * 10000 + m * 100 + d;
+  const dowOf = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  function nthWeekday(y, m, weekday, n) {
+    if (n > 0) return 1 + ((weekday - dowOf(y, m, 1) + 7) % 7) + (n - 1) * 7;
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return last - ((dowOf(y, m, last) - weekday + 7) % 7);
+  }
+  function easter(y) {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+    const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    return [Math.floor((h + l - 7 * m + 114) / 31), ((h + l - 7 * m + 114) % 31) + 1];
+  }
+  function observed(y, m, d) {
+    const w = dowOf(y, m, d);
+    const o = new Date(Date.UTC(y, m - 1, d) + (w === 6 ? -1 : w === 0 ? 1 : 0) * 86400000);
+    return key(o.getUTCFullYear(), o.getUTCMonth() + 1, o.getUTCDate());
+  }
+  const cache = {};
+  function holidays(y) {
+    if (cache[y]) return cache[y];
+    const out = {};
+    if (dowOf(y, 1, 1) !== 6) out[observed(y, 1, 1)] = "New Year's Day";
+    out[key(y, 1, nthWeekday(y, 1, 1, 3))] = 'Martin Luther King Jr. Day';
+    out[key(y, 2, nthWeekday(y, 2, 1, 3))] = "Washington's Birthday";
+    const em = easter(y), gf = new Date(Date.UTC(y, em[0] - 1, em[1]) - 2 * 86400000);
+    out[key(y, gf.getUTCMonth() + 1, gf.getUTCDate())] = 'Good Friday';
+    out[key(y, 5, nthWeekday(y, 5, 1, -1))] = 'Memorial Day';
+    if (y >= 2022) out[observed(y, 6, 19)] = 'Juneteenth';
+    out[observed(y, 7, 4)] = 'Independence Day';
+    out[key(y, 9, nthWeekday(y, 9, 1, 1))] = 'Labor Day';
+    out[key(y, 11, nthWeekday(y, 11, 4, 4))] = 'Thanksgiving Day';
+    out[observed(y, 12, 25)] = 'Christmas Day';
+    return (cache[y] = out);
+  }
+  const toKey = x => (x && typeof x.getFullYear === 'function' ? key(x.getFullYear(), x.getMonth() + 1, x.getDate()) : Number(x));
+  function closedReason(x) {
+    const k = toKey(x);
+    if (!(k > 19000101)) return null;
+    const y = Math.floor(k / 10000), m = Math.floor(k / 100) % 100, d = k % 100, w = dowOf(y, m, d);
+    if (w === 0 || w === 6) return 'Weekend';
+    return SPECIAL[k] || holidays(y)[k] || null;
+  }
+  function isTradingDay(x) { const k = toKey(x); return k > 19000101 && closedReason(k) === null; }
+  // Minutes after midnight ET of a 1:00 PM early close, or null for a full session (or a closed day).
+  function earlyCloseMin(x) {
+    const k = toKey(x);
+    if (!isTradingDay(k)) return null;
+    const y = Math.floor(k / 10000), m = Math.floor(k / 100) % 100, d = k % 100;
+    if (m === 11 && d === nthWeekday(y, 11, 4, 4) + 1) return 780;   // the day after Thanksgiving
+    if (m === 12 && d === 24) return 780;                            // Christmas Eve, when it trades
+    if (m === 7 && d === 3) return 780;                              // the eve of Independence Day, when it trades
+    return null;
+  }
+  function etToday() { return toKey(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }))); }
+  // The next trading day strictly after `d` (a Date in ET fields; the time of day is kept).
+  function nextTradingDate(d) { const n = new Date(d); do { n.setDate(n.getDate() + 1); } while (!isTradingDay(n)); return n; }
+  return { closedReason, isTradingDay, isTradingDate: isTradingDay, earlyCloseMin, holidays, etToday, nextTradingDate };
+})();
+
 function detectSession() {
   const et = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
   const day = et.getDay();
@@ -614,9 +684,12 @@ function detectSession() {
   const m = et.getMinutes();
   const isWeekday = day >= 1 && day <= 5;
   if (!isWeekday) return 'closed';
-  if ((h === 9 && m >= 30) || (h > 9 && h < 16)) return 'open';
-  if (h < 9 || (h === 9 && m < 30)) return 'pre-market';
-  if (h >= 16 && h < 20) return 'after-hours';
+  if (!window.MarketCalendar.isTradingDate(et)) return 'closed';           // pass 360: NYSE holidays
+  const closeMin = window.MarketCalendar.earlyCloseMin(et) || 960;        // pass 360: 1:00 PM early closes
+  const min = h * 60 + m;
+  if (min >= 570 && min < closeMin) return 'open';
+  if (min < 570) return 'pre-market';
+  if (min < (closeMin < 960 ? 1020 : 1200)) return 'after-hours';        // extended hours end at 5 PM on early days
   return 'closed';
 }
 window.detectSession = detectSession;
@@ -629,7 +702,10 @@ function startMarketClock() {
     const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
     const sess = detectSession();
     let status = 'CLOSED', color = 'red';
-    if (sess === 'open') { status = 'OPEN'; color = 'green'; }
+    // Pass 360: name the holiday, and say when an early-close day ends.
+    const why = window.MarketCalendar.closedReason(et);
+    if (sess === 'closed' && why && why !== 'Weekend') status = 'CLOSED · ' + why;
+    if (sess === 'open') { status = window.MarketCalendar.earlyCloseMin(et) ? 'OPEN · closes 1:00 PM' : 'OPEN'; color = 'green'; }
     else if (sess === 'pre-market') { status = 'PRE-MARKET'; color = 'yellow'; }
     else if (sess === 'after-hours') { status = 'AFTER HOURS'; color = 'yellow'; }
     const timeStr = et.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });

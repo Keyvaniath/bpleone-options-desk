@@ -81,8 +81,12 @@
         if (p.type === 'minute') mm = parseInt(p.value, 10);
       }
       if (weekday === 'Sat' || weekday === 'Sun') return false;
+      // Pass 360: NYSE holidays and 1:00 PM early closes (window.MarketCalendar, js/app.js).
+      const MC = typeof window !== 'undefined' && window.MarketCalendar;
+      if (MC && !MC.isTradingDay(MC.etToday())) return false;
+      const closeMin = (MC && MC.earlyCloseMin(MC.etToday())) || 960;
       const min = hh * 60 + mm;
-      return min >= 570 && min < 960; // 9:30 to 16:00
+      return min >= 570 && min < closeMin; // 9:30 to 16:00 (13:00 on early-close days)
     } catch (e) { return false; }
   }
 

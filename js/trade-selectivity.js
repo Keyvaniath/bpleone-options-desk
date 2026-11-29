@@ -92,6 +92,9 @@
     const dow = et.dow;
     // 0=Sun, 6=Sat. We assume US market closed weekends.
     if (dow === 0 || dow === 6) return { score: 30, ok: false, msg: 'Weekend — markets closed' };
+    // Pass 360: NYSE holidays are closed days too.
+    const hol = window.MarketCalendar && MarketCalendar.closedReason(MarketCalendar.etToday());
+    if (hol && hol !== 'Weekend') return { score: 30, ok: false, msg: hol + ' — markets closed' };
     if (dow === 1) return { score: 85, ok: true, msg: 'Monday' };
     if (dow === 2 || dow === 3 || dow === 4) return { score: 95, ok: true, msg: 'Mid-week (most predictable)' };
     if (dow === 5) {
