@@ -6,7 +6,7 @@ import { ECON_DESK_FILE, normalizeEconEvents, econCoverage, econCovers } from '.
 import { earningsFrom8K, tickerMap, cikFor, cikPath } from './earnings.js';
 import { weekOf, recordByWeek, recordByDay } from './record.js';
 import { dailyQuoteFromChart } from './quote.js';
-import { leanToday, echoByLag } from './lean.js';
+import { leanToday, echoByLag, echoTest } from './lean.js';
 /* ===========================================
    BPLEONE Brain Worker — 24/7 server-side brain
    ---
@@ -47,7 +47,7 @@ import { leanToday, echoByLag } from './lean.js';
 // Pass 200: version stamp so brain-proof.html + worker-setup.html can detect
 // when the deployed worker is behind the repo source. Bump on every meaningful
 // behavior change. Read via /brain/health → worker_version field.
-const WORKER_VERSION = 'pass-333';
+const WORKER_VERSION = 'pass-335';
 
 const UNIVERSE = [
   'SPY','QQQ','IWM','DIA','AAPL','NVDA','TSLA','MSFT','META','AMZN','GOOGL','AMD',
@@ -2079,7 +2079,11 @@ async function handleRequest(request, env, ctx) {
     const [journal, model] = await Promise.all([kvGet(env, KV_KEYS.JOURNAL, [], 60), kvGet(env, KV_KEYS.MODEL, null, 60)]);
     const lean = leanToday(journal, model);
     const echo = echoByLag(journal, [4, 5, 6, 7, 8]);
-    const body = Object.assign({ version: WORKER_VERSION, computed_at: new Date().toISOString(), echo,
+    // Pass-334/335: the pre-registered pass-333 test, scored on days after the level was fixed (the first run under the
+    // pass-335 guard); the 11/17-11/27 sessions had a stuck level (~98% DOWN) and are void for it (see the amendment).
+    const champsL = await kvGet(env, KV_KEYS.CHAMPIONS, null, 60);
+    const echo_test = echoTest(journal, null, champsL && champsL.guard_v2_day ? champsL.guard_v2_day + 1 : null);
+    const body = Object.assign({ version: WORKER_VERSION, computed_at: new Date().toISOString(), echo, echo_test,
       note: 'drivers: each input\u2019s share of the gap between today\u2019s average raw model score (log-odds, current weights) and the previous 60 days\u2019 average; they sum to logit_shift. echo[lag].r: correlation across days of the share called UP with the share that rose among calls made lag sessions earlier (lag ~6 = the calls graded just before). A description of the call, not evidence it is right.' }, lean);
     const resp = json(body, 200, 3600);
     if (lean && lean.ok) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
@@ -4423,13 +4427,54 @@ async function runBootstrap(env) {
     note: 'What the SAME features predict, honest time-ordered split. direction_dense = up vs down at 0% threshold; direction_skill_above_base subtracts the naive "always predict the majority direction" baseline (naive_base_rate) so drift is not mistaken for skill. volatility = will the 5-day move be big? Backtest evidence, not a live forward test.'
   };
   const prevChamps = await kvGet(env, KV_KEYS.CHAMPIONS, null);
-  const incumbentWf = prevChamps && typeof prevChamps.champion_wf_acc === 'number' ? prevChamps.champion_wf_acc : null;
   const newWf = (typeof wfAcc === 'number' && isFinite(wfAcc)) ? wfAcc : null;
+  // Pass-335 (CRITICAL, the stuck level): the guard compared the candidate's walk-forward accuracy on THIS run's most
+  // recent window with the incumbent's accuracy stored from ITS run, months earlier (0.6019 then, when ~60% of names
+  // rose, vs 0.5035 for the 11/26 candidate on a window where fewer rose). Different windows, different base rates:
+  // the incumbent could not lose, so the weekly retrain never replaced it and its intercept stayed wherever the
+  // pre-pass-333 live updates left it on 11/16 (raw median ~0.22: ~98% of calls DOWN for nine sessions, 11/17-11/27).
+  // Now the incumbent is scored on the same window, through the same chain (raw -> symBias), before comparing.
+  const incumbentModel = await kvGet(env, KV_KEYS.MODEL, null);
+  const incumbentPlatt = await kvGet(env, KV_KEYS.PLATT, null);
+  let incumbentSameWf = null;
+  if (incumbentModel && Array.isArray(incumbentModel.weights) && wfTestSet.length) {
+    let c = 0;
+    for (const ex of wfTestSet) { const p = applySymBias(predict(incumbentModel, ex.features), ex.sym, incumbentModel); if ((p >= 0.5 ? 1 : 0) === ex.label) c++; }
+    incumbentSameWf = c / wfTestSet.length;
+  }
+  const wfWindowUpRate = wfTestSet.length ? wfTestSet.filter(ex => ex.label === 1).length / wfTestSet.length : null;
+  const incumbentWf = incumbentSameWf != null ? incumbentSameWf
+    : (prevChamps && typeof prevChamps.champion_wf_acc === 'number' ? prevChamps.champion_wf_acc : null);
   const PROMOTE_TOL = 0.015;
   let promote = true, promoteReason = 'no incumbent baseline — deploying';
   if (incumbentWf != null && newWf != null) {
     if (newWf >= incumbentWf - PROMOTE_TOL) { promote = true; promoteReason = 'new wf ' + newWf.toFixed(4) + ' >= incumbent ' + incumbentWf.toFixed(4) + ' - tol'; }
     else { promote = false; promoteReason = 'KEPT incumbent: new wf ' + newWf.toFixed(4) + ' worse than incumbent ' + incumbentWf.toFixed(4); }
+  }
+  if (incumbentSameWf != null) promoteReason += ' (same window, up-rate ' + (wfWindowUpRate != null ? (wfWindowUpRate * 100).toFixed(1) + '%' : '?') + ')';
+  // Pass-335: when the incumbent is kept, its base rate is still reset from this run's 120-day window (what pass-333
+  // assumed the weekly retrain would do): shift its intercept until the published chain (raw -> symBias -> Platt)
+  // averages the window's share of names that rose. Monotone in the shift, so a bisection finds it exactly.
+  let reanchor = null;
+  if (!promote && incumbentModel && Array.isArray(incumbentModel.weights) && trainingExamples.length >= 500) {
+    const ex = trainingExamples;
+    const ybar = ex.reduce((a, e) => a + (e.label === 1 ? 1 : 0), 0) / ex.length;
+    const meanPub = d => {
+      let s = 0;
+      for (const e of ex) {
+        let z = incumbentModel.bias + d;
+        for (let i = 0; i < 22; i++) z += (incumbentModel.weights[i] || 0) * (e.features[i] || 0);
+        s += applyPlatt(applySymBias(sigmoid(z), e.sym, incumbentModel), incumbentPlatt);
+      }
+      return s / ex.length;
+    };
+    let lo = -4, hi = 4;
+    for (let it = 0; it < 32; it++) { const mid = (lo + hi) / 2; if (meanPub(mid) < ybar) lo = mid; else hi = mid; }
+    const delta = (lo + hi) / 2;
+    reanchor = { delta: +delta.toFixed(4), window_up_rate: +ybar.toFixed(4), mean_published_before: +meanPub(0).toFixed(4),
+      mean_published_after: +meanPub(delta).toFixed(4), n: ex.length, bias_before: +incumbentModel.bias.toFixed(4) };
+    incumbentModel.bias += delta;
+    reanchor.bias_after = +incumbentModel.bias.toFixed(4);
   }
   const championRecord = {
     fittedAt: Date.now(),
@@ -4440,8 +4485,13 @@ async function runBootstrap(env) {
     champion_final_bss: championFinal.bss,       // honest, never used for selection
     champion_final_acc: championFinal.acc,
     champion_final_n: championFinal.n,
-    champion_wf_acc: promote ? newWf : incumbentWf,   // pass 260: the DEPLOYED model's walk-forward acc
+    champion_wf_acc: promote ? newWf : incumbentWf,   // pass 260: the DEPLOYED model's walk-forward acc (pass-335: same window)
     candidate_wf_acc: newWf,                          // pass 260: what this run produced
+    incumbent_same_window_wf: incumbentSameWf,        // pass-335
+    wf_window_up_rate: wfWindowUpRate,                // pass-335: the base rate of the window both were scored on
+    reanchor,                                         // pass-335: the kept incumbent's intercept reset (null when promoted)
+    guard_version: 2,                                 // pass-335
+    guard_v2_day: (prevChamps && prevChamps.guard_v2_day) || etDayKeyNow(),   // the first run under the fixed guard
     promoted: promote,                                // pass 260
     promote_reason: promoteReason,                    // pass 260
     leaderboard,
@@ -4453,6 +4503,7 @@ async function runBootstrap(env) {
     kvPut(env, KV_KEYS.CHAMPIONS, championRecord),    // pass 222/260
     kvPut(env, KV_KEYS.RESEARCH, research)            // pass 264: signal-research backtest
   ];
+  if (!promote && reanchor) writes.push(kvPut(env, KV_KEYS.MODEL, incumbentModel));   // pass-335: level reset only
   if (promote) {
     writes.push(kvPut(env, KV_KEYS.MODEL, model));
     writes.push(kvPut(env, KV_KEYS.HELDOUT, { random_split: heldout, walk_forward: walkForward }));
@@ -4555,6 +4606,16 @@ async function maybeAutoBootstrap(env) {
     // runBootstrap ensures only a BETTER model deploys, so this ratchets the edge
     // back up as the 120-day window shifts, and stops on its own once we clear 50%.
     const champs = await kvGet(env, KV_KEYS.CHAMPIONS, null);
+    // Pass-335: one re-run under the fixed (same-window) guard as soon as this version is live, rather than at the
+    // next weekly slot: the deployed model's level is stale until it runs. Claimed first; 20 h cooldown on failure.
+    if (champs && champs.guard_version !== 2) {
+      const gTs = await kvGet(env, 'guard_v2_ts_v1', 0);
+      if (Date.now() - (gTs || 0) >= EDGE_RECOVERY_COOLDOWN_MS) {
+        await kvPut(env, 'guard_v2_ts_v1', Date.now());
+        await runBootstrap(env);
+        return;
+      }
+    }
     // Prefer the new champion_wf_acc; fall back to champion_final_acc (the honest
     // held-back accuracy present on older records) so recovery arms immediately.
     const deployedWf = champs && typeof champs.champion_wf_acc === 'number' ? champs.champion_wf_acc

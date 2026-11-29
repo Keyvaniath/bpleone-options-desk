@@ -37,3 +37,24 @@ Evaluated on calls made from the first full trading day after the deploy, once 4
 
 The weekly retrain and the per-symbol bias layer are unchanged. Nothing about the live record's grading changes.
 If the prediction fails, the result is published on the Edge Scorecard with the numbers, and the change is reviewed.
+
+## Amendment, 2026-11-29 (written before worker pass-335 is deployed; it changes the start day, not the predictions)
+
+What happened after the change: on every session from 11/17 to 11/27 the brain called UP on 0-13% of names (0, 0, 7,
+0, 0, 0, 2, 13, 0%). The pass-333 update did stop the echo (the bias and constant inputs cannot move), but the level it
+froze was a leftover: the intercept the old per-call updates had pushed to by the evening of 11/16 (bias -0.158, raw
+median ~0.22, published median ~0.30). The design assumed the weekly retrain would reset the base rate; it did not,
+because its promotion guard compared the candidate's walk-forward accuracy on the current window (0.5035 on 11/26)
+with the incumbent's accuracy stored from an older window (0.6019, when ~60% of names rose). Different windows, different
+base rates: the incumbent could not lose, so the retrain never replaced it.
+
+Those nine sessions are void for this test. A lean pinned near 0% has almost no day-to-day variance, so its echo and its
+standard deviation would "pass" without saying anything about the change. They are reported, not counted.
+
+Fix (worker pass-335): the incumbent is scored on the same window as the candidate before the guard compares them, and a
+kept incumbent's intercept is reset so its published probabilities average the 120-day window's share of names that
+rose. One retrain runs under the fixed guard as soon as pass-335 is live.
+
+Restart: the test counts calls made from the first full trading day after that first fixed-guard retrain (served as
+`echo_test.change_day` at /brain/lean). Same predictions, same thresholds, same 40 days: lag-6 echo below +0.25; s.d. of
+the daily share called UP below 0.338. Skill is still not predicted.

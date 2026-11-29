@@ -80,12 +80,16 @@ export function echoByLag(journal, lags, minCalls, since) {
 // called UP is below 0.338 (the last 60 pre-change days).
 export const CHANGE_DAY = 20261117;
 export const ECHO_TARGET = 0.25, SD_TARGET = 0.338, TEST_DAYS = 40;
-export function echoTest(journal, minCalls) {
+// sinceDay (optional YYYYMMDD number): score from this day on. Pass-335: the 11/17-11/27 sessions ran with a stuck level
+// (the retrain guard never replaced the model; ~98% of calls DOWN), so the Worker passes the day after the first run under
+// the fixed guard (amendment in the pre-registration); with no argument it starts at CHANGE_DAY.
+export function echoTest(journal, minCalls, sinceDay) {
   const min = minCalls || LEAN_MIN_CALLS;
+  const start = Number(sinceDay) > 19000101 ? Number(sinceDay) : CHANGE_DAY;
   const D = new Map();
   for (const e of journal || []) {
     const k = Number(e && e.dayKey);
-    if (!(k >= CHANGE_DAY) || typeof e.predProb !== 'number') continue;
+    if (!(k >= start) || typeof e.predProb !== 'number') continue;
     let d = D.get(k); if (!d) { d = { n: 0, up: 0 }; D.set(k, d); }
     d.n++; if (e.predProb >= 0.5) d.up++;
   }
@@ -93,9 +97,9 @@ export function echoTest(journal, minCalls) {
   const shares = days.map(k => D.get(k).up / D.get(k).n);
   const mean = shares.length ? shares.reduce((a, b) => a + b, 0) / shares.length : null;
   const sd = shares.length > 1 ? Math.sqrt(shares.reduce((a, b) => a + (b - mean) ** 2, 0) / shares.length) : null;
-  const e6 = echoByLag(journal, [6], min, CHANGE_DAY)[6];
+  const e6 = echoByLag(journal, [6], min, start)[6];
   const ready = days.length >= TEST_DAYS;
-  return { change_day: String(CHANGE_DAY), days: days.length, needed: TEST_DAYS, ready,
+  return { change_day: String(start), days: days.length, needed: TEST_DAYS, ready,
     echo_lag6: e6.r, echo_days: e6.days, up_share_sd: sd == null ? null : Math.round(sd * 1000) / 1000,
     targets: { echo_lag6_below: ECHO_TARGET, up_share_sd_below: SD_TARGET },
     verdict: !ready ? 'running' : (e6.r != null && e6.r < ECHO_TARGET ? 'pass' : 'fail') };

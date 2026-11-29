@@ -342,6 +342,8 @@ t('the risk guide never sizes or picks strikes from the brain’s confidence, an
 })();
 t('profit calculators open on NO edge (projector, risk of ruin) and say inputs must be measured', /id="wr" value="50"/.test(read('pnl-projector.html')) && /id="winR" value="1\.0"/.test(read('pnl-projector.html')) && /id="winRate" value="50"/.test(read('risk-of-ruin.html')) && /id="winR" value="1\.0"/.test(read('risk-of-ruin.html')));
 t('self-test no longer expects confidence to size up, and measures risk by drawdown', /confidence never sizes past the 5% cap/.test(read('self-test.html')) && !/higher conviction -> more size/.test(read('self-test.html')) && /bigger risk -> deeper drawdowns/.test(read('self-test.html')));
+// 6v. Pass 358 (11/29; worker pass-335): the retrain guard compares on the same window; a kept model's level resets.
+t('retrain guard scores the incumbent on the same window and re-anchors a kept incumbent', /incumbentSameWf = c \/ wfTestSet\.length;/.test(read('worker/src/index.js')) && /let reanchor = null;/.test(read('worker/src/index.js')) && /guard_version: 2,/.test(read('worker/src/index.js')) && /## Amendment, 2026-11-29/.test(read('_research/PREREG-2026-11-16-live-update-echo.md')));
 t('trade quality gives no star for confidence (a stop + dollar risk instead)', /c\.definedRisk = /.test(read('js/trade-quality-scorer.js')) && !/c\.conviction = \(trade\.conviction/.test(read('js/trade-quality-scorer.js')));
 t('Brain Hub explains the lean, shows the echo, and says when the inputs do not explain it', /function loadLean\(\)/.test(read('brain-hub.html')) && /the inputs barely explain today/.test(read('brain-hub.html')) && /'\/brain\/lean'/.test(read('brain-hub.html')) && /if \(path === '\/brain\/lean'\)/.test(read('worker/src/index.js')));
 
