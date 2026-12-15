@@ -1,0 +1,34 @@
+name: Options menu sweep (temporary, branch test)
+on:
+  push:
+    branches: [ticker/options]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Look for empty or broken sections
+        continue-on-error: true
+        run: |
+          sed -i "s#const EDGE = .*#const EDGE = '$(which google-chrome)';#" _sweep/page-sweep.js
+          sed -i "s#const CT = { '.html'#const CT = { '.json': 'application/json', '.html'#" _sweep/page-sweep.js
+          sed -i "s#ORIGIN + '/' + pg + '.html'#ORIGIN + '/' + (pg.includes('_Q_') ? pg.replace('_Q_', '.html?') : pg + '.html')#" _sweep/page-sweep.js
+          grep -n "_Q_" _sweep/page-sweep.js
+          cat > /tmp/peek.js <<'JS'
+          (() => { const t = id => { const e = document.getElementById(id); return e ? e.innerText.replace(/\s+/g, ' ').trim().slice(0, 1400) : null; };
+            const card = document.getElementById('optCard'); const r = card ? card.getBoundingClientRect() : null;
+            const sc = card ? [...card.querySelectorAll('*')].filter(p => /(auto|scroll)/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth + 2).map(p => p.clientWidth + '/' + p.scrollWidth) : [];
+            const cs = document.getElementById('chainSymbol');
+            return { asof: t('optAsof'), body: t('optBody'), cardW: r ? Math.round(r.width) : null, docW: document.documentElement.scrollWidth, W: innerWidth, scrollers: sc, chainSym: cs ? cs.value : null }; })()
+          JS
+          PAGES="ticker_Q_sym=NVDA ticker_Q_sym=MU ticker_Q_sym=F options-chain_Q_sym=MU"
+          TABS=1 PROBE=/tmp/peek.js DESKTOP=1 SETTLE=12000 node _sweep/page-sweep.js . /tmp/p.json $PAGES || true
+          echo "== /tmp/p.json"; cat /tmp/p.json | tr -d '\n' | head -c 30000; echo
+          TABS=1 PROBE=/tmp/peek.js VW=390 SETTLE=12000 node _sweep/page-sweep.js . /tmp/q.json ticker_Q_sym=NVDA || true
+          echo "== /tmp/q.json"; cat /tmp/q.json | tr -d '\n' | head -c 30000; echo
+          echo "== /tmp/p.json"; cat /tmp/p.json | tr -d '\n' | head -c 40000; echo
