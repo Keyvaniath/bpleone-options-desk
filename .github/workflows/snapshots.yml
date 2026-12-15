@@ -99,7 +99,7 @@ jobs:
         run: |
           pip install -q yfinance
           python -I _options_fetch.py /tmp/chains.json
-          node _options_snapshot.js data/snap --from /tmp/chains.json
+          node _options_snapshot.js data/snap --from /tmp/chains.json --chain-dir /tmp/snapdata/chain
           node _flow_alerts.js data/snap/options-flow.json data/flow-alerts-state.json /tmp/flow-alert.md || true
       - name: Commit if data changed
         run: |
@@ -118,7 +118,22 @@ jobs:
               git pull --rebase origin main
             done
           fi
-      # $1M+ unusual contracts not alerted earlier today (same-day expiries left out). Posted as a comment on the
+      # Per-name chains (~1 MB a run) go to the snap-data branch as ONE force-pushed commit, so main's history does not
+      # grow by megabytes a day. Pages read them via raw.githubusercontent.com (js/options-snap.js).
+      - name: Publish per-name chains (snap-data branch, no history)
+        if: steps.optwin.outputs.run == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls /tmp/snapdata/chain/*.json >/dev/null 2>&1 || { echo "no chain files this run"; exit 0; }
+          cd /tmp/snapdata
+          printf 'Per-name option chains written by snapshots.yml about every 15 minutes in market hours.\nForce-pushed as a single commit each run so history does not grow. Read by js/options-snap.js.\n' > README.md
+          git init -q -b snap-data
+          git config user.name "snapshot-bot"; git config user.email "noreply@bpleone.com"
+          git add -A && git commit -qm "data: option chains [skip ci]"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" snap-data
+      # One digest per run of the $1M+ unusual contracts not alerted earlier today (same-day expiries left out). Posted as a comment on the
       # issue "📈 Options flow alerts" so GitHub emails the repo owner; only when the repo variable FLOW_ALERTS is "on".
       - name: Post flow alert (when FLOW_ALERTS is on)
         if: ${{ vars.FLOW_ALERTS == 'on' && steps.optwin.outputs.run == '1' }}

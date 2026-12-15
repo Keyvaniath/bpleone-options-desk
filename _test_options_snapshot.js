@@ -67,5 +67,28 @@ const t1 = S.updateTide(null, snap), t2 = S.updateTide(t1, snap);
 ok(t1.points.length === 1 && t2.points.length === 1, 'tide skips unchanged points');
 ok(S.updateTide({ day: '2000-01-01', points: [[1, 2, 3]] }, snap).points.length === 1, 'tide resets on a new day');
 
+// per-name chain file (Options Chain / IV Skew / Strike Chaser)
+const tc = S.bsTheta('C', 100, 100, 30 / 365, 0.3), tp = S.bsTheta('P', 100, 100, 30 / 365, 0.3);
+ok(tc < 0 && tp < 0 && Math.abs((tc - tp) - (-0.04 * 100 * Math.exp(-0.04 * 30 / 365) / 365)) < 1e-9, 'theta call - put = -rK e^-rT per day');
+const cfIn = { sym: 'TEST', spot: 100, source: 'yahoo', oiSource: 'nasdaq', contracts: [
+  { type: 'C', strike: 100, exp, bid: 1, ask: 1.2, last: 1.1, iv: 0.3, oi: 10, volume: 5 },
+  { type: 'P', strike: 95, exp, bid: 0.5, ask: 0.6, last: 0.55, iv: 0.35, oi: 20, volume: 7 },
+  { type: 'C', strike: 130, exp, bid: 0, ask: 0.01, iv: 0.9, oi: 1, volume: 0 },        // >15% from spot: dropped
+  { type: 'C', strike: 100, exp: '2026-12-01', bid: 1, ask: 1, iv: 0.3, oi: 1, volume: 1 } // expired: dropped
+] };
+const cf = S.buildChainFile(cfIn, now);
+ok(cf && cf.rows.length === 2 && cf.oiSource === 'nasdaq' && cf.provider === 'Yahoo', 'chain file keeps live strikes within 15%');
+ok(cf.rows[0][0] === 'P' && cf.rows[0][1] === 95, 'chain rows sorted by expiry then strike');
+const back = JSON.parse(S.chainFileText(cf));
+ok(back.rows.length === 2 && back.cols.length === 12 && back.sym === 'TEST', 'chain file text round-trips');
+ok(S.chainDue(null, now) && !S.chainDue({ updatedAt: now - 10 * 6e4, day: S.nyDay(now) }, now) && S.chainDue({ updatedAt: now - 30 * 6e4, day: S.nyDay(now) }, now), 'chain file rewritten at most every 25 min');
+// browser reader expands rows back to the worker contract shape
+const vm = require('vm'); const ctx = { window: {}, AbortController, setTimeout, clearTimeout, fetch: async () => ({ ok: false }) };
+vm.runInNewContext(require('fs').readFileSync(__dirname + '/js/options-snap.js', 'utf8'), ctx);
+const ex = ctx.window.OptionsSnap.expandChain(back);
+ok(ex && ex.via === 'snapshot' && ex.contracts.length === 2, 'expandChain gives contracts');
+const pc = ex.contracts.find(c => c.type === 'put');
+ok(pc.strike === 95 && pc.expiration === exp && Math.abs(pc.mid - 0.55) < 1e-9 && pc.oi === 20 && pc.volume === 7 && pc.delta < 0, 'expanded put has mid, OI, volume, delta');
+
 console.log('options snapshot: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
