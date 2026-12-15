@@ -57,7 +57,9 @@ function expiryMs(exp) {
 function yearsTo(exp, nowMs) {
   return Math.max((expiryMs(exp) - nowMs) / (365 * 864e5), 1 / (365 * 24)); // floor 1 hour
 }
-function dte(exp, nowMs) { return Math.max(0, Math.ceil((expiryMs(exp) - nowMs) / 864e5)); }
+function dte(exp, nowMs) { // calendar days from today's New York date to the expiry date
+  return Math.max(0, Math.round((Date.parse(exp + 'T00:00:00Z') - Date.parse(nyDay(nowMs) + 'T00:00:00Z')) / 864e5));
+}
 
 function normPdf(x) { return Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI); }
 function normCdf(x) { // Abramowitz-Stegun 7.1.26
