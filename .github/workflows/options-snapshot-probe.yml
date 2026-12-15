@@ -21,19 +21,15 @@ jobs:
         continue-on-error: true
         run: |
           sed -i "s#const EDGE = .*#const EDGE = '$(which google-chrome)';#" _sweep/page-sweep.js
-          mkdir -p /tmp/shots
-          for vw in 390 1280; do
-            VW=$vw SETTLE=7000 SHOT=/tmp/shots SHOT_FULL=1 $( [ $vw = 1280 ] && echo DESKTOP=1 ) node _sweep/page-sweep.js . /tmp/sweep-$vw.json options-flow.html smart-money-dashboard.html || true
-          done
-          PROBE=_sweep/probes/content.js SETTLE=7000 node _sweep/page-sweep.js . /tmp/content.json options-flow.html smart-money-dashboard.html || true
-          for f in /tmp/sweep-390.json /tmp/sweep-1280.json /tmp/content.json; do echo "== $f"; head -c 3000 $f; echo; done
-          ls -la /tmp/shots
-      - uses: actions/upload-artifact@v4
-        with:
-          name: probe-output
-          path: |
-            /tmp/shots
-            /tmp/options-flow.json
-            /tmp/options-tide.json
-            /tmp/chains.json
-          retention-days: 3
+          cat > /tmp/peek.js <<'JS'
+          (() => {
+            const t = (sel) => { const e = document.querySelector(sel); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 700) : null; };
+            const canv = [...document.querySelectorAll('canvas')].map(c => c.id + ':' + Math.round(c.getBoundingClientRect().height));
+            return { asof: t('#flow-asof'), strip: t('#agg-strip'), unusual: t('#unusual-body'), levels: t('#levels-body'), gexMeta: t('#gex-meta'), tide: t('#tide-note'), flowCard: t('#flBody'), kFlow: t('#kFlow'), flMeta: t('#flMeta'), canvases: canv };
+          })()
+          JS
+          VW=390 SETTLE=8000 node _sweep/page-sweep.js . /tmp/sweep-390.json options-flow.html smart-money-dashboard.html || true
+          VW=1280 DESKTOP=1 SETTLE=8000 node _sweep/page-sweep.js . /tmp/sweep-1280.json options-flow.html smart-money-dashboard.html || true
+          PROBE=_sweep/probes/content.js SETTLE=8000 node _sweep/page-sweep.js . /tmp/content.json options-flow.html smart-money-dashboard.html index.html || true
+          PROBE=/tmp/peek.js VW=1280 DESKTOP=1 SETTLE=8000 node _sweep/page-sweep.js . /tmp/peek.json options-flow.html smart-money-dashboard.html || true
+          for f in /tmp/sweep-390.json /tmp/sweep-1280.json /tmp/content.json /tmp/peek.json; do echo "== $f"; [ -f $f ] && head -c 6000 $f; echo; done
