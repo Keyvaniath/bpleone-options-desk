@@ -1,0 +1,65 @@
+name: Weekly one-pager
+
+# Monday morning: one message that pulls the week together (EdgeStat's last full week, the week's
+# high-impact US data, earnings in the next 7 days from the IV scanner, House trade filings and SEC
+# filings from the last 7 days). Built by _weekly_onepager.js from this repo's data files plus
+# EdgeStat's public weekly_scorecard.json; writes data/weekly-onepager.json.
+# Monday, not Sunday, so Sunday's games are settled and EdgeStat's 7 AM PT run has closed the week.
+#
+# Delivery: when the repo variable ONEPAGER_EMAIL or DESK_EMAILS is "on", it posts as a comment on the
+# issue "🗞 Weekly one-pager", so GitHub emails it to the repo owner. One short run a week, free minutes.
+
+on:
+  schedule:
+    - cron: "30 16 * * 1"   # 16:30 UTC Monday = 8:30 AM PT (9:30 in summer)
+  workflow_dispatch: {}
+  push:
+    branches: [digest/weekly-onepager]  # TEMP branch test, removed before the PR
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Tests
+        run: node _test_weekly_onepager.js
+      - name: EdgeStat scorecard
+        run: |
+          if curl -sf --max-time 30 -A "Mozilla/5.0 (compatible; bpleone-options-desk/1.0)" https://betting.bpleone.com/data/weekly_scorecard.json -o /tmp/edgestat.json && node -e "JSON.parse(require('fs').readFileSync('/tmp/edgestat.json','utf8'))"; then
+            echo "scorecard ok"
+          else
+            echo "scorecard not readable; the one-pager will say so"; rm -f /tmp/edgestat.json
+          fi
+      - name: Build
+        run: node _weekly_onepager.js /tmp/edgestat.json /tmp/onepager.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit
+        run: |
+          git add data/weekly-onepager.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "onepager-bot"
+          git config user.email "actions@github.com"
+          git commit -m "data: weekly one-pager [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0; sleep 5; done
+          exit 1
+      - name: Post (when ONEPAGER_EMAIL or DESK_EMAILS is on)
+        if: ${{ vars.ONEPAGER_EMAIL == 'on' || vars.DESK_EMAILS == 'on' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('/tmp/onepager.md')) return;
+            const body = fs.readFileSync('/tmp/onepager.md', 'utf8');
+            const title = '🗞 Weekly one-pager';
+            const { owner, repo } = context.repo;
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 });
+            let issue = open.find(i => i.title === title && !i.pull_request);
+            if (!issue) issue = (await github.rest.issues.create({ owner, repo, title, body: 'One message every Monday morning that pulls the week together. Watch this issue to get it by email.' })).data;
+            await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
