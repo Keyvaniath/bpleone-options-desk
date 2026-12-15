@@ -243,15 +243,25 @@ function loadAll(){ loadFlow(); loadTide(); loadVerdict(); }
 document.addEventListener('DOMContentLoaded',function(){ document.getElementById('gexSym').addEventListener('change',renderGex); loadAll(); });
 setInterval(function(){ if(!document.hidden) { loadFlow(); loadTide(); } }, 5*60*1000);
 async function loadVerdict(){
+  // Flow grade (12/15): graded from the snapshot by _flow_grade.js once a day near the close. The worker's
+  // older worker flow scorecard stopped capturing when its CBOE chain was blocked (~11/19), so it is no longer read here.
   var el=document.getElementById('flow-verdict');
   try{
-    var r=await fetch(W+'/brain/flow-score?cb='+Date.now(),{cache:'no-store'});
-    if(!r.ok) return;
-    var d=await r.json(), v=d.verdict||{};
-    var color = v.status==='EDGE' ? 'var(--green)' : v.status==='NO_EDGE' ? 'var(--red)' : 'var(--accent)';
-    var label = v.status==='EDGE' ? 'EDGE FOUND' : v.status==='NO_EDGE' ? 'NO EDGE' : 'ACCRUING';
+    var r=await fetch('/data/snap/flow-grade.json?b='+Math.floor(Date.now()/300000));
+    var g=r.ok ? await r.json() : null;
+    var s=g&&g.summary, pc=function(x){return (x*100).toFixed(1)+'%';}, pts=function(x){return (x>=0?'+':'')+(x*100).toFixed(1)+' pts';};
+    var status=s ? s.status : 'ACCRUING';
+    var color = status==='EDGE' ? 'var(--green)' : (status==='WORSE' ? 'var(--red)' : (status==='NO_EDGE_YET' ? 'var(--text-muted)' : 'var(--accent)'));
+    var label = status==='EDGE' ? 'EDGE FOUND' : status==='WORSE' ? 'WORSE THAN RANDOM' : status==='NO_EDGE_YET' ? 'NO EDGE SO FAR' : 'ACCRUING';
+    var text;
+    if(!g||!s){ text='Each trading day near the close, every name whose options money leans hard one way (call-heavy or put-heavy by more than 15%) is logged with its price, then graded 5 sessions later. The first calls are logged at today\'s close.'; }
+    else {
+      var head = s.n ? 'Called the direction right '+pc(s.hitRate)+' of the time against '+pc(s.bar)+' for a random name from the same list ('+pts(s.edge)+', 95% range '+pts(s.lo)+' to '+pts(s.hi)+'); average move in the called direction '+(s.avgCallRet>=0?'+':'')+s.avgCallRet.toFixed(2)+'%. '+s.n+' graded calls over '+s.days+' day'+(s.days===1?'':'s')+'. ' : 'No calls graded yet. ';
+      var tail = status==='ACCRUING' ? 'Too early to mean anything: a verdict needs '+(s.minCalls||100)+' graded calls over '+(s.minDays||10)+' days. ' : '';
+      text = head + tail + (g.calls?g.calls.length:0)+' calls logged since '+g.startedOn+' ('+s.open+' still open, graded 5 sessions after they\'re made). A chain shows daily totals, not who bought or sold.';
+    }
     el.style.borderLeftColor=color; el.style.display='block';
-    el.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;"><span style="font-weight:800;font-size:11px;letter-spacing:0.5px;color:'+color+';border:1px solid '+color+';border-radius:6px;padding:2px 9px;">'+label+'</span><span style="font-weight:800;font-size:13px;">Forward-test: does this flow beat market drift?</span></div><div style="font-size:12.5px;color:var(--text-secondary);line-height:1.6;">'+esc(v.headline||'')+'</div>';
+    el.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;"><span style="font-weight:800;font-size:11px;letter-spacing:0.5px;color:'+color+';border:1px solid '+color+';border-radius:6px;padding:2px 9px;">'+label+'</span><span style="font-weight:800;font-size:13px;">Graded: does lopsided flow call the next week\'s move?</span></div><div style="font-size:12.5px;color:var(--text-secondary);line-height:1.6;">'+esc(text)+'</div>';
   }catch(e){}
 }
 </script>
