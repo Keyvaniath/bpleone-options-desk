@@ -23,13 +23,16 @@ jobs:
           sed -i "s#const EDGE = .*#const EDGE = '$(which google-chrome)';#" _sweep/page-sweep.js
           cat > /tmp/peek.js <<'JS'
           (() => {
-            const t = (sel) => { const e = document.querySelector(sel); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 700) : null; };
-            const canv = [...document.querySelectorAll('canvas')].map(c => c.id + ':' + Math.round(c.getBoundingClientRect().height));
-            return { asof: t('#flow-asof'), strip: t('#agg-strip'), unusual: t('#unusual-body'), levels: t('#levels-body'), gexMeta: t('#gex-meta'), tide: t('#tide-note'), flowCard: t('#flBody'), kFlow: t('#kFlow'), flMeta: t('#flMeta'), canvases: canv };
+            const t = (sel) => { const e = document.querySelector(sel); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 600) : null; };
+            const canv = [...document.querySelectorAll('canvas')].map(c => c.id + ':' + Math.round(c.getBoundingClientRect().height) + (window.Chart && Chart.getChart(c) ? ':drawn' : ':empty'));
+            const bad = /\bundefined\b|\bNaN\b|\[object Object\]|Infinity/;
+            const badText = bad.test(document.body.innerText) ? document.body.innerText.match(new RegExp('.{0,60}(' + bad.source + ').{0,60}'))[0] : null;
+            return { url: location.href, title: document.title, badText, asof: t('#flow-asof') || t('#gexAsof'), strip: t('#agg-strip'), unusual: t('#unusual-body'), levels: t('#levels-body'), gexMeta: t('#gex-meta') || t('#wallsMeta'), tide: t('#tide-note'), kpis: t('.grid-5'), flMeta: t('#flMeta'), kFlow: t('#kFlow'), canvases: canv };
           })()
           JS
-          VW=390 SETTLE=8000 node _sweep/page-sweep.js . /tmp/sweep-390.json options-flow.html smart-money-dashboard.html || true
-          VW=1280 DESKTOP=1 SETTLE=8000 node _sweep/page-sweep.js . /tmp/sweep-1280.json options-flow.html smart-money-dashboard.html || true
-          PROBE=_sweep/probes/content.js SETTLE=8000 node _sweep/page-sweep.js . /tmp/content.json options-flow.html smart-money-dashboard.html index.html || true
-          PROBE=/tmp/peek.js VW=1280 DESKTOP=1 SETTLE=8000 node _sweep/page-sweep.js . /tmp/peek.json options-flow.html smart-money-dashboard.html || true
-          for f in /tmp/sweep-390.json /tmp/sweep-1280.json /tmp/content.json /tmp/peek.json; do echo "== $f"; [ -f $f ] && head -c 6000 $f; echo; done
+          VW=390 SETTLE=8000 node _sweep/page-sweep.js . /tmp/sweep-390.json options-flow.html smart-money-dashboard.html gex-pro.html index.html || true
+          pkill -f chrome || true; sleep 2
+          VW=1280 DESKTOP=1 SETTLE=8000 node _sweep/page-sweep.js . /tmp/sweep-1280.json options-flow.html smart-money-dashboard.html gex-pro.html || true
+          pkill -f chrome || true; sleep 2
+          TABS=1 PROBE=/tmp/peek.js VW=1280 DESKTOP=1 SETTLE=9000 node _sweep/page-sweep.js . /tmp/peek.json options-flow.html smart-money-dashboard.html gex-pro.html || true
+          for f in /tmp/sweep-390.json /tmp/sweep-1280.json /tmp/peek.json; do echo "== $f"; [ -f $f ] && cat $f | tr -d '\n' | head -c 9000; echo; done

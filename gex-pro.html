@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GEX PRO — bpleone / trade</title>
-<meta name="description" content="Gamma exposure map: net dealer GEX, gamma flip level, vanna, charm, max-pain — institutional positioning.">
+<meta name="description" content="Dealer gamma, vanna and charm by strike, gamma flip, call and put walls and max pain, computed from free ~15-min delayed option chains for 15 liquid names.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
@@ -20,19 +20,18 @@
 </style>
   <link rel="canonical" href="https://options.bpleone.com/gex-pro.html">
 </head>
-<body data-needs="chain">
+<body>
 <div id="site-nav"></div>
-<div style="background:linear-gradient(90deg,rgba(245,158,11,0.18),rgba(245,158,11,0.06));border-bottom:1px solid rgba(245,158,11,0.45);color:var(--yellow);font-size:12.5px;font-weight:600;padding:8px 16px;text-align:center;">SAMPLE / ILLUSTRATIVE DATA - layout and logic shown; Dealer gamma-exposure (GEX) from an options feed requires a paid feed (not connected). Do not trade on these figures.</div>
+<!-- Flow desk 12/15: real data now (published options snapshot); the SAMPLE banner and the random profile are gone. -->
 
 <div class="container">
   <div class="page-header">
     <div>
       <div class="page-title">🌀 GEX PRO</div>
-      <div class="page-subtitle">Dealer gamma · flip level · vanna · charm · max-pain · <span id="market-clock">--</span></div>
+      <div class="page-subtitle"><span id="gexAsof">Loading…</span> · <span id="market-clock">--</span></div>
     </div>
     <div class="flex gap-8">
       <select id="symSel" style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;padding:6px 10px;color:var(--text-primary);font-family:var(--font-mono);">
-        <option>SPY</option><option>SPX</option><option>QQQ</option><option>NVDA</option><option>AAPL</option><option>TSLA</option>
       </select>
       <button class="btn btn-secondary" id="refreshBtn">🔄</button>
     </div>
@@ -43,43 +42,44 @@
     <div class="gex-stat"><div class="l">SPOT</div><div class="v" id="kSpot">--</div><div class="s" id="kSpotChg" style="color:var(--text-muted);">--</div></div>
     <div class="gex-stat"><div class="l">NET GEX</div><div class="v" id="kGex">--</div><div class="s" id="kGexBody" style="color:var(--text-muted);">--</div></div>
     <div class="gex-stat"><div class="l">GAMMA FLIP</div><div class="v" id="kFlip">--</div><div class="s" id="kFlipBody" style="color:var(--text-muted);">Above = stable / Below = explosive</div></div>
-    <div class="gex-stat"><div class="l">MAX PAIN</div><div class="v" id="kMaxPain">--</div><div class="s" style="color:var(--text-muted);">Where the OI losses for buyers</div></div>
+    <div class="gex-stat"><div class="l">MAX PAIN</div><div class="v" id="kMaxPain">--</div><div class="s" id="kMaxPainBody" style="color:var(--text-muted);">Nearest expiry</div></div>
     <div class="gex-stat"><div class="l">REGIME</div><div class="v" id="kRegime">--</div><div class="s" id="kRegimeBody" style="color:var(--text-muted);">--</div></div>
   </div>
 
   <!-- GEX BY STRIKE -->
   <div class="card">
-    <div class="card-header"><div class="card-title">🎯 GEX by Strike</div></div>
+    <div class="card-header"><div class="card-title">🎯 Gamma by Strike ($ per 1% move)</div><div style="font-size:12px;color:var(--text-muted);" id="wallsMeta"></div></div>
     <div data-fix="pass349" style="position:relative;height:280px;"><canvas id="gexChart"></canvas></div>
   </div>
 
   <!-- VANNA / CHARM -->
   <div class="grid grid-12 mt-24">
     <div class="card col-6">
-      <div class="card-header"><div class="card-title">📊 Vanna by Strike (dollar Δ per 1% IV move)</div></div>
+      <div class="card-header"><div class="card-title">📊 Vanna by Strike ($ of delta per 1 vol point)</div></div>
       <div data-fix="pass349" style="position:relative;height:220px;"><canvas id="vannaChart"></canvas></div>
     </div>
     <div class="card col-6">
-      <div class="card-header"><div class="card-title">⏰ Charm by Strike (delta decay per day)</div></div>
+      <div class="card-header"><div class="card-title">⏰ Charm by Strike ($ of delta per day)</div></div>
       <div data-fix="pass349" style="position:relative;height:220px;"><canvas id="charmChart"></canvas></div>
     </div>
   </div>
 
   <!-- INTERPRETATION -->
   <div class="card mt-24">
-    <div class="card-header"><div class="card-title">🧠 How dealer gamma drives price</div></div>
+    <div class="card-header"><div class="card-title">🧠 How to read dealer gamma</div></div>
+    <div style="font-size:12px;color:var(--text-muted);line-height:1.6;margin-bottom:12px;">These numbers are computed from each name's option chain (open interest and implied volatility, ~15 min delayed, refreshed about every 15 minutes in market hours, expiries in the next 60 days, strikes within 25% of spot). They assume dealers are long the calls and short the puts that investors trade, which is the usual convention but not always true. Treat them as an estimate of positioning, not a signal; nothing here has been graded for edge.</div>
     <div class="grid grid-3" style="gap:20px;">
       <div>
         <div style="font-weight:700;color:var(--green);margin-bottom:6px;">+GEX regime (above flip)</div>
-        <div style="font-size:13px;color:var(--text-muted);line-height:1.6;">Dealers long gamma → they buy dips, sell rips. Result: tight range, mean-reverting. Sell strangles, fade breakouts.</div>
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.6;">If dealers are long gamma, their hedging buys dips and sells rips, which tends to damp moves and keep price in a range.</div>
       </div>
       <div>
         <div style="font-weight:700;color:var(--red);margin-bottom:6px;">−GEX regime (below flip)</div>
-        <div style="font-size:13px;color:var(--text-muted);line-height:1.6;">Dealers short gamma → they sell dips, buy rips. Result: trending, amplified moves. Long vol, momentum strategies dominate.</div>
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.6;">If dealers are short gamma, their hedging sells dips and buys rips, which tends to make moves bigger and faster.</div>
       </div>
       <div>
         <div style="font-weight:700;color:var(--yellow);margin-bottom:6px;">Max pain magnet</div>
-        <div style="font-size:13px;color:var(--text-muted);line-height:1.6;">Strike with maximum option OI losses for buyers. Price tends to pin into OPEX. Useful for closing-rotation expectation.</div>
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.6;">The strike where option holders collect the least at expiry. Some traders watch it into expiration; it is not a forecast.</div>
       </div>
     </div>
   </div>
@@ -93,115 +93,78 @@
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/charts.js?v=v248"></script>
+<script src="js/options-snap.js?v=v248"></script>
 <script>
 buildNav('gex-pro');
 
-function getQ(s) { return (typeof QUOTES !== 'undefined' && QUOTES[s]) ? QUOTES[s] : { last: 540, changePct: 0 }; }
+let SNAP = null, chart1, chart2, chart3;
+function cssVar(n, fb) { try { const v = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return v || fb; } catch (e) { return fb; } }
+function fmtD(n) { if (n == null || !isFinite(n)) return '—'; const a = Math.abs(n), sg = n < 0 ? '−' : '+'; if (a >= 1e9) return sg + '$' + (a / 1e9).toFixed(2) + 'B'; if (a >= 1e6) return sg + '$' + (a / 1e6).toFixed(1) + 'M'; if (a >= 1e3) return sg + '$' + (a / 1e3).toFixed(0) + 'k'; return sg + '$' + a.toFixed(0); }
+function px(n) { return (n == null || !isFinite(n)) ? '—' : '$' + (+n).toFixed(2); }
+function setT(id, t, c) { const e = document.getElementById(id); e.textContent = t; if (c) e.style.color = c; }
 
-function compute(sym) {
-  const q = getQ(sym);
-  const spot = q.last || (sym === 'SPY' ? 540 : sym === 'QQQ' ? 460 : sym === 'NVDA' ? 480 : 100);
-  // Build synthetic gamma profile
-  const strikes = [];
-  const gex = [];
-  const vanna = [];
-  const charm = [];
-  const N = 21;
-  for (let i = -N/2; i <= N/2; i++) {
-    const strike = +(spot + i * spot * 0.005).toFixed(2);
-    strikes.push(strike);
-    // Realistic GEX: positive above ATM (calls), negative below (puts) — peaks near ATM
-    const distance = Math.abs(strike - spot) / spot;
-    const magnitude = 8e9 * Math.exp(-distance * distance * 800);
-    const callPutBias = strike > spot ? 1 : -0.85;
-    gex.push(+(magnitude * callPutBias * (0.7 + Math.random() * 0.6)).toFixed(0));
-    vanna.push(+(magnitude * 0.0001 * callPutBias * (0.6 + Math.random() * 0.8)).toFixed(0));
-    charm.push(+(magnitude * -0.000015 * callPutBias * (0.5 + Math.random() * 1)).toFixed(0));
-  }
-  // Net GEX
-  const netGex = gex.reduce((a, b) => a + b, 0);
-  // Flip level: strike where cumulative GEX crosses zero
-  let cum = 0, flipIdx = -1;
-  for (let i = 0; i < gex.length; i++) {
-    cum += gex[i];
-    if (i > 0 && Math.sign(gex[i]) !== Math.sign(gex[i - 1])) { flipIdx = i; break; }
-  }
-  const flipPx = flipIdx >= 0 ? strikes[flipIdx] : spot;
-  // Max pain (strike with maximum |OI losses| → here we use peak gamma absolute)
-  let maxPainStrike = strikes[0];
-  let maxPainScore = 0;
-  for (let i = 0; i < gex.length; i++) {
-    const score = Math.abs(gex[i]);
-    if (score > maxPainScore) { maxPainScore = score; maxPainStrike = strikes[i]; }
-  }
-  return { spot, strikes, gex, vanna, charm, netGex, flipPx, maxPain: maxPainStrike, change: q.changePct || 0 };
+function bars(canvasId, labels, vals, posVar, negVar, spotIdx, unit) {
+  const muted = cssVar('--text-muted', '#7b8aa0'), border = cssVar('--border', '#2d3748'), acc = cssVar('--accent', '#00d4ff');
+  const pos = cssVar(posVar, '#10b981'), neg = cssVar(negVar, '#ef4444');
+  return new Chart(document.getElementById(canvasId).getContext('2d'), {
+    type: 'bar',
+    data: { labels, datasets: [{ data: vals, backgroundColor: vals.map((v, i) => i === spotIdx ? acc : (v >= 0 ? pos : neg)) }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { title: t => 'Strike ' + t[0].label + (t[0].dataIndex === spotIdx ? ' (nearest spot)' : ''), label: c => fmtD(c.raw) + ' ' + unit } } },
+      scales: { x: { grid: { display: false }, ticks: { color: muted, font: { size: 9 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } },
+        y: { grid: { color: border }, ticks: { color: muted, callback: v => fmtD(v) } } } }
+  });
 }
 
-let chart1, chart2, chart3;
 function paint() {
-  const sym = document.getElementById('symSel').value;
-  const d = compute(sym);
-  document.getElementById('kSpot').textContent = '$' + d.spot.toFixed(2);
-  const cCol = d.change >= 0 ? 'var(--green)' : 'var(--red)';
-  document.getElementById('kSpotChg').textContent = (d.change >= 0 ? '+' : '') + d.change.toFixed(2) + '%';
-  document.getElementById('kSpotChg').style.color = cCol;
-  const gexB = (d.netGex / 1e9).toFixed(2);
-  document.getElementById('kGex').textContent = (d.netGex >= 0 ? '+$' : '−$') + Math.abs(d.netGex / 1e9).toFixed(2) + 'B';
-  document.getElementById('kGex').style.color = d.netGex >= 0 ? 'var(--green)' : 'var(--red)';
-  document.getElementById('kGexBody').textContent = d.netGex >= 0 ? 'Dealers long gamma' : 'Dealers short gamma';
-  document.getElementById('kFlip').textContent = '$' + d.flipPx.toFixed(2);
-  document.getElementById('kFlip').style.color = d.spot > d.flipPx ? 'var(--green)' : 'var(--red)';
-  document.getElementById('kFlipBody').textContent = d.spot > d.flipPx ? 'Above flip — stable regime' : 'Below flip — explosive regime';
-  document.getElementById('kMaxPain').textContent = '$' + d.maxPain.toFixed(2);
-  const distPct = ((d.maxPain - d.spot) / d.spot * 100).toFixed(2);
+  const sel = document.getElementById('symSel');
+  const det = SNAP && SNAP.detail;
+  [chart1, chart2, chart3].forEach(c => c && c.destroy()); chart1 = chart2 = chart3 = null;
+  if (!det || !det[sel.value] || !det[sel.value].gex) {
+    setT('gexAsof', 'No options data right now: the published snapshot is missing or more than 4 days old. Nothing is shown rather than something made up.');
+    ['kSpot', 'kGex', 'kFlip', 'kMaxPain', 'kRegime'].forEach(id => setT(id, '—'));
+    return;
+  }
+  const d = det[sel.value], g = d.gex;
+  setT('gexAsof', (d.source === 'cboe' ? 'CBOE' : 'Yahoo') + ' chain as of ' + OptionsSnap.asOf(SNAP) + ' · ~15 min delayed · estimate');
+  const q = (typeof QUOTES !== 'undefined' && QUOTES[sel.value]) || null;
+  setT('kSpot', px(d.spot));
+  if (q && isFinite(q.changePct)) setT('kSpotChg', (q.changePct >= 0 ? '+' : '') + (+q.changePct).toFixed(2) + '% today', q.changePct >= 0 ? 'var(--green)' : 'var(--red)');
+  else setT('kSpotChg', 'from the chain snapshot');
+  setT('kGex', fmtD(g.total), g.total >= 0 ? 'var(--green)' : 'var(--red)');
+  setT('kGexBody', (g.total >= 0 ? 'Dealers net long gamma' : 'Dealers net short gamma') + ' (per 1% move)');
+  if (g.flip != null) {
+    setT('kFlip', px(g.flip), d.spot > g.flip ? 'var(--green)' : 'var(--red)');
+    setT('kFlipBody', d.spot > g.flip ? 'Spot above the flip' : 'Spot below the flip');
+  } else { setT('kFlip', '—'); setT('kFlipBody', 'No sign change within ±12% of spot'); }
+  setT('kMaxPain', px(d.maxPain));
+  setT('kMaxPainBody', d.front ? 'Expiry ' + d.front + (d.maxPain && d.spot ? ' · ' + ((d.maxPain - d.spot) / d.spot * 100).toFixed(1) + '% from spot' : '') : 'Nearest expiry');
   const rEl = document.getElementById('kRegime');
-  if (d.spot > d.flipPx) { rEl.textContent = 'PINNING'; rEl.style.color = 'var(--green)'; document.getElementById('kRegimeBody').textContent = 'Range-bound · sell premium'; }
-  else { rEl.textContent = 'TRENDING'; rEl.style.color = 'var(--red)'; document.getElementById('kRegimeBody').textContent = 'Volatile · long vol works'; }
+  if (g.total >= 0) { rEl.textContent = 'LONG γ'; rEl.style.color = 'var(--green)'; setT('kRegimeBody', 'Hedging tends to damp moves'); }
+  else { rEl.textContent = 'SHORT γ'; rEl.style.color = 'var(--red)'; setT('kRegimeBody', 'Hedging tends to amplify moves'); }
+  setT('wallsMeta', 'Call wall ' + px(g.callWall) + ' · put wall ' + px(g.putWall));
 
-  // Chart 1: GEX by strike
-  if (chart1) chart1.destroy();
-  chart1 = new Chart(document.getElementById('gexChart').getContext('2d'), {
-    type: 'bar',
-    data: { labels: d.strikes, datasets: [{
-      label: 'GEX ($)', data: d.gex.map(v => v / 1e6),
-      backgroundColor: d.gex.map(v => v >= 0 ? 'rgba(16,185,129,0.7)' : 'rgba(239,68,68,0.7)')
-    }] },
-    options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: false },
-        annotation: false
-      },
-      scales: { x: { grid: { display: false }, ticks: { color: '#9ca3af', font: { size: 9 } } }, y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9ca3af', callback: v => '$' + v + 'M' } } }
-    }
-  });
-  // Chart 2: Vanna
-  if (chart2) chart2.destroy();
-  chart2 = new Chart(document.getElementById('vannaChart').getContext('2d'), {
-    type: 'bar',
-    data: { labels: d.strikes, datasets: [{
-      label: 'Vanna', data: d.vanna.map(v => v / 1e3),
-      backgroundColor: d.vanna.map(v => v >= 0 ? 'rgba(0,212,255,0.6)' : 'rgba(245,158,11,0.6)')
-    }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
-      scales: { x: { grid: { display: false }, ticks: { color: '#9ca3af', font: { size: 9 } } }, y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9ca3af' } } }
-    }
-  });
-  // Chart 3: Charm
-  if (chart3) chart3.destroy();
-  chart3 = new Chart(document.getElementById('charmChart').getContext('2d'), {
-    type: 'bar',
-    data: { labels: d.strikes, datasets: [{
-      label: 'Charm', data: d.charm.map(v => v / 1e3),
-      backgroundColor: d.charm.map(v => v >= 0 ? 'rgba(124,58,237,0.6)' : 'rgba(245,158,11,0.6)')
-    }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
-      scales: { x: { grid: { display: false }, ticks: { color: '#9ca3af', font: { size: 9 } } }, y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9ca3af' } } }
-    }
-  });
+  const rows = g.byStrike, labels = rows.map(r => r[0]);
+  let spotIdx = 0; labels.forEach((k, i) => { if (Math.abs(k - d.spot) < Math.abs(labels[spotIdx] - d.spot)) spotIdx = i; });
+  chart1 = bars('gexChart', labels, rows.map(r => r[1]), '--green', '--red', spotIdx, 'per 1% move');
+  if (rows[0] && rows[0].length >= 4) {
+    chart2 = bars('vannaChart', labels, rows.map(r => r[2]), '--accent', '--yellow', spotIdx, 'of delta per vol point');
+    chart3 = bars('charmChart', labels, rows.map(r => r[3]), '--purple', '--yellow', spotIdx, 'of delta per day');
+  }
 }
-paint();
-document.getElementById('refreshBtn').addEventListener('click', paint);
+
+async function load() {
+  SNAP = await OptionsSnap.flow();
+  const sel = document.getElementById('symSel');
+  const want = new URLSearchParams(location.search).get('sym') || sel.value || 'SPY';
+  if (SNAP && SNAP.detail && sel.options.length === 0) Object.keys(SNAP.detail).forEach(s => sel.add(new Option(s, s)));
+  if ([...sel.options].some(o => o.value === want.toUpperCase())) sel.value = want.toUpperCase();
+  paint();
+}
+load();
+document.getElementById('refreshBtn').addEventListener('click', load);
 document.getElementById('symSel').addEventListener('change', paint);
-setInterval(paint, 60000);
+setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
 </script>
 </body>
 </html>

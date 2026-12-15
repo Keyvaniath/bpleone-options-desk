@@ -76,6 +76,17 @@ function bsGamma(S, K, T, iv) {
   if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return 0;
   return normPdf(d1(S, K, T, iv)) / (S * iv * Math.sqrt(T));
 }
+// dDelta/dVol (same for calls and puts) and dDelta/dt per calendar day (q = 0; same for calls and puts up to r).
+function bsVanna(S, K, T, iv) {
+  if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return 0;
+  const a = d1(S, K, T, iv), b = a - iv * Math.sqrt(T);
+  return -normPdf(a) * b / iv;
+}
+function bsCharm(S, K, T, iv) {
+  if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return 0;
+  const a = d1(S, K, T, iv), b = a - iv * Math.sqrt(T);
+  return -normPdf(a) * (2 * RATE * T - b * iv * Math.sqrt(T)) / (2 * T * iv * Math.sqrt(T)) / 365;
+}
 function bsDelta(type, S, K, T, iv) {
   if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return null;
   const n = normCdf(d1(S, K, T, iv));
@@ -192,22 +203,27 @@ function summarize(sym, spot, contracts, nowMs) {
   const gexSet = near.filter(c => expiryMs(c.exp) > nowMs && c.oi > 0 && ivOk(c.iv) && Math.abs(c.strike - spot) <= GEX_BAND * spot);
   let gex = null;
   if (spot > 0) {
-    const byK = new Map();
-    let total = 0;
+    const byK = new Map();   // strike -> [gamma $ per 1% move, vanna $ per 1 vol point, charm $ of delta per day]
+    let total = 0, vTot = 0, cTot = 0;
     for (const c of gexSet) {
-      const g = (c.type === 'C' ? 1 : -1) * bsGamma(spot, c.strike, yearsTo(c.exp, nowMs), c.iv) * c.oi * 100 * spot * spot * 0.01;
-      byK.set(c.strike, (byK.get(c.strike) || 0) + g); total += g;
+      const sgn = c.type === 'C' ? 1 : -1, T = yearsTo(c.exp, nowMs), n = c.oi * 100;
+      const g = sgn * bsGamma(spot, c.strike, T, c.iv) * n * spot * spot * 0.01;
+      const v = sgn * bsVanna(spot, c.strike, T, c.iv) * n * spot * 0.01;
+      const ch = sgn * bsCharm(spot, c.strike, T, c.iv) * n * spot;
+      const cur = byK.get(c.strike) || [0, 0, 0];
+      cur[0] += g; cur[1] += v; cur[2] += ch; byK.set(c.strike, cur);
+      total += g; vTot += v; cTot += ch;
     }
     const ks = [...byK.keys()].sort((a, b) => a - b);
     if (ks.length) {
       let callWall = null, putWall = null, cw = 0, pw = 0;
-      for (const k of ks) { const g = byK.get(k); if (g > cw) { cw = g; callWall = k; } if (g < pw) { pw = g; putWall = k; } }
+      for (const k of ks) { const g = byK.get(k)[0]; if (g > cw) { cw = g; callWall = k; } if (g < pw) { pw = g; putWall = k; } }
       let i0 = 0; for (let i = 0; i < ks.length; i++) if (Math.abs(ks[i] - spot) < Math.abs(ks[i0] - spot)) i0 = i;
       const lo = Math.max(0, i0 - Math.floor(GEX_STRIKES / 2)), hi = Math.min(ks.length, lo + GEX_STRIKES);
       gex = {
-        total: Math.round(total), callWall, putWall,
+        total: Math.round(total), vanna: Math.round(vTot), charm: Math.round(cTot), callWall, putWall,
         flip: round(gammaFlip(gexSet, spot, nowMs), 2),
-        byStrike: ks.slice(lo, hi).map(k => [k, Math.round(byK.get(k))])
+        byStrike: ks.slice(lo, hi).map(k => [k].concat(byK.get(k).map(Math.round)))  // [strike, gamma, vanna, charm]
       };
     }
   }
@@ -421,5 +437,5 @@ async function main() {
   log('wrote ' + flowFile + ' (' + fs.statSync(flowFile).size + ' bytes) and ' + tideFile);
 }
 
-module.exports = { parseOcc, bsGamma, bsDelta, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
+module.exports = { parseOcc, bsGamma, bsDelta, bsVanna, bsCharm, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
 if (require.main === module) main().catch(e => { console.log('[options-snapshot] failed: ' + (e && e.message)); process.exitCode = 0; });

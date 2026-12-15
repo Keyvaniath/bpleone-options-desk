@@ -38,6 +38,12 @@ ok(s.detail.maxPain === 100, 'max pain at 100, got ' + s.detail.maxPain);
 ok(s.detail.gex && s.detail.gex.callWall === 105 && s.detail.gex.putWall === 95, 'walls: call 105, put 95');
 const f = s.detail.gex.flip;
 ok(f === null || (f > 88 && f < 112), 'flip inside grid or null: ' + f);
+// vanna/charm: finite-difference checks against delta
+const h = 1e-4, dv = (S.bsDelta('C', 100, 105, 0.1, 0.25 + h) - S.bsDelta('C', 100, 105, 0.1, 0.25 - h)) / (2 * h);
+ok(near(S.bsVanna(100, 105, 0.1, 0.25), dv, 1e-4), 'vanna = dDelta/dVol');
+const dt = 1 / 365, dc = (S.bsDelta('C', 100, 105, 0.1 - dt, 0.25) - S.bsDelta('C', 100, 105, 0.1, 0.25));
+ok(near(S.bsCharm(100, 105, 0.1, 0.25), dc, 2e-4), 'charm = delta change over one day, got ' + S.bsCharm(100, 105, 0.1, 0.25) + ' vs ' + dc);
+ok(s.detail.gex.byStrike[0].length === 4, 'byStrike rows carry gamma, vanna, charm');
 // GEX sign: heavy put OI only => negative
 ok(S.gexAt([C('P', 100, 1000, 0, 1, 1, 0.2)], 100, now) < 0, 'put OI gives negative GEX');
 
