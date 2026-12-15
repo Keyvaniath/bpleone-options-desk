@@ -1,0 +1,408 @@
+#!/usr/bin/env node
+/* ===========================================================================
+   Options snapshot publisher (flow desk, 2026-12-15)
+
+   WHY: the worker's free options chain (CBOE delayed JSON) has returned
+   nothing since ~2026-11-19 (cdn.cboe.com now answers with a Cloudflare
+   block), so every options-chain feature on the desk went dark. This script
+   runs inside the 15-minute snapshot chain (GitHub Actions), pulls the chain
+   for a basket of liquid names, and publishes SMALL derived JSON to /data/snap/
+   that the pages read first (same CDN-offload pattern as quotes.json).
+
+   SOURCES, in order: CBOE delayed JSON (one request per name, has greeks),
+   then Yahoo's public options endpoint (cookie + crumb, no key, no account).
+   Both are ~15-min delayed. No paid feed, no secret.
+
+   HONESTY: everything is computed from the chain itself. What a delayed chain
+   CANNOT show is never shown: no sweeps, no blocks, no dark-pool prints, no
+   buy/sell side. "Unusual" = today's volume above open interest. GEX uses the
+   usual dealer convention (long calls / short puts) and is an estimate.
+   If no name returns data, nothing is written (the pages then fall back to
+   the worker and say the feed is down).
+
+   Usage: node _options_snapshot.js [outDir=data/snap] [--dry]
+   =========================================================================== */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const BASKET = ['SPY', 'QQQ', 'IWM', 'NVDA', 'TSLA', 'AAPL', 'META', 'AMZN', 'AMD', 'MSFT', 'GOOGL', 'PLTR', 'COIN', 'NFLX', 'AVGO'];
+const RATE = 0.04;              // risk-free rate for Black-Scholes greeks (estimate)
+const MAX_DTE = 60;             // expiries used for analytics
+const UNUSUAL_MIN_VOL = 100;
+const UNUSUAL_MIN_PREM = 50000; // $ premium at mid
+const UNUSUAL_MAX_ROWS = 80;
+const GEX_STRIKES = 41;         // strikes kept around spot for the chart
+const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+
+// ---------- pure helpers (exported for _test_options_snapshot.js) ----------
+function num(x) { const n = Number(x); return Number.isFinite(n) ? n : null; }
+
+function parseOcc(occ) {
+  const m = String(occ || '').match(/(\d{6})([CP])(\d{8})$/);
+  if (!m) return null;
+  return {
+    exp: '20' + m[1].slice(0, 2) + '-' + m[1].slice(2, 4) + '-' + m[1].slice(4, 6),
+    type: m[2],
+    strike: parseInt(m[3], 10) / 1000
+  };
+}
+
+// Expiry close = 16:00 New York. Good enough: EST (UTC-5) Nov-Mar, EDT (UTC-4) otherwise.
+function expiryMs(exp) {
+  const [y, mo, d] = exp.split('-').map(Number);
+  const dst = mo > 3 && mo < 11;  // coarse; a 1h error is irrelevant for T in years
+  return Date.UTC(y, mo - 1, d, dst ? 20 : 21, 0, 0);
+}
+function yearsTo(exp, nowMs) {
+  return Math.max((expiryMs(exp) - nowMs) / (365 * 864e5), 1 / (365 * 24)); // floor 1 hour
+}
+function dte(exp, nowMs) { return Math.max(0, Math.ceil((expiryMs(exp) - nowMs) / 864e5)); }
+
+function normPdf(x) { return Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI); }
+function normCdf(x) { // Abramowitz-Stegun 7.1.26
+  const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x / 2);
+  return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
+}
+function d1(S, K, T, iv) { return (Math.log(S / K) + (RATE + 0.5 * iv * iv) * T) / (iv * Math.sqrt(T)); }
+function bsGamma(S, K, T, iv) {
+  if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return 0;
+  return normPdf(d1(S, K, T, iv)) / (S * iv * Math.sqrt(T));
+}
+function bsDelta(type, S, K, T, iv) {
+  if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return null;
+  const n = normCdf(d1(S, K, T, iv));
+  return type === 'C' ? n : n - 1;
+}
+
+// Dealer gamma exposure in $ per 1% move: calls +, puts - (standard convention).
+function gexAt(contracts, S, nowMs) {
+  let tot = 0;
+  for (const c of contracts) {
+    if (!(c.oi > 0) || !(c.iv > 0)) continue;
+    const g = bsGamma(S, c.strike, yearsTo(c.exp, nowMs), c.iv);
+    tot += (c.type === 'C' ? 1 : -1) * g * c.oi * 100 * S * S * 0.01;
+  }
+  return tot;
+}
+
+// Spot level where total GEX changes sign, searched on a +-12% grid; nearest to spot wins.
+function gammaFlip(contracts, spot, nowMs) {
+  const pts = [];
+  for (let i = -24; i <= 24; i++) { const s = spot * (1 + i * 0.005); pts.push([s, gexAt(contracts, s, nowMs)]); }
+  let best = null;
+  for (let i = 1; i < pts.length; i++) {
+    const [s0, g0] = pts[i - 1], [s1, g1] = pts[i];
+    if (g0 === 0 || (g0 < 0) !== (g1 < 0)) {
+      const x = g1 === g0 ? s0 : s0 + (0 - g0) * (s1 - s0) / (g1 - g0);
+      if (best === null || Math.abs(x - spot) < Math.abs(best - spot)) best = x;
+    }
+  }
+  return best;
+}
+
+// Strike that minimises the total in-the-money value paid to holders at expiry.
+function maxPain(contracts) {
+  const strikes = [...new Set(contracts.map(c => c.strike))].sort((a, b) => a - b);
+  if (!strikes.length) return null;
+  let best = null, bestPay = Infinity;
+  for (const s of strikes) {
+    let pay = 0;
+    for (const c of contracts) {
+      const oi = c.oi || 0; if (!oi) continue;
+      pay += oi * (c.type === 'C' ? Math.max(0, s - c.strike) : Math.max(0, c.strike - s));
+    }
+    if (pay < bestPay) { bestPay = pay; best = s; }
+  }
+  return bestPay > 0 ? best : null;
+}
+
+function mid(c) {
+  if (c.bid != null && c.ask != null && c.ask > 0 && c.ask >= c.bid) return (c.bid + c.ask) / 2;
+  return c.last != null && c.last > 0 ? c.last : null;
+}
+
+function round(n, d) { if (n == null || !Number.isFinite(n)) return null; const f = Math.pow(10, d); return Math.round(n * f) / f; }
+
+// Summarise one name's chain. `contracts` = [{type:'C'|'P', strike, exp, bid, ask, last, iv, oi, volume, delta?, gamma?}]
+function summarize(sym, spot, contracts, nowMs) {
+  const live = contracts.filter(c => c.exp && dte(c.exp, nowMs) >= 0 && expiryMs(c.exp) > nowMs - 6 * 3600e3);
+  let callVol = 0, putVol = 0, callOI = 0, putOI = 0, callDol = 0, putDol = 0, unusual = 0;
+  const unusualRows = [];
+  for (const c of live) {
+    const v = c.volume || 0, oi = c.oi || 0, m = mid(c) || 0;
+    const dol = v * m * 100;
+    if (c.type === 'C') { callVol += v; callOI += oi; callDol += dol; } else { putVol += v; putOI += oi; putDol += dol; }
+    if (v > oi && v >= UNUSUAL_MIN_VOL) {
+      unusual++;
+      if (dol >= UNUSUAL_MIN_PREM) {
+        const T = yearsTo(c.exp, nowMs);
+        const delta = c.delta != null ? c.delta : bsDelta(c.type, spot, c.strike, T, c.iv);
+        unusualRows.push({
+          sym, t: c.type, k: c.strike, exp: c.exp, dte: dte(c.exp, nowMs),
+          vol: v, oi, volOi: oi > 0 ? round(v / oi, 1) : null,
+          mid: round(m, 2), prem: Math.round(dol), iv: round(c.iv, 3),
+          delta: round(delta, 2),
+          otm: spot > 0 ? round((c.type === 'C' ? (c.strike - spot) : (spot - c.strike)) / spot * 100, 1) : null
+        });
+      }
+    }
+  }
+  const tot = callDol + putDol;
+  const net = tot > 0 ? (callDol - putDol) / tot : 0;
+
+  // analytics on expiries within MAX_DTE
+  const near = live.filter(c => dte(c.exp, nowMs) <= MAX_DTE);
+  const exps = [...new Set(near.map(c => c.exp))].sort();
+  const front = exps.find(e => expiryMs(e) - nowMs > 12 * 3600e3) || exps[0] || null;
+
+  function atmStrike(list) {
+    let k = null; for (const c of list) if (k === null || Math.abs(c.strike - spot) < Math.abs(k - spot)) k = c.strike; return k;
+  }
+  let expMove = null, frontIV = null, maxPainFront = null;
+  if (front && spot > 0) {
+    const fl = near.filter(c => c.exp === front);
+    const k = atmStrike(fl);
+    const call = fl.find(c => c.type === 'C' && c.strike === k), put = fl.find(c => c.type === 'P' && c.strike === k);
+    const cm = call && mid(call), pm = put && mid(put);
+    if (cm != null && pm != null) expMove = cm + pm;
+    const ivs = [call && call.iv, put && put.iv].filter(x => x > 0);
+    if (ivs.length) frontIV = ivs.reduce((a, b) => a + b, 0) / ivs.length;
+    maxPainFront = maxPain(fl);
+  }
+  // ~30-day ATM IV
+  let iv30 = null;
+  if (exps.length && spot > 0) {
+    const e30 = exps.reduce((b, e) => (b === null || Math.abs(dte(e, nowMs) - 30) < Math.abs(dte(b, nowMs) - 30)) ? e : b, null);
+    const l = near.filter(c => c.exp === e30); const k = atmStrike(l);
+    const ivs = l.filter(c => c.strike === k && c.iv > 0).map(c => c.iv);
+    if (ivs.length) iv30 = ivs.reduce((a, b) => a + b, 0) / ivs.length;
+  }
+
+  // GEX by strike (current spot), walls, flip
+  let gex = null;
+  if (spot > 0) {
+    const byK = new Map();
+    let total = 0;
+    for (const c of near) {
+      if (!(c.oi > 0) || !(c.iv > 0)) continue;
+      const g = (c.type === 'C' ? 1 : -1) * bsGamma(spot, c.strike, yearsTo(c.exp, nowMs), c.iv) * c.oi * 100 * spot * spot * 0.01;
+      byK.set(c.strike, (byK.get(c.strike) || 0) + g); total += g;
+    }
+    const ks = [...byK.keys()].sort((a, b) => a - b);
+    if (ks.length) {
+      let callWall = null, putWall = null, cw = 0, pw = 0;
+      for (const k of ks) { const g = byK.get(k); if (g > cw) { cw = g; callWall = k; } if (g < pw) { pw = g; putWall = k; } }
+      let i0 = 0; for (let i = 0; i < ks.length; i++) if (Math.abs(ks[i] - spot) < Math.abs(ks[i0] - spot)) i0 = i;
+      const lo = Math.max(0, i0 - Math.floor(GEX_STRIKES / 2)), hi = Math.min(ks.length, lo + GEX_STRIKES);
+      gex = {
+        total: Math.round(total), callWall, putWall,
+        flip: round(gammaFlip(near, spot, nowMs), 2),
+        byStrike: ks.slice(lo, hi).map(k => [k, Math.round(byK.get(k))])
+      };
+    }
+  }
+
+  unusualRows.sort((a, b) => b.prem - a.prem);
+  return {
+    flow: {
+      sym, callVol, putVol, callOI, putOI,
+      pcVol: callVol > 0 ? round(putVol / callVol, 2) : null,
+      callDollar: Math.round(callDol), putDollar: Math.round(putDol), totalDollar: Math.round(tot),
+      netDollarPct: round(net, 3),
+      dir: net > 0.15 ? 1 : (net < -0.15 ? -1 : 0),
+      unusual
+    },
+    detail: {
+      sym, spot: round(spot, 2), front, frontDte: front ? dte(front, nowMs) : null,
+      expMove: round(expMove, 2), expMovePct: expMove != null && spot > 0 ? round(expMove / spot * 100, 2) : null,
+      frontIV: round(frontIV, 3), iv30: round(iv30, 3), maxPain: maxPainFront,
+      pcOI: callOI > 0 ? round(putOI / callOI, 2) : null,
+      gex, contracts: live.length
+    },
+    unusualRows
+  };
+}
+
+function buildSnapshot(results, nowMs, prev) {
+  const flows = [], detail = {}; let unusual = [];
+  let aggCall = 0, aggPut = 0, aggUnusual = 0;
+  const sources = new Set();
+  for (const r of results) {
+    if (!r || !r.contracts || !r.contracts.length || !(r.spot > 0)) continue;
+    const s = summarize(r.sym, r.spot, r.contracts, nowMs);
+    if (!s.flow.totalDollar && !s.flow.callOI) continue;
+    sources.add(r.source);
+    flows.push(s.flow); detail[r.sym] = Object.assign({ source: r.source }, s.detail);
+    aggCall += s.flow.callDollar; aggPut += s.flow.putDollar; aggUnusual += s.flow.unusual;
+    unusual = unusual.concat(s.unusualRows);
+  }
+  if (!flows.length) return null;
+  flows.sort((a, b) => b.totalDollar - a.totalDollar);
+  unusual.sort((a, b) => b.prem - a.prem);
+  unusual = unusual.slice(0, UNUSUAL_MAX_ROWS);
+  // volume added since the previous snapshot (same trading day only)
+  const prevMap = new Map();
+  if (prev && prev.day === nyDay(nowMs) && Array.isArray(prev.unusualContracts)) {
+    for (const u of prev.unusualContracts) prevMap.set(u.sym + u.t + u.k + u.exp, u.vol);
+  }
+  for (const u of unusual) { const p = prevMap.get(u.sym + u.t + u.k + u.exp); u.newVol = p == null ? null : Math.max(0, u.vol - p); }
+  const tot = aggCall + aggPut;
+  const src = [...sources];
+  return {
+    ok: true,
+    updatedAt: nowMs,
+    day: nyDay(nowMs),
+    provider: src.length === 1 ? (src[0] === 'cboe' ? 'CBOE' : 'Yahoo') : 'CBOE+Yahoo',
+    via: 'snapshot',
+    delayedMin: 15,
+    basket: BASKET,
+    symbols_with_data: flows.length,
+    agg_call_dollar: aggCall,
+    agg_put_dollar: aggPut,
+    agg_net_dollar_pct: tot > 0 ? round((aggCall - aggPut) / tot, 3) : 0,
+    agg_unusual: aggUnusual,
+    flows,
+    detail,
+    unusualContracts: unusual,
+    note: 'Daily options activity from free ~15-min delayed chains (CBOE or Yahoo), published every ~15 min in market hours. $-flow = volume x mid x 100. Unusual = volume above open interest. Not a trade tape: no sweeps, blocks, dark-pool prints or buy/sell side. GEX is an estimate (dealers long calls, short puts).'
+  };
+}
+
+function nyDay(ms) {
+  return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+}
+
+// Intraday "tide": cumulative call vs put premium at each snapshot of the day.
+function updateTide(prevTide, snap) {
+  const day = snap.day;
+  const t = prevTide && prevTide.day === day && Array.isArray(prevTide.points) ? prevTide : { day, points: [] };
+  const last = t.points[t.points.length - 1];
+  const pt = [snap.updatedAt, snap.agg_call_dollar, snap.agg_put_dollar];
+  if (!last || last[1] !== pt[1] || last[2] !== pt[2]) t.points.push(pt);
+  if (t.points.length > 120) t.points = t.points.slice(-120);
+  return { day, updatedAt: snap.updatedAt, note: 'Cumulative call and put premium ($) across the basket at each snapshot today. [time ms, call $, put $]', points: t.points };
+}
+
+// ---------- network ----------
+async function fetchText(url, opts, ms) {
+  const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), ms || 15000);
+  try { const r = await fetch(url, Object.assign({ signal: ctrl.signal }, opts || {})); return r; }
+  finally { clearTimeout(to); }
+}
+
+async function cboeChain(sym) {
+  const r = await fetchText('https://cdn.cboe.com/api/global/delayed_quotes/options/' + sym + '.json', { headers: { 'User-Agent': UA, Accept: 'application/json' } }, 12000);
+  if (!r.ok) throw new Error('cboe ' + r.status);
+  const ct = r.headers.get('content-type') || '';
+  if (ct.indexOf('json') < 0) throw new Error('cboe non-json');
+  const j = await r.json();
+  const d = j && j.data; const rows = d && Array.isArray(d.options) ? d.options : [];
+  const spot = num(d && (d.current_price != null ? d.current_price : d.close));
+  const contracts = [];
+  for (const o of rows) {
+    const p = parseOcc(o.option); if (!p) continue;
+    contracts.push({ type: p.type, strike: p.strike, exp: p.exp, bid: num(o.bid), ask: num(o.ask), last: num(o.last_trade_price), iv: num(o.iv), oi: num(o.open_interest) || 0, volume: num(o.volume) || 0, delta: num(o.delta) });
+  }
+  if (!contracts.length || !(spot > 0)) throw new Error('cboe empty');
+  return { sym, spot, contracts, source: 'cboe' };
+}
+
+let yahooSession = null;
+async function yahooAuth() {
+  if (yahooSession) return yahooSession;
+  let cookie = '';
+  for (const u of ['https://fc.yahoo.com/', 'https://finance.yahoo.com/']) {
+    try {
+      const r = await fetchText(u, { headers: { 'User-Agent': UA }, redirect: 'manual' }, 12000);
+      const sc = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || ''];
+      cookie = sc.filter(Boolean).map(c => c.split(';')[0]).join('; ');
+      if (cookie) break;
+    } catch (e) { /* try next */ }
+  }
+  const r = await fetchText('https://query2.finance.yahoo.com/v1/test/getcrumb', { headers: { 'User-Agent': UA, Cookie: cookie } }, 12000);
+  const crumb = (await r.text()).trim();
+  if (!r.ok || !crumb || crumb.length > 40 || /[<{ ]/.test(crumb)) throw new Error('yahoo crumb ' + r.status);
+  yahooSession = { cookie, crumb };
+  return yahooSession;
+}
+async function yahooJson(sym, dateSec) {
+  const s = await yahooAuth();
+  const u = 'https://query2.finance.yahoo.com/v7/finance/options/' + encodeURIComponent(sym) + '?crumb=' + encodeURIComponent(s.crumb) + (dateSec ? '&date=' + dateSec : '');
+  const r = await fetchText(u, { headers: { 'User-Agent': UA, Cookie: s.cookie } }, 15000);
+  if (!r.ok) throw new Error('yahoo ' + r.status);
+  const j = await r.json();
+  const res = j && j.optionChain && j.optionChain.result && j.optionChain.result[0];
+  if (!res) throw new Error('yahoo empty');
+  return res;
+}
+function ymd(sec) { return new Date(sec * 1000).toISOString().slice(0, 10); }
+async function yahooChain(sym, nowMs) {
+  const first = await yahooJson(sym, null);
+  const spot = num(first.quote && (first.quote.regularMarketPrice));
+  const all = (first.expirationDates || []).filter(e => (e * 1000 - nowMs) / 864e5 <= MAX_DTE);
+  const pick = all.slice(0, 10);
+  // add the expiry nearest 30 days if it was cut
+  const e30 = all.reduce((b, e) => (b === null || Math.abs((e * 1000 - nowMs) / 864e5 - 30) < Math.abs((b * 1000 - nowMs) / 864e5 - 30)) ? e : b, null);
+  if (e30 && pick.indexOf(e30) < 0) pick.push(e30);
+  const contracts = [];
+  const add = (res) => {
+    for (const blk of (res.options || [])) {
+      for (const [arr, type] of [[blk.calls || [], 'C'], [blk.puts || [], 'P']]) {
+        for (const o of arr) {
+          const p = parseOcc(o.contractSymbol);
+          contracts.push({ type, strike: num(o.strike), exp: p ? p.exp : ymd(o.expiration), bid: num(o.bid), ask: num(o.ask), last: num(o.lastPrice), iv: num(o.impliedVolatility), oi: num(o.openInterest) || 0, volume: num(o.volume) || 0 });
+        }
+      }
+    }
+  };
+  const firstExp = first.options && first.options[0] && first.options[0].expirationDate;
+  for (const e of pick) {
+    if (e === firstExp) { add(first); continue; }
+    try { add(await yahooJson(sym, e)); } catch (err) { /* skip one expiry */ }
+    await new Promise(r => setTimeout(r, 150));
+  }
+  if (!contracts.length || !(spot > 0)) throw new Error('yahoo no contracts');
+  return { sym, spot, contracts, source: 'yahoo' };
+}
+
+async function fetchAll(nowMs, log) {
+  const out = [];
+  let cboeDown = false;
+  for (const sym of BASKET) {
+    let r = null;
+    if (!cboeDown) {
+      try { r = await cboeChain(sym); } catch (e) { log('cboe ' + sym + ': ' + e.message); cboeDown = true; } // one failure -> skip CBOE for the rest
+    }
+    if (!r) { try { r = await yahooChain(sym, nowMs); } catch (e) { log('yahoo ' + sym + ': ' + e.message); } }
+    if (r) { log(sym + ': ' + r.source + ' ' + r.contracts.length + ' contracts, spot ' + r.spot); out.push(r); }
+  }
+  return out;
+}
+
+function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } }
+
+async function main() {
+  const args = process.argv.slice(2);
+  const dry = args.includes('--dry');
+  const outDir = args.find(a => !a.startsWith('--')) || 'data/snap';
+  const now = Date.now();
+  const log = (m) => console.log('[options-snapshot] ' + m);
+  const results = await fetchAll(now, log);
+  const flowFile = path.join(outDir, 'options-flow.json');
+  const tideFile = path.join(outDir, 'options-tide.json');
+  const snap = buildSnapshot(results, now, readJson(flowFile));
+  if (!snap) { log('no name returned a chain - nothing written'); return; }
+  const tide = updateTide(readJson(tideFile), snap);
+  log('names ' + snap.symbols_with_data + ', call $' + snap.agg_call_dollar + ', put $' + snap.agg_put_dollar + ', unusual rows ' + snap.unusualContracts.length);
+  if (dry) { console.log(JSON.stringify(snap).slice(0, 1500)); return; }
+  fs.mkdirSync(outDir, { recursive: true });
+  // one name per line keeps git deltas small
+  fs.writeFileSync(flowFile, JSON.stringify(snap, null, 0).replace(/},{"sym"/g, '},\n{"sym"') + '\n');
+  fs.writeFileSync(tideFile, JSON.stringify(tide) + '\n');
+  log('wrote ' + flowFile + ' (' + fs.statSync(flowFile).size + ' bytes) and ' + tideFile);
+}
+
+module.exports = { parseOcc, bsGamma, bsDelta, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
+if (require.main === module) main().catch(e => { console.log('[options-snapshot] failed: ' + (e && e.message)); process.exitCode = 0; });
