@@ -19,6 +19,9 @@ const MIN_CALLS = 100;
 const MIN_DAYS = 10;
 const KEEP_PX_DAYS = 40;
 const KEEP_CALLS = 3000;
+// Index ETFs are put-heavy nearly every day because funds hedge with them, so their lean says little about
+// direction; they are priced (part of the bar) but never called.
+const NO_CALL = new Set(['SPY', 'QQQ', 'IWM', 'DIA']);
 
 function nearCloseET(ms) {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(ms));
@@ -39,7 +42,7 @@ function capture(prev, snap, nearClose) {
   g.days.push(snap.day); g.px[snap.day] = px;
   snap.flows.forEach(f => {
     const net = f.netDollarPct;
-    if (typeof net !== 'number' || !(px[f.sym] > 0) || Math.abs(net) <= LEAN) return;
+    if (NO_CALL.has(f.sym) || typeof net !== 'number' || !(px[f.sym] > 0) || Math.abs(net) <= LEAN) return;
     g.calls.push({ day: snap.day, sym: f.sym, dir: net > 0 ? 1 : -1, net: Math.round(net * 1000) / 1000, entry: px[f.sym] });
   });
   g.lastDay = snap.day; g.updatedAt = snap.updatedAt; if (!g.startedOn) g.startedOn = snap.day;

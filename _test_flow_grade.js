@@ -32,6 +32,12 @@ const fake = (n, hitEvery, base) => { const calls = []; for (let i = 0; i < n; i
 ok(fake(200, 2, 0.5).status === 'NO_EDGE_YET', 'a coin flip against a 50% bar is no edge');
 ok(fake(400, 10, 0.5).status === 'EDGE', '90% against a 50% bar is an edge');
 ok(fake(60, 10, 0.5).status === 'ACCRUING', 'under 100 graded calls stays accruing');
+{
+  const sp = mk('2027-02-01', Object.fromEntries(NAMES.map(x => [x, 100]).concat([['SPY', 600]])), { AAA: 0.4 });
+  sp.flows.push({ sym: 'SPY', netDollarPct: -0.7 }); sp.detail.SPY = { spot: 600 };
+  const rs = G.capture(null, sp, true);
+  ok(rs.grade.calls.length === 1 && rs.grade.calls[0].sym === 'AAA' && rs.grade.px['2027-02-01'].SPY === 600, 'index ETFs are priced but never called (hedging)');
+}
 ok(G.capture(null, null, true).changed === false, 'no snapshot, nothing captured');
 ok(G.nearCloseET(Date.parse('2026-12-15T20:46:00Z')) && !G.nearCloseET(Date.parse('2026-12-15T20:44:00Z')), '3:45 PM ET cut-off');
 const fsx = require('fs');
