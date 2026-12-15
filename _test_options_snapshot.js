@@ -55,6 +55,14 @@ const prev = { day: snap.day, unusualContracts: [{ sym: 'TEST', t: 'C', k: 100, 
 const snap2 = S.buildSnapshot([{ sym: 'TEST', spot: 100, contracts: chain, source: 'cboe' }], now, prev);
 ok(snap2.unusualContracts[0].newVol === 500, 'newVol = 4000 - 3500');
 ok(S.buildSnapshot([], now, null) === null, 'no data => null (nothing written)');
+// next-day OI follow-through
+const yday = { day: '2026-12-14', unusualContracts: [{ sym: 'TEST', t: 'C', k: 100, exp, vol: 4000, oi: 200, prem: 1000000 }] };
+const snap3 = S.buildSnapshot([{ sym: 'TEST', spot: 100, contracts: chain, source: 'yahoo' }], now, yday);
+const ft = snap3.oiFollowThrough;
+ok(ft && ft.fromDay === '2026-12-14' && ft.rows.length === 1, 'follow-through reads the previous session');
+ok(ft.rows[0].oiNow === 500 && ft.rows[0].oiChange === 300 && ft.rows[0].kept === 0.08, 'OI 200 -> 500 kept 300 of 4000');
+const snap4 = S.buildSnapshot([{ sym: 'TEST', spot: 100, contracts: chain, source: 'yahoo' }], now + 9e5, snap3);
+ok(snap4.oiFollowThrough && snap4.oiFollowThrough.fromDay === '2026-12-14', 'previous session carried through the day');
 const t1 = S.updateTide(null, snap), t2 = S.updateTide(t1, snap);
 ok(t1.points.length === 1 && t2.points.length === 1, 'tide skips unchanged points');
 ok(S.updateTide({ day: '2000-01-01', points: [[1, 2, 3]] }, snap).points.length === 1, 'tide resets on a new day');

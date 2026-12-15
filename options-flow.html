@@ -79,6 +79,11 @@ table.flow td:first-child{text-align:left;font-weight:800;}
   </div>
 
   <div class="card" style="margin-bottom:20px;">
+    <div class="card-header"><div class="card-title">Did yesterday's unusual contracts stick?</div><div style="font-size:12px;" class="muted" id="ft-meta"></div></div>
+    <div id="ft-body" class="muted" style="padding:8px 2px;">Loading…</div>
+  </div>
+
+  <div class="card" style="margin-bottom:20px;">
     <div class="card-header"><div class="card-title">Per-symbol daily flow</div><div style="font-size:12px;" class="muted" id="flow-provider"></div></div>
     <div id="flow-body" class="muted" style="padding:18px;">Loading real options activity…</div>
   </div>
@@ -158,7 +163,7 @@ async function loadFlow(){
   if(sel.options.length<=1){ (d.basket||d.flows.map(function(f){return f.sym;})).forEach(function(s){ sel.add(new Option(s,s)); }); }
   var det=d.detail||{};
   if(!gs.options.length){ Object.keys(det).forEach(function(s){ gs.add(new Option(s,s)); }); }
-  renderUnusual(); renderLevels(); renderGex();
+  renderUnusual(); renderLevels(); renderGex(); renderFollow();
 }
 
 function renderUnusual(){
@@ -177,6 +182,18 @@ function renderUnusual(){
       '<td>'+(u.otm==null?'—':(u.otm>0?u.otm.toFixed(1)+'% OTM':Math.abs(u.otm).toFixed(1)+'% ITM'))+'</td><td>'+(u.newVol?'<span class="newv">+'+fmtN(u.newVol)+'</span>':'<span class="muted">—</span>')+'</td></tr>';
   });
   el.innerHTML=h+'</tbody></table></div><div class="muted" style="font-size:11.5px;padding-top:6px;">'+rows.length+' of '+list.length+' contracts in the snapshot (top 15 per name by premium).</div>';
+}
+
+function renderFollow(){
+  var el=document.getElementById('ft-body'), meta=document.getElementById('ft-meta'), f=SNAP&&SNAP.oiFollowThrough;
+  if(!f||!f.rows||!f.rows.length){ meta.textContent=''; el.innerHTML='<span class="muted">This fills in from the next session: once open interest updates overnight, it shows whether the previous day\'s unusual volume stayed open.</span>'; return; }
+  meta.textContent='From '+f.fromDay+' · open interest before vs now';
+  var h='<div style="overflow-x:auto;"><table class="flow"><thead><tr><th>Name</th><th>Type</th><th>Strike</th><th>Expiry</th><th>Volume then</th><th>OI before</th><th>OI now</th><th>Change</th><th>Read</th></tr></thead><tbody>';
+  f.rows.slice(0,25).forEach(function(u){
+    var read = u.kept>=0.5?'<span class="read bull" style="background:rgba(0,212,255,0.14);color:var(--accent);">MOSTLY OPENED</span>':u.kept>=0.15?'<span class="read neut">PARTLY</span>':'<span class="read neut">LITTLE KEPT</span>';
+    h+='<tr><td>'+esc(u.sym)+'</td><td><span class="pill '+(u.t==='C'?'c':'p')+'">'+(u.t==='C'?'CALL':'PUT')+'</span></td><td>'+fmtK(u.k)+'</td><td>'+shortExp(u.exp)+'</td><td>'+fmtN(u.vol)+'</td><td>'+fmtN(u.oiBefore)+'</td><td>'+fmtN(u.oiNow)+'</td><td>'+(u.oiChange>=0?'+':'')+fmtN(u.oiChange)+' <span class="muted">('+Math.round(u.kept*100)+'% of volume)</span></td><td>'+read+'</td></tr>';
+  });
+  el.innerHTML=h+'</tbody></table></div><div class="muted" style="font-size:11.5px;padding-top:6px;">If open interest rose by most of the volume, those contracts were mostly new positions held overnight. A small or negative change means the volume was mostly closing trades or same-day round trips. This does not say whether the positions are long or short.</div>';
 }
 
 function renderLevels(){

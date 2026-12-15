@@ -273,6 +273,32 @@ function buildSnapshot(results, nowMs, prev) {
     for (const u of prev.unusualContracts) prevMap.set(u.sym + u.t + u.k + u.exp, u.vol);
   }
   for (const u of unusual) { const p = prevMap.get(u.sym + u.t + u.k + u.exp); u.newVol = p == null ? null : Math.max(0, u.vol - p); }
+  // Next-day follow-through: did yesterday's unusual contracts turn into open interest overnight?
+  // The previous session's list is carried through today unchanged; today's OI comes from the chains just fetched.
+  const today = nyDay(nowMs);
+  let prevDay = null;
+  if (prev && prev.day === today && prev.prevDay) prevDay = prev.prevDay;
+  else if (prev && prev.day && prev.day !== today && Array.isArray(prev.unusualContracts)) {
+    prevDay = { day: prev.day, rows: prev.unusualContracts.map(u => ({ sym: u.sym, t: u.t, k: u.k, exp: u.exp, vol: u.vol, oi: u.oi, prem: u.prem })) };
+  }
+  let followThrough = null;
+  if (prevDay && Array.isArray(prevDay.rows)) {
+    const oiNow = new Map();
+    for (const r of results) {
+      if (!r || !r.contracts) continue;
+      for (const c of r.contracts) oiNow.set(r.sym + c.type + c.strike + c.exp, c.oi || 0);
+    }
+    const rows = [];
+    for (const u of prevDay.rows) {
+      if (expiryMs(u.exp) <= nowMs) continue;                 // expired since: nothing to read
+      const now = oiNow.get(u.sym + u.t + u.k + u.exp);
+      if (now == null || !(u.vol > 0)) continue;
+      const change = now - u.oi;
+      rows.push({ sym: u.sym, t: u.t, k: u.k, exp: u.exp, vol: u.vol, prem: u.prem, oiBefore: u.oi, oiNow: now, oiChange: change, kept: round(change / u.vol, 2) });
+    }
+    rows.sort((a, b) => b.prem - a.prem);
+    followThrough = { fromDay: prevDay.day, rows: rows.slice(0, 60) };
+  }
   const tot = aggCall + aggPut;
   const src = [...sources];
   return {
@@ -291,6 +317,8 @@ function buildSnapshot(results, nowMs, prev) {
     flows,
     detail,
     unusualContracts: unusual,
+    prevDay,
+    oiFollowThrough: followThrough,
     note: 'Daily options activity from free ~15-min delayed chains (CBOE or Yahoo), published every ~15 min in market hours. $-flow = volume x mid x 100. Unusual = volume above open interest. Contracts more than 10% in the money are left out. Not a trade tape: no sweeps, blocks, dark-pool prints or buy/sell side. GEX is an estimate (dealers long calls, short puts).'
   };
 }
