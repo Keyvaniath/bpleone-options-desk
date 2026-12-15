@@ -34,12 +34,11 @@
     'moc-imbalance': 'market-on-close imbalances', 'etf-flows': 'ETF creation/redemption flows',
     'halt-tracker': 'trading-halt feed',
     'sweep-counter': 'options sweeps', 'liquidity-health': 'venue liquidity', 'opex': 'options-expiry positioning',
-    'tape': 'the time-and-sales tape', 'trade-tape': 'the time-and-sales tape',
-    'strike-chaser': 'options volume / unusual activity',
+    'tape': 'the time-and-sales tape', 'trade-tape': 'the time-and-sales tape'
     // Pass 357: crypto-derivatives (OKX funding + open interest, pass 340), daily-stats and sector-flow (Worker quotes and
     // bars, passes 280-283) and sentiment-heat (a keyword model over real Finnhub headlines, described on the page) are
     // real; they still carried "Illustrative sample, not live" over real numbers. A page is listed only while simulated.
-    'iv-skew': 'the implied-volatility surface (this page always draws a modeled smile, never a real chain)'
+    // Flow desk (12/15): iv-skew and strike-chaser left this map; both read the published real chain now.
   };
 
   function currentPage() {

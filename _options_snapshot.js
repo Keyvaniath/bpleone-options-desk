@@ -20,7 +20,7 @@
    If no name returns data, nothing is written (the pages then fall back to
    the worker and say the feed is down).
 
-   Usage: node _options_snapshot.js [outDir=data/snap] [--dry]
+   Usage: node _options_snapshot.js [outDir=data/snap] [--from chains.json] [--chain-dir DIR] [--dry]
    =========================================================================== */
 'use strict';
 const fs = require('fs');
@@ -86,6 +86,14 @@ function bsCharm(S, K, T, iv) {
   if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return 0;
   const a = d1(S, K, T, iv), b = a - iv * Math.sqrt(T);
   return -normPdf(a) * (2 * RATE * T - b * iv * Math.sqrt(T)) / (2 * T * iv * Math.sqrt(T)) / 365;
+}
+// Theta per calendar day (q = 0).
+function bsTheta(type, S, K, T, iv) {
+  if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return null;
+  const a = d1(S, K, T, iv), b = a - iv * Math.sqrt(T);
+  const decay = -S * normPdf(a) * iv / (2 * Math.sqrt(T));
+  const carry = RATE * K * Math.exp(-RATE * T);
+  return (type === 'C' ? decay - carry * normCdf(b) : decay + carry * normCdf(-b)) / 365;
 }
 function bsDelta(type, S, K, T, iv) {
   if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return null;
@@ -323,6 +331,42 @@ function buildSnapshot(results, nowMs, prev) {
   };
 }
 
+// Per-name chain file for the Options Chain / IV Skew / Strike Chaser pages.
+// Compact rows (one per line) keep the file and its git deltas small.
+const CHAIN_BAND = 0.16;        // strikes within +-16% of spot (IV Skew interpolates out to 12%)
+const CHAIN_COLS = ['t', 'k', 'exp', 'bid', 'ask', 'last', 'iv', 'oi', 'vol', 'delta', 'gamma', 'theta'];
+const CHAIN_EVERY_MIN = 25;     // rewrite a name's chain file at most this often
+function buildChainFile(r, nowMs) {
+  const S = r && r.spot;
+  if (!(S > 0) || !Array.isArray(r.contracts)) return null;
+  const rows = [];
+  for (const c of r.contracts) {
+    if (!(c.strike > 0) || !c.exp || expiryMs(c.exp) <= nowMs) continue;
+    if (Math.abs(c.strike / S - 1) > CHAIN_BAND) continue;
+    const T = yearsTo(c.exp, nowMs), iv = ivOk(c.iv) ? c.iv : null;
+    rows.push([c.type, c.strike, c.exp, round(c.bid, 2), round(c.ask, 2), round(c.last, 2), round(iv, 4),
+      c.oi || 0, c.volume || 0,
+      iv ? round(bsDelta(c.type, S, c.strike, T, iv), 3) : null,
+      iv ? round(bsGamma(S, c.strike, T, iv), 5) : null,
+      iv ? round(bsTheta(c.type, S, c.strike, T, iv), 3) : null]);
+  }
+  if (!rows.length) return null;
+  rows.sort((a, b) => (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : a[1] - b[1] || (a[0] < b[0] ? -1 : 1)));
+  return {
+    ok: true, sym: r.sym, spot: S, updatedAt: nowMs, day: nyDay(nowMs),
+    provider: r.source === 'cboe' ? 'CBOE' : 'Yahoo', oiSource: r.oiSource || r.source, delayedMin: 15,
+    note: 'Free ~15-min delayed chain, strikes within 16% of spot. Greeks are Black-Scholes estimates from the quoted IV (r = 4%, no dividends).',
+    cols: CHAIN_COLS, rows
+  };
+}
+function chainFileText(f) {
+  const head = JSON.stringify(Object.assign({}, f, { rows: [] })).replace(/"rows":\[\]\}$/, '"rows":[');
+  return head + '\n' + f.rows.map(r => JSON.stringify(r)).join(',\n') + '\n]}\n';
+}
+function chainDue(prev, nowMs) {
+  return !prev || !prev.updatedAt || prev.day !== nyDay(nowMs) || nowMs - prev.updatedAt >= CHAIN_EVERY_MIN * 6e4;
+}
+
 function nyDay(ms) {
   return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 }
@@ -439,7 +483,7 @@ function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } ca
 async function main() {
   const args = process.argv.slice(2);
   const dry = args.includes('--dry');
-  const outDir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--from') || 'data/snap';
+  const outDir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--from' && args[i - 1] !== '--chain-dir') || 'data/snap';
   const now = Date.now();
   const log = (m) => console.log('[options-snapshot] ' + m);
   // --from FILE: chains already fetched by _options_fetch.py (yfinance). Otherwise fetch here (CBOE, then Yahoo).
@@ -463,7 +507,22 @@ async function main() {
   fs.writeFileSync(flowFile, JSON.stringify(snap, null, 0).replace(/},{"sym"/g, '},\n{"sym"') + '\n');
   fs.writeFileSync(tideFile, JSON.stringify(tide) + '\n');
   log('wrote ' + flowFile + ' (' + fs.statSync(flowFile).size + ' bytes) and ' + tideFile);
+  // --chain-dir DIR: the workflow writes these outside the repo and force-pushes them to the snap-data branch
+  // (one commit, no history), so ~1 MB of chains every 15 minutes never piles up in main's history.
+  const cdIdx = args.indexOf('--chain-dir');
+  const chainDir = cdIdx >= 0 ? args[cdIdx + 1] : path.join(outDir, 'chain');
+  fs.mkdirSync(chainDir, { recursive: true });
+  let wrote = 0, bytes = 0;
+  for (const r of results) {
+    const f = path.join(chainDir, r.sym + '.json');
+    if (!chainDue(readJson(f), now)) continue;
+    const cf = buildChainFile(r, now);
+    if (!cf) continue;
+    const txt = chainFileText(cf);
+    fs.writeFileSync(f, txt); wrote++; bytes += txt.length;
+  }
+  log('chain files written: ' + wrote + ' (' + bytes + ' bytes)');
 }
 
-module.exports = { parseOcc, bsGamma, bsDelta, bsVanna, bsCharm, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
+module.exports = { buildChainFile, chainFileText, chainDue, bsTheta, parseOcc, bsGamma, bsDelta, bsVanna, bsCharm, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
 if (require.main === module) main().catch(e => { console.log('[options-snapshot] failed: ' + (e && e.message)); process.exitCode = 0; });
