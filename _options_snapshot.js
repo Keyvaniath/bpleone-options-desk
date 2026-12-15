@@ -388,10 +388,18 @@ function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } ca
 async function main() {
   const args = process.argv.slice(2);
   const dry = args.includes('--dry');
-  const outDir = args.find(a => !a.startsWith('--')) || 'data/snap';
+  const outDir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--from') || 'data/snap';
   const now = Date.now();
   const log = (m) => console.log('[options-snapshot] ' + m);
-  const results = await fetchAll(now, log);
+  // --from FILE: chains already fetched by _options_fetch.py (yfinance). Otherwise fetch here (CBOE, then Yahoo).
+  const fromIdx = args.indexOf('--from');
+  let results = null;
+  if (fromIdx >= 0) {
+    const f = readJson(args[fromIdx + 1]);
+    results = f && Array.isArray(f.chains) ? f.chains : [];
+    log('read ' + results.length + ' chains from ' + args[fromIdx + 1]);
+  }
+  if (!results || !results.length) results = await fetchAll(now, log);
   const flowFile = path.join(outDir, 'options-flow.json');
   const tideFile = path.join(outDir, 'options-tide.json');
   const snap = buildSnapshot(results, now, readJson(flowFile));
