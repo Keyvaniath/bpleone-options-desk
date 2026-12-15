@@ -1,0 +1,26 @@
+name: Options menu sweep (temporary, branch test)
+on:
+  push:
+    branches: [fix/seed-quotes]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Look for empty or broken sections
+        continue-on-error: true
+        run: |
+          sed -i "s#const EDGE = .*#const EDGE = '$(which google-chrome)';#" _sweep/page-sweep.js
+          sed -i "s#const CT = { '.html'#const CT = { '.json': 'application/json', '.html'#" _sweep/page-sweep.js
+          cat > /tmp/peek.js <<'JS'
+          (() => { const t = id => { const e = document.getElementById(id); return e ? e.innerText.trim() : null; };
+            return { spot: t('kSpot'), chg: t('kSpotChg'), asof: t('gexAsof'), seed: window.QUOTES && QUOTES.SPY ? QUOTES.SPY.priceSource + ' ' + QUOTES.SPY.last : null }; })()
+          JS
+          PAGES="gex-pro"
+          TABS=1 PROBE=/tmp/peek.js DESKTOP=1 SETTLE=15000 node _sweep/page-sweep.js . /tmp/p.json $PAGES || true
+          echo "== /tmp/p.json"; cat /tmp/p.json | tr -d '\n' | head -c 40000; echo
