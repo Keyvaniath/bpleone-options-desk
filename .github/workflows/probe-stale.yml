@@ -1,0 +1,40 @@
+name: Stale alert probe (temporary, branch test)
+on:
+  push:
+    branches: [health/stale]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            data/snap
+            data/iv-crush.json
+            js/app.js
+            js/data-health.js
+            _stale_check.js
+          sparse-checkout-cone-mode: false
+      - name: Check as the health run will (sparse checkout, runner's own node)
+        run: node --version && node _stale_check.js .
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: node _test_data_health.js
+      - name: Stale flow file shows the warning on the pages
+        continue-on-error: true
+        run: |
+          node -e 'const f="data/snap/options-flow.json",j=require("./"+f);j.updatedAt-=3*864e5;require("fs").writeFileSync(f,JSON.stringify(j))'
+          node _stale_check.js . ; echo "exit=$?"
+          sed -i "s#const EDGE = .*#const EDGE = '$(which google-chrome)';#" _sweep/page-sweep.js
+          sed -i "s#const CT = { '.html'#const CT = { '.json': 'application/json', '.html'#" _sweep/page-sweep.js
+          cat > /tmp/peek.js <<'JS'
+          (() => { const e = [...document.querySelectorAll('[id^="dh-"]')].map(x => x.textContent); return { banners: e, first: document.querySelector('.container') && document.querySelector('.container').firstElementChild && document.querySelector('.container').firstElementChild.id, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 }; })()
+          JS
+          TABS=1 PROBE=/tmp/peek.js VW=390 SETTLE=8000 node _sweep/page-sweep.js . /tmp/p.json options-flow big-bets options-today earnings-iv-scanner || true
+          pkill -f chrome || true; sleep 2
+          VW=390 SETTLE=8000 node _sweep/page-sweep.js . /tmp/e.json options-flow big-bets options-today earnings-iv-scanner || true
+          for f in /tmp/p.json /tmp/e.json; do echo "== $f"; [ -f $f ] && cat $f | tr -d '\n' | head -c 6000; echo; done
