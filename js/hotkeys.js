@@ -42,7 +42,7 @@ const Hotkeys = (function() {
     'w': 'watchlists.html',
     'm': 'momentum.html',
     'v': 'vol-surface.html',
-    'g': 'gex.html',
+    'g': 'gex-pro.html',
     'h': 'heatmap.html',
     'o': 'order-flow.html',
     'b': 'paper-trade.html',

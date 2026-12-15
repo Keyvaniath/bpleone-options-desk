@@ -78,7 +78,7 @@ pwa-install · short-squeeze-alerts · vix-pulse · market-map · day-pnl-calend
 all-tools · pair-scanner · economic-clock · risk-of-ruin · trade-journal-pro · retracement-finder · candlestick-scanner · sector-snapshot · margin-calc · pnl-projector
 
 ### Batch 8: Pricers + analytics (10)
-options-pricer · pnl-diagram · orderbook · vwap-pnl · sentiment-heat · daily-stats · pivot-finder · sweep-counter · watchlist-share · live-quote-grid
+options-pricer · pnl-diagram · orderbook · vwap-pnl · sentiment-heat · daily-stats · pivot-finder · watchlist-share · live-quote-grid
 
 ### Batch 9: Final polish (5)
 alerts-feed · performance-attribution · options-builder · news-impact · heat-clock
@@ -99,7 +99,7 @@ For a **day trader**, jump straight to:
 - **[day-trader-pro.html](day-trader-pro.html)** — cockpit
 - **[live-quote-grid.html](live-quote-grid.html)** — 50-symbol grid
 - **[alerts-feed.html](alerts-feed.html)** — live alerts
-- **[big-bets.html](big-bets.html)** + **[dark-pool-pro.html](dark-pool-pro.html)** — flow alpha
+- **[big-bets.html](big-bets.html)** + **[options-flow.html](options-flow.html)** — flow alpha
 - **[live-watcher.html](live-watcher.html)** — single-ticker focus
 
 For **portfolio managers**:

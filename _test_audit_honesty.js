@@ -12,7 +12,6 @@ t('insider page has no syntheticTx generator', !/function\s+syntheticTx/.test(ic
 t('insider cache entries are stamped real', /real:\s*true/.test(icf));
 t('confluence-scanner keeps only real insider entries', /\.real === true/.test(read('confluence-scanner.html')));
 t('brain-loop keeps only real insider entries', /raw\[k\]\.real === true/.test(read('js/brain-loop.js')));
-t('options-flow-live refuses to feed Learn from sample chains', /if \(!lastResultsReal\)/.test(read('options-flow-live.html')));
 
 // 2. No placeholder quotes / fake indicators driving alerts or plans.
 const ab = read('alerts-builder.html');
@@ -32,8 +31,9 @@ t('move notifications rank real-feed quotes only', /REAL\[q\.priceSource\]/.test
 
 // 3. Labels say what the page serves.
 const sdb = read('js/sample-data-banner.js');
-['options-flow-live', 'dark-pool'].forEach(p =>
-  t('sample banner lists ' + p, sdb.indexOf("'" + p + "'") >= 0));
+// 12/15: the five sample-only pages (Dark Pool, Dark Pool PRO, Sweep Counter, old GEX, Options Flow Live) were removed (his yes).
+['dark-pool', 'dark-pool-pro', 'sweep-counter', 'gex', 'options-flow-live'].forEach(p =>
+  t('removed sample page stays gone: ' + p, !fs.existsSync(__dirname + '/' + p + '.html')));
 // Flow desk (12/15): big-bets and gex-pro draw real data from /data/snap/options-flow.json now, so they must NOT carry
 // the "simulated" banner, and must not go back to random numbers.
 ['big-bets', 'gex-pro', 'iv-skew', 'strike-chaser'].forEach(p => {
@@ -193,7 +193,6 @@ const missCharts = allSrc.filter(([f]) => f.endsWith('.html') && !f.startsWith('
   return uses && !/js\/charts\.js/.test(h);
 }).map(([f]) => f);
 t('every page that calls a charts.js helper loads charts.js' + (missCharts.length ? ' (missing: ' + missCharts.join(', ') + ')' : ''), missCharts.length === 0);
-t('dark-pool pages ignore a null print', ['dark-pool', 'dark-pool-pro'].every(p => /function appendPrint\(p\) \{\s*\n\s*if \(!p\) return;/.test(read(p + '.html'))));
 t('model-what-if writes no hand-labeled scenario into training rows', !/bpleone_train_v1/.test(strip(read('model-what-if.html'))) && !/id="saveBtn"/.test(read('model-what-if.html')));
 t('model-what-if uses the model\'s real features and its own predict()', /ALL_FEATURES\.filter\(n => n !== 'bias'\)/.test(read('model-what-if.html')) && /m\.predict\(x\)/.test(read('model-what-if.html')) && !/'macd_hist','vol_z'/.test(read('model-what-if.html')));
 t('potd-backtest logs picks from real prints only and never formats a null level', /\['stale-seed', 'mock', 'demo-sim'\]\.indexOf\(ps\) >= 0\) return null/.test(read('potd-backtest.html')) && /\$\{lv\(p\.entry\)\}/.test(read('potd-backtest.html')));
@@ -282,7 +281,7 @@ t('phone: Feedback button and first-visit card sit above the tab bar and status 
   const files = fs6h.readdirSync(__dirname).filter(f => f.endsWith('.html'));
   let boxes = 0, bad = [];
   files.forEach(f => { const s = read(f); const m = s.match(/<div data-fix="pass349" style="position:relative;height:\d+px;"><canvas\b[^>]*><\/canvas><\/div>/g); boxes += m ? m.length : 0; if (/data-fix="pass349"[^>]*>\s*<canvas\b[^>]*\bheight="/.test(s)) bad.push(f); });
-  t('runaway charts stay in fixed-height boxes (106 canvases, no height attribute inside the box)', boxes >= 106 && !bad.length);
+  t('runaway charts stay in fixed-height boxes (102 canvases after the 12/15 sample-page removal, no height attribute inside the box)', boxes >= 102 && !bad.length);
 })();
 t('the TA warm-up batches Worker bars requests (one /brain/bars call, not one per symbol)', /function _flushBarsBatch\(\)/.test(read('js/data-provider.js')) && /setTimeout\(_flushBarsBatch, 50\)/.test(read('js/data-provider.js')));
 t('dark theme muted text meets ~4.5:1 on cards; links without a class are never browser-default blue', /--text-muted: #7b8aa0;/.test(read('css/style.css')) && /a:not\(\[class\]\) \{ color: var\(--accent\); \}/.test(read('css/style.css')));
