@@ -32,8 +32,16 @@ t('move notifications rank real-feed quotes only', /REAL\[q\.priceSource\]/.test
 
 // 3. Labels say what the page serves.
 const sdb = read('js/sample-data-banner.js');
-['iv-skew', 'options-flow-live', 'big-bets', 'dark-pool'].forEach(p =>
+['iv-skew', 'options-flow-live', 'dark-pool'].forEach(p =>
   t('sample banner lists ' + p, sdb.indexOf("'" + p + "'") >= 0));
+// Flow desk (12/15): big-bets and gex-pro draw real data from /data/snap/options-flow.json now, so they must NOT carry
+// the "simulated" banner, and must not go back to random numbers.
+['big-bets', 'gex-pro'].forEach(p => {
+  t('sample banner leaves out ' + p, sdb.indexOf("'" + p + "'") < 0);
+  const h = read(p + '.html');
+  t(p + ' reads the options snapshot', h.indexOf('js/options-snap.js') >= 0);
+  t(p + ' has no Math.random', !/Math\.random/.test(h));
+});
 // Pass 348: the reverse error. Pages on real Worker / SEC data must not carry "simulated for layout".
 ['live-watcher', 'algo-signals', 'breadth-pro', 'risk-radar', 'insider-congress-flow'].forEach(p =>
   t('sample banner does NOT list real-data page ' + p, sdb.indexOf("'" + p + "':") < 0));

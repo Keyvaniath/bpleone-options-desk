@@ -1,0 +1,134 @@
+"""Fetch ~15-min delayed option chains for the flow basket via yfinance (Yahoo).
+
+Called by the snapshot chain before `node _options_snapshot.js --from FILE`.
+Writes {"fetchedAt": ms, "source": "yahoo", "chains": [{sym, spot, contracts:[...]}]}.
+Open interest comes from Nasdaq's free chain where it has the contract (Yahoo's
+OI can lag a session); Yahoo's value stays otherwise. Only fetches; all analytics live in _options_snapshot.js (unit-tested).
+Usage: python -I _options_fetch.py OUT.json
+"""
+import json, math, re, sys, time, urllib.request
+
+BASKET = ["SPY", "QQQ", "IWM", "NVDA", "TSLA", "AAPL", "META", "AMZN", "AMD",
+          "MSFT", "GOOGL", "PLTR", "COIN", "NFLX", "AVGO"]
+MAX_DTE = 60
+MAX_EXPIRIES = 10
+BUDGET_SEC = 360  # stay well inside the 15-minute chain
+
+
+def num(x):
+    try:
+        f = float(x)
+        return f if math.isfinite(f) else None
+    except (TypeError, ValueError):
+        return None
+
+
+ETFS = {"SPY", "QQQ", "IWM"}
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+OCC_TAIL = re.compile(r"(\d{6})([cp])(\d{8})$")
+
+
+def parse_nasdaq_oi(rows):
+    """Nasdaq option-chain rows -> {(exp 'YYYY-MM-DD', 'C'|'P', strike): open interest}.
+
+    Each strike row carries both sides (c_Openinterest, p_Openinterest); the expiry
+    and strike come from the OCC tail of drillDownURL (e.g. spy---261216c00690000).
+    Rows with "--" open interest are skipped so Yahoo's value stays.
+    """
+    out = {}
+    for r in rows or []:
+        m = OCC_TAIL.search((r.get("drillDownURL") or "").lower())
+        if not m:
+            continue
+        ymd, _, k = m.groups()
+        exp = "20%s-%s-%s" % (ymd[:2], ymd[2:4], ymd[4:])
+        strike = int(k) / 1000
+        for side, key in (("C", "c_Openinterest"), ("P", "p_Openinterest")):
+            v = num(str(r.get(key) or "").replace(",", ""))
+            if v is not None:
+                out[(exp, side, strike)] = v
+    return out
+
+
+def nasdaq_oi(sym, first_exp, last_exp):
+    """Open interest by contract from Nasdaq's free chain (second source; Yahoo's OI can lag a day)."""
+    url = ("https://api.nasdaq.com/api/quote/%s/option-chain?assetclass=%s&limit=6000&fromdate=%s&todate=%s"
+           "&excode=oprac&callput=callput&money=all&type=all") % (sym, "etf" if sym in ETFS else "stocks", first_exp, last_exp)
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        j = json.load(r)
+    return parse_nasdaq_oi((((j or {}).get("data") or {}).get("table") or {}).get("rows"))
+
+
+def overlay_oi(contracts, oi_map):
+    """Use Nasdaq's open interest where it has the contract; returns how many were replaced."""
+    hit = 0
+    for c in contracts:
+        v = oi_map.get((c["exp"], c["type"], c["strike"]))
+        if v is not None:
+            c["oiYahoo"] = c["oi"]
+            c["oi"] = v
+            hit += 1
+    return hit
+
+
+def main(out):
+    import yfinance as yf  # imported here so the file can be read without it
+    t0 = time.time()
+    now = time.time()
+    chains = []
+    for sym in BASKET:
+        if time.time() - t0 > BUDGET_SEC:
+            print(f"[options-fetch] time budget used, stopping before {sym}")
+            break
+        try:
+            tk = yf.Ticker(sym)
+            exps = list(tk.options or [])
+            def days(e):
+                return (time.mktime(time.strptime(e, "%Y-%m-%d")) - now) / 86400 + 1
+            near = [e for e in exps if days(e) <= MAX_DTE]
+            pick = near[:MAX_EXPIRIES]
+            if near:
+                e30 = min(near, key=lambda e: abs(days(e) - 30))
+                if e30 not in pick:
+                    pick.append(e30)
+            spot, contracts = None, []
+            for e in pick:
+                try:
+                    ch = tk.option_chain(e)
+                except Exception as err:  # one bad expiry should not drop the name
+                    print(f"[options-fetch] {sym} {e}: {err}")
+                    continue
+                und = ch.underlying if isinstance(ch.underlying, dict) else {}
+                spot = spot or num(und.get("regularMarketPrice"))
+                for df, typ in ((ch.calls, "C"), (ch.puts, "P")):
+                    for r in df.itertuples(index=False):
+                        contracts.append({
+                            "occ": r.contractSymbol, "type": typ, "strike": num(r.strike), "exp": e,
+                            "bid": num(r.bid), "ask": num(r.ask), "last": num(r.lastPrice),
+                            "iv": num(r.impliedVolatility),
+                            "oi": num(r.openInterest) or 0, "volume": num(r.volume) or 0,
+                        })
+                time.sleep(0.1)
+            oi_src = "yahoo"
+            if spot and contracts:
+                try:
+                    hit = overlay_oi(contracts, nasdaq_oi(sym, min(pick), max(pick)))
+                    if hit >= len(contracts) * 0.5:
+                        oi_src = "nasdaq"
+                    print(f"[options-fetch] {sym}: Nasdaq open interest for {hit}/{len(contracts)} contracts")
+                except Exception as err:  # Yahoo's OI stays if Nasdaq is down
+                    print(f"[options-fetch] {sym}: Nasdaq OI skipped ({err})")
+                chains.append({"sym": sym, "spot": spot, "contracts": contracts, "source": "yahoo", "oiSource": oi_src})
+                print(f"[options-fetch] {sym}: {len(contracts)} contracts, {len(pick)} expiries, spot {spot}")
+            else:
+                print(f"[options-fetch] {sym}: no chain")
+        except Exception as err:
+            print(f"[options-fetch] {sym}: {err}")
+    with open(out, "w") as f:
+        json.dump({"fetchedAt": int(time.time() * 1000), "source": "yahoo", "chains": chains}, f)
+    print(f"[options-fetch] {len(chains)} names in {time.time() - t0:.0f}s -> {out}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "/tmp/chains.json")

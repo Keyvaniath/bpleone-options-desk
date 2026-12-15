@@ -25,11 +25,12 @@
   // Pass 348: live-watcher, algo-signals, breadth-pro, risk-radar, candlestick-scanner (real Worker bars/quotes since
   // passes 280-283) and insider-congress-flow (real SEC Form-4 since pass 343) left this map: the banner told visitors
   // their real numbers were "simulated for layout". A page joins this map only while its numbers ARE simulated.
+  // Flow desk (12/15): gex-pro and big-bets left this map; it draws real gamma, vanna and charm from the published options snapshot.
   const ILLUSTRATIVE = {
     'dark-pool': 'dark-pool prints', 'dark-pool-pro': 'dark-pool prints',
     'options-flow-live': 'options order flow', 'order-flow': 'order flow', 'orderbook': 'level-2 order book',
-    'flow-replay': 'options flow', 'big-bets': 'large options trades',
-    'gex': 'dealer gamma exposure (GEX)', 'gex-pro': 'dealer gamma exposure (GEX)', 'opex-tracker': 'options-expiry positioning',
+    'flow-replay': 'options flow',
+    'gex': 'dealer gamma exposure (GEX)', 'opex-tracker': 'options-expiry positioning',
     'moc-imbalance': 'market-on-close imbalances', 'etf-flows': 'ETF creation/redemption flows',
     'halt-tracker': 'trading-halt feed',
     'sweep-counter': 'options sweeps', 'liquidity-health': 'venue liquidity', 'opex': 'options-expiry positioning',

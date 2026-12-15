@@ -70,6 +70,33 @@ jobs:
             publish("/tmp/signals.json", "data/snap/signals.json", ["ageSec"]);
             publish("/tmp/quotes.json",  "data/snap/quotes.json",  []);
           '
+      # Flow desk (2026-12-15): the worker's free CBOE chain has been blocked since ~11/19 (cdn.cboe.com answers
+      # 403 to the Worker and to GitHub's runners alike), so every options page went dark. Yahoo's chain still
+      # answers from the runners via yfinance. This step pulls the flow basket's chains (~30 s) and publishes
+      # small derived files: data/snap/options-flow.json (same shape as the worker's /brain/options-flow, plus
+      # unusual contracts, expected move, IV, max pain and GEX levels) and data/snap/options-tide.json (the day's
+      # running call vs put premium). Market hours only. It can never break the quotes snapshot above.
+      - name: Options flow snapshot (market hours)
+        id: optwin
+        run: |
+          dow=$(TZ=America/New_York date +%u); hm=$((10#$(TZ=America/New_York date +%H%M)))
+          if [ "$dow" -le 5 ] && [ "$hm" -ge 935 ] && [ "$hm" -le 1645 ] || [ ! -f data/snap/options-flow.json ]; then
+            echo "run=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "Outside market hours: options snapshot left as is."
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.optwin.outputs.run == '1'
+        with:
+          python-version: "3.12"
+      - name: Fetch chains + publish options snapshot
+        if: steps.optwin.outputs.run == '1'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          pip install -q yfinance
+          python -I _options_fetch.py /tmp/chains.json
+          node _options_snapshot.js data/snap --from /tmp/chains.json
       - name: Commit if data changed
         run: |
           git config user.name "snapshot-bot"

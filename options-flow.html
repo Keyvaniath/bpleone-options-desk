@@ -3,13 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Options Flow (free, daily) — bpleone / trade</title>
-<meta name="description" content="Real daily options activity from the free CBOE chain — per-name call/put volume, dollar-flow, and unusual (volume>OI) counts. An experimental directional signal, graded honestly against market drift. Not real-time sweeps; not investment advice.">
+<title>Options Flow — unusual contracts, premium tide &amp; gamma levels — bpleone / trade</title>
+<meta name="description" content="Free ~15-min delayed options flow for 15 liquid names: unusual contracts (volume above open interest), call vs put premium through the day, expected moves, max pain and gamma (GEX) levels. Not a trade tape; not investment advice.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
 <link rel="stylesheet" href="css/style.css?v=v248">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
 <style>
 .flow-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px;}
@@ -26,6 +27,15 @@ table.flow td:first-child{text-align:left;font-weight:800;}
 .read.bear{background:rgba(220,38,38,0.16);color:var(--red);}
 .read.neut{background:rgba(120,140,160,0.14);color:var(--text-muted);}
 .netbar{display:inline-block;height:8px;border-radius:4px;vertical-align:middle;margin-left:6px;}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;font-size:12.5px;color:var(--text-secondary);}
+.filters select,.filters input[type=number]{background:var(--bg-secondary,var(--card-bg));color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:12.5px;}
+.filters label{display:flex;gap:6px;align-items:center;}
+.pill{font-weight:800;font-size:11px;padding:1px 7px;border-radius:5px;}
+.pill.c{background:rgba(16,185,129,0.16);color:var(--green);}
+.pill.p{background:rgba(220,38,38,0.16);color:var(--red);}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;margin-bottom:20px;}
+.muted{color:var(--text-muted);}
+.newv{color:var(--accent);font-weight:700;}
 </style>
   <link rel="canonical" href="https://options.bpleone.com/options-flow.html">
 </head>
@@ -35,27 +45,62 @@ table.flow td:first-child{text-align:left;font-weight:800;}
 <div class="container">
   <div class="page-header">
     <div>
-      <div class="page-title">📡 Options Flow <span style="font-size:11px;font-weight:800;color:var(--accent);border:1px solid rgba(0,212,255,0.4);border-radius:6px;padding:2px 8px;vertical-align:middle;">FREE · CBOE ~15 MIN DELAYED</span></div>
-      <div class="page-subtitle">Real daily options activity from the free CBOE chain (~15-min delayed) · <span id="market-clock">--</span></div>
+      <div class="page-title">📡 Options Flow <span style="font-size:11px;font-weight:800;color:var(--accent);border:1px solid rgba(0,212,255,0.4);border-radius:6px;padding:2px 8px;vertical-align:middle;">FREE · ~15 MIN DELAYED</span></div>
+      <div class="page-subtitle"><span id="flow-asof">Loading…</span> · <span id="market-clock">--</span></div>
     </div>
-    <button class="btn btn-secondary" onclick="loadFlow()">↻ Refresh</button>
+    <button class="btn btn-secondary" onclick="loadAll()">↻ Refresh</button>
   </div>
 
   <div style="background:linear-gradient(90deg,rgba(0,212,255,0.10),rgba(0,212,255,0.03));border:1px solid rgba(0,212,255,0.3);border-radius:10px;color:var(--text-secondary);font-size:12.5px;line-height:1.6;padding:11px 16px;margin-bottom:20px;">
-    <strong style="color:var(--accent);">This is REAL data — and an experiment.</strong> Per-name call/put volume, open interest and dollar-flow come straight from the free CBOE delayed chain. This is <em>daily-aggregate</em> activity, <strong>not</strong> real-time sweeps/blocks (that tape needs a paid feed). The directional read below is an <strong>experimental signal — not yet graded against market drift</strong>; we're forward-testing whether it has any edge. Don't trade it as proven. <a href="edge-scorecard.html" style="color:var(--accent);">See how we grade signals →</a>
+    <strong style="color:var(--accent);">Real data, honestly labelled.</strong> Everything here is computed from free option chains (~15 min delayed, open interest from Nasdaq), refreshed about every 15 minutes in market hours. It shows <em>where</em> premium is going and which contracts trade above their open interest. It is <strong>not</strong> a trade tape: no sweeps, no block prints, no dark-pool prints, and no way to tell a buyer from a seller (those need a paid feed). The bullish/bearish read is an experiment we grade against market drift. Not investment advice. <a href="edge-scorecard.html" style="color:var(--accent);">How we grade signals →</a>
   </div>
 
   <div id="flow-verdict" class="card" style="margin-bottom:20px;border-left:3px solid var(--accent);display:none;"></div>
 
   <div id="agg-strip" class="flow-strip"></div>
 
-  <div class="card">
-    <div class="card-header"><div class="card-title">Per-symbol daily flow</div><div style="font-size:12px;color:var(--text-muted);" id="flow-provider"></div></div>
-    <div id="flow-body" style="color:var(--text-muted);padding:18px;">Loading real options activity…</div>
+  <div class="card" style="margin-bottom:20px;">
+    <div class="card-header"><div class="card-title">Premium tide today</div><div style="font-size:12px;" class="muted">Running call vs put premium across the basket</div></div>
+    <div style="position:relative;height:220px;"><canvas id="tideChart"></canvas></div>
+    <div id="tide-note" style="font-size:12px;padding:6px 2px 0;" class="muted"></div>
+  </div>
+
+  <div class="card" style="margin-bottom:20px;">
+    <div class="card-header"><div class="card-title">Unusual contracts</div><div style="font-size:12px;" class="muted">Volume above open interest, $50k+ premium at mid</div></div>
+    <div class="filters">
+      <label>Name <select id="fSym"><option value="">All</option></select></label>
+      <label>Side <select id="fType"><option value="">Calls + puts</option><option value="C">Calls</option><option value="P">Puts</option></select></label>
+      <label>Min premium <select id="fPrem"><option value="50000">$50k</option><option value="250000">$250k</option><option value="1000000">$1M</option><option value="5000000">$5M</option></select></label>
+      <label>Max days out <select id="fDte"><option value="999">Any</option><option value="7">7</option><option value="30">30</option></select></label>
+      <label><input type="checkbox" id="fNo0"> Hide same-day expiry</label>
+      <label><input type="checkbox" id="fOtm"> Out of the money only</label>
+    </div>
+    <div id="unusual-body" class="muted" style="padding:8px 2px;">Loading…</div>
+  </div>
+
+  <div class="card" style="margin-bottom:20px;">
+    <div class="card-header"><div class="card-title">Did yesterday's unusual contracts stick?</div><div style="font-size:12px;" class="muted" id="ft-meta"></div></div>
+    <div id="ft-body" class="muted" style="padding:8px 2px;">Loading…</div>
+  </div>
+
+  <div class="card" style="margin-bottom:20px;">
+    <div class="card-header"><div class="card-title">Per-symbol daily flow</div><div style="font-size:12px;" class="muted" id="flow-provider"></div></div>
+    <div id="flow-body" class="muted" style="padding:18px;">Loading real options activity…</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-header"><div class="card-title">Levels</div><div style="font-size:12px;" class="muted">From each name's chain, next 60 days</div></div>
+      <div id="levels-body" class="muted" style="padding:8px 2px;">Loading…</div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">Gamma by strike <select id="gexSym" style="margin-left:8px;"></select></div><div style="font-size:12px;" class="muted" id="gex-meta"></div></div>
+      <div style="position:relative;height:300px;"><canvas id="gexChart"></canvas></div>
+    </div>
   </div>
 
   <div style="font-size:11.5px;color:var(--text-muted);line-height:1.6;margin-top:14px;">
-    <strong>How to read it:</strong> <b>P/C</b> = put volume ÷ call volume (low = call-heavy / bullish skew). <b>Net $-flow</b> = (call$ − put$) ÷ total$, so positive = more dollars into calls. <b>Unusual</b> = contracts trading above their open interest (fresh positioning). The "Read" is just the sign of net $-flow — a hypothesis we're testing, not a recommendation. Options involve substantial risk of loss; this is research, not investment advice.
+    <strong>How to read it:</strong> <b>Premium</b> = volume × mid price × 100, so it estimates dollars traded, not who bought. <b>Unusual</b> = more contracts traded today than were open coming in (fresh positioning). <b>New</b> = contracts added since the previous snapshot about 15 minutes earlier. <b>P/C</b> = put volume ÷ call volume. <b>Net $-flow</b> = (call $ − put $) ÷ total. <b>Expected move</b> = the at-the-money straddle for the nearest expiry. <b>Max pain</b> = the strike where option holders collect the least at that expiry. <b>Gamma (GEX)</b> assumes dealers are long the calls and short the puts that investors trade, the usual convention, so it is an estimate: positive gamma tends to damp moves, negative gamma tends to speed them up. <b>Call wall / put wall</b> = the strikes with the largest positive and negative gamma; <b>flip</b> = the price where total gamma changes sign. Contracts more than 10% in the money are left out of the flow numbers. Options involve substantial risk of loss; this is research, not investment advice.
   </div>
 </div>
 
@@ -64,44 +109,139 @@ table.flow td:first-child{text-align:left;font-weight:800;}
 <script src="js/app.js?v=v248"></script>
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
+<script src="js/options-snap.js?v=v248"></script>
 <script>
 buildNav('flow');
 const W = 'https://bpleone-brain-worker.brandonpleone.workers.dev';
+let SNAP = null, gexChart = null, tideChart = null;
+function esc(x){ return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 function fmtD(n){ if(n==null||!isFinite(n)) return '—'; var a=Math.abs(n); if(a>=1e9) return '$'+(n/1e9).toFixed(2)+'B'; if(a>=1e6) return '$'+(n/1e6).toFixed(1)+'M'; if(a>=1e3) return '$'+(n/1e3).toFixed(0)+'k'; return '$'+n.toFixed(0); }
 function fmtN(n){ return (n==null||!isFinite(n))?'—':Number(n).toLocaleString(); }
+function fmtP(n,d){ return (n==null||!isFinite(n))?'—':(n*100).toFixed(d==null?0:d)+'%'; }
+function fmtK(n){ return (n==null||!isFinite(n))?'—':(Math.round(n*100)/100).toString(); }
 function readTag(dir){ return dir>0?'<span class="read bull">BULLISH</span>':dir<0?'<span class="read bear">BEARISH</span>':'<span class="read neut">NEUTRAL</span>'; }
+function cssVar(n,fb){ try{ var v=getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return v||fb; }catch(e){ return fb; } }
+function shortExp(e){ if(!e) return '—'; var p=e.split('-'); return +p[1]+'/'+(+p[2]); }
+
 async function loadFlow(){
-  var body=document.getElementById('flow-body'), strip=document.getElementById('agg-strip');
+  var body=document.getElementById('flow-body'), strip=document.getElementById('agg-strip'), asof=document.getElementById('flow-asof');
   body.textContent='Loading real options activity…';
-  try{
-    var r=await fetch(W+'/brain/options-flow?cb='+Date.now(),{cache:'no-store'});
-    if(r.status===404){ strip.innerHTML=''; body.innerHTML='<span style="color:var(--yellow);">The options-flow feed is not deployed on the worker yet. Run <code>git pull &amp;&amp; cd worker &amp;&amp; npx wrangler deploy</code>, then refresh this page.</span>'; return; }
-    var d=await r.json();
-    if(!d.ok || !Array.isArray(d.flows) || !d.flows.length){ strip.innerHTML=''; body.innerHTML='<span style="color:var(--text-muted);">No options activity returned right now (market may be closed, or CBOE is between updates). Try Refresh shortly.</span>'; return; }
-    document.getElementById('flow-provider').textContent=(d.provider||'CBOE')+' · ~'+(d.delayedMin||15)+' min delayed · '+d.symbols_with_data+' names';
-    var net=d.agg_net_dollar_pct||0;
-    strip.innerHTML=
-      '<div class="card"><div class="lbl">Basket net $-flow</div><div class="val" style="color:'+(net>0.05?'var(--green)':net<-0.05?'var(--red)':'var(--text)')+';">'+(net>=0?'+':'')+(net*100).toFixed(0)+'%</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">'+(net>0.05?'calls > puts':net<-0.05?'puts > calls':'balanced')+'</div></div>'+
-      '<div class="card"><div class="lbl">Call $-flow</div><div class="val green-text">'+fmtD(d.agg_call_dollar)+'</div></div>'+
-      '<div class="card"><div class="lbl">Put $-flow</div><div class="val red-text">'+fmtD(d.agg_put_dollar)+'</div></div>'+
-      '<div class="card"><div class="lbl">Unusual contracts</div><div class="val">'+fmtN(d.agg_unusual)+'</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">vol &gt; open interest</div></div>';
-    var rows='<div style="overflow-x:auto;"><table class="flow"><thead><tr><th>Symbol</th><th>P/C vol</th><th>Call $</th><th>Put $</th><th>Net $-flow</th><th>Unusual</th><th style="text-align:center;">Read</th></tr></thead><tbody>';
-    d.flows.forEach(function(f){
-      var np=f.netDollarPct||0, w=Math.min(90,Math.round(Math.abs(np)*90));
-      var bar='<span class="netbar" style="width:'+w+'px;background:'+(np>=0?'var(--green)':'var(--red)')+';"></span>';
-      rows+='<tr><td><a href="symbol-deep-dive.html?sym='+f.sym+'" style="color:var(--accent);text-decoration:none;">'+f.sym+'</a></td>'+
-        '<td>'+(f.pcVol==null?'—':f.pcVol.toFixed(2))+'</td>'+
-        '<td class="green-text">'+fmtD(f.callDollar)+'</td>'+
-        '<td class="red-text">'+fmtD(f.putDollar)+'</td>'+
-        '<td>'+(np>=0?'+':'')+(np*100).toFixed(0)+'%'+bar+'</td>'+
-        '<td>'+fmtN(f.unusual)+'</td>'+
-        '<td style="text-align:center;">'+readTag(f.dir)+'</td></tr>';
-    });
-    rows+='</tbody></table></div>';
-    body.innerHTML=rows;
-  }catch(e){ strip.innerHTML=''; body.innerHTML='<span style="color:var(--yellow);">Could not load the options-flow feed ('+((e&&e.message)||e)+'). It may not be deployed yet, or the worker is waking up — try Refresh.</span>'; }
+  var d = await OptionsSnap.flow();
+  if(!d){
+    try{ var r=await fetch(W+'/brain/options-flow?cb='+Date.now(),{cache:'no-store'}); if(r.ok){ var w=await r.json(); if(w&&w.ok&&Array.isArray(w.flows)&&w.flows.length) d=w; } }catch(e){}
+  }
+  SNAP = d;
+  if(!d){
+    strip.innerHTML=''; asof.textContent='No options data right now';
+    body.innerHTML='<span style="color:var(--yellow);">No options data is available right now: there is no recent snapshot and the worker feed returned nothing. Nothing is shown rather than something made up.</span>';
+    ['unusual-body','levels-body'].forEach(function(id){ document.getElementById(id).textContent='—'; });
+    return;
+  }
+  asof.textContent = (d.provider||'Free')+' chain · '+(d.updatedAt ? 'as of '+OptionsSnap.asOf(d) : '~'+(d.delayedMin||15)+' min delayed');
+  document.getElementById('flow-provider').textContent=d.symbols_with_data+' names';
+  var net=d.agg_net_dollar_pct||0;
+  strip.innerHTML=
+    '<div class="card"><div class="lbl">Basket net $-flow</div><div class="val" style="color:'+(net>0.05?'var(--green)':net<-0.05?'var(--red)':'var(--text)')+';">'+(net>=0?'+':'')+(net*100).toFixed(0)+'%</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">'+(net>0.05?'calls > puts':net<-0.05?'puts > calls':'balanced')+'</div></div>'+
+    '<div class="card"><div class="lbl">Call premium</div><div class="val green-text">'+fmtD(d.agg_call_dollar)+'</div></div>'+
+    '<div class="card"><div class="lbl">Put premium</div><div class="val red-text">'+fmtD(d.agg_put_dollar)+'</div></div>'+
+    '<div class="card"><div class="lbl">Unusual contracts</div><div class="val">'+fmtN(d.agg_unusual)+'</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">vol &gt; open interest</div></div>';
+  var rows='<div style="overflow-x:auto;"><table class="flow"><thead><tr><th>Symbol</th><th>P/C vol</th><th>Call $</th><th>Put $</th><th>Net $-flow</th><th>Unusual</th><th style="text-align:center;">Read</th></tr></thead><tbody>';
+  d.flows.forEach(function(f){
+    var np=f.netDollarPct||0, w=Math.min(90,Math.round(Math.abs(np)*90));
+    var bar='<span class="netbar" style="width:'+w+'px;background:'+(np>=0?'var(--green)':'var(--red)')+';"></span>';
+    rows+='<tr><td><a href="symbol-deep-dive.html?sym='+esc(f.sym)+'" style="color:var(--accent);text-decoration:none;">'+esc(f.sym)+'</a></td>'+
+      '<td>'+(f.pcVol==null?'—':f.pcVol.toFixed(2))+'</td>'+
+      '<td class="green-text">'+fmtD(f.callDollar)+'</td>'+
+      '<td class="red-text">'+fmtD(f.putDollar)+'</td>'+
+      '<td>'+(np>=0?'+':'')+(np*100).toFixed(0)+'%'+bar+'</td>'+
+      '<td>'+fmtN(f.unusual)+'</td>'+
+      '<td style="text-align:center;">'+readTag(f.dir)+'</td></tr>';
+  });
+  body.innerHTML=rows+'</tbody></table></div>';
+
+  var sel=document.getElementById('fSym'), gs=document.getElementById('gexSym');
+  if(sel.options.length<=1){ (d.basket||d.flows.map(function(f){return f.sym;})).forEach(function(s){ sel.add(new Option(s,s)); }); }
+  var det=d.detail||{};
+  if(!gs.options.length){ Object.keys(det).forEach(function(s){ gs.add(new Option(s,s)); }); }
+  renderUnusual(); renderLevels(); renderGex(); renderFollow();
 }
-document.addEventListener('DOMContentLoaded', loadFlow);
+
+function renderUnusual(){
+  var el=document.getElementById('unusual-body');
+  var list=(SNAP&&SNAP.unusualContracts)||null;
+  if(!list){ el.innerHTML='<span class="muted">Contract-level detail comes from the published snapshot, which is not available right now.</span>'; return; }
+  var sym=document.getElementById('fSym').value, typ=document.getElementById('fType').value,
+      minP=+document.getElementById('fPrem').value, maxD=+document.getElementById('fDte').value,
+      no0=document.getElementById('fNo0').checked, otm=document.getElementById('fOtm').checked;
+  var rows=list.filter(function(u){ return (!sym||u.sym===sym)&&(!typ||u.t===typ)&&u.prem>=minP&&u.dte<=maxD&&(!no0||u.dte>0)&&(!otm||(u.otm!=null&&u.otm>0)); });
+  if(!rows.length){ el.innerHTML='<span class="muted">No contracts match these filters in the latest snapshot.</span>'; return; }
+  var h='<div style="overflow-x:auto;"><table class="flow"><thead><tr><th>Name</th><th>Type</th><th>Strike</th><th>Expiry</th><th>Volume</th><th>Open int.</th><th>Vol/OI</th><th>Premium</th><th>Mid</th><th>IV</th><th>Delta</th><th>vs spot</th><th>New</th></tr></thead><tbody>';
+  rows.forEach(function(u){
+    h+='<tr><td>'+esc(u.sym)+'</td><td><span class="pill '+(u.t==='C'?'c':'p')+'">'+(u.t==='C'?'CALL':'PUT')+'</span></td><td>'+fmtK(u.k)+'</td><td>'+shortExp(u.exp)+' <span class="muted">('+u.dte+'d)</span></td>'+
+      '<td>'+fmtN(u.vol)+'</td><td>'+fmtN(u.oi)+'</td><td>'+(u.volOi==null?'new':u.volOi+'×')+'</td><td style="font-weight:800;">'+fmtD(u.prem)+'</td><td>'+(u.mid==null?'—':u.mid.toFixed(2))+'</td><td>'+fmtP(u.iv)+'</td><td>'+(u.delta==null?'—':u.delta.toFixed(2))+'</td>'+
+      '<td>'+(u.otm==null?'—':(u.otm>0?u.otm.toFixed(1)+'% OTM':Math.abs(u.otm).toFixed(1)+'% ITM'))+'</td><td>'+(u.newVol?'<span class="newv">+'+fmtN(u.newVol)+'</span>':'<span class="muted">—</span>')+'</td></tr>';
+  });
+  el.innerHTML=h+'</tbody></table></div><div class="muted" style="font-size:11.5px;padding-top:6px;">'+rows.length+' of '+list.length+' contracts in the snapshot (top 15 per name by premium).</div>';
+}
+
+function renderFollow(){
+  var el=document.getElementById('ft-body'), meta=document.getElementById('ft-meta'), f=SNAP&&SNAP.oiFollowThrough;
+  if(!f||!f.rows||!f.rows.length){ meta.textContent=''; el.innerHTML='<span class="muted">This fills in from the next session: once open interest updates overnight, it shows whether the previous day\'s unusual volume stayed open.</span>'; return; }
+  meta.textContent='From '+f.fromDay+' · open interest before vs now';
+  var h='<div style="overflow-x:auto;"><table class="flow"><thead><tr><th>Name</th><th>Type</th><th>Strike</th><th>Expiry</th><th>Volume then</th><th>OI before</th><th>OI now</th><th>Change</th><th>Read</th></tr></thead><tbody>';
+  f.rows.slice(0,25).forEach(function(u){
+    var read = u.kept>=0.5?'<span class="read bull" style="background:rgba(0,212,255,0.14);color:var(--accent);">MOSTLY OPENED</span>':u.kept>=0.15?'<span class="read neut">PARTLY</span>':'<span class="read neut">LITTLE KEPT</span>';
+    h+='<tr><td>'+esc(u.sym)+'</td><td><span class="pill '+(u.t==='C'?'c':'p')+'">'+(u.t==='C'?'CALL':'PUT')+'</span></td><td>'+fmtK(u.k)+'</td><td>'+shortExp(u.exp)+'</td><td>'+fmtN(u.vol)+'</td><td>'+fmtN(u.oiBefore)+'</td><td>'+fmtN(u.oiNow)+'</td><td>'+(u.oiChange>=0?'+':'')+fmtN(u.oiChange)+' <span class="muted">('+Math.round(u.kept*100)+'% of volume)</span></td><td>'+read+'</td></tr>';
+  });
+  el.innerHTML=h+'</tbody></table></div><div class="muted" style="font-size:11.5px;padding-top:6px;">If open interest rose by most of the volume, those contracts were mostly new positions held overnight. A small or negative change means the volume was mostly closing trades or same-day round trips. This does not say whether the positions are long or short.</div>';
+}
+
+function renderLevels(){
+  var el=document.getElementById('levels-body'), det=(SNAP&&SNAP.detail)||null;
+  if(!det){ el.innerHTML='<span class="muted">Levels come from the published snapshot, which is not available right now.</span>'; return; }
+  var h='<div style="overflow-x:auto;"><table class="flow"><thead><tr><th>Name</th><th>Spot</th><th>Exp. move</th><th>IV 30d</th><th>Max pain</th><th>Call wall</th><th>Put wall</th><th>Flip</th><th>Gamma</th></tr></thead><tbody>';
+  Object.keys(det).forEach(function(s){
+    var x=det[s], g=x.gex||{};
+    h+='<tr><td>'+esc(s)+'</td><td>'+fmtK(x.spot)+'</td><td>'+(x.expMove==null?'—':'±'+x.expMove.toFixed(2)+' <span class="muted">('+x.expMovePct.toFixed(1)+'%, '+shortExp(x.front)+')</span>')+'</td><td>'+fmtP(x.iv30)+'</td><td>'+fmtK(x.maxPain)+'</td>'+
+      '<td class="green-text">'+fmtK(g.callWall)+'</td><td class="red-text">'+fmtK(g.putWall)+'</td><td>'+fmtK(g.flip)+'</td><td style="color:'+(g.total>=0?'var(--green)':'var(--red)')+';">'+(g.total==null?'—':(g.total>=0?'+':'−')+fmtD(Math.abs(g.total)))+'</td></tr>';
+  });
+  el.innerHTML=h+'</tbody></table></div><div class="muted" style="font-size:11.5px;padding-top:6px;">Max pain is for the nearest expiry. Gamma = dollars of stock dealers would trade per 1% move (estimate).</div>';
+}
+
+function renderGex(){
+  var gs=document.getElementById('gexSym'), meta=document.getElementById('gex-meta');
+  var det=(SNAP&&SNAP.detail)||{}, x=det[gs.value], g=x&&x.gex;
+  if(gexChart){ gexChart.destroy(); gexChart=null; }
+  if(!g||!g.byStrike||!g.byStrike.length){ meta.textContent='No gamma data'; return; }
+  meta.textContent='Spot '+fmtK(x.spot)+' · flip '+fmtK(g.flip);
+  var green=cssVar('--green','#10b981'), red=cssVar('--red','#ef4444'), muted=cssVar('--text-muted','#7b8aa0'), border=cssVar('--border','#2d3748');
+  var labels=g.byStrike.map(function(p){return p[0];}), vals=g.byStrike.map(function(p){return p[1];});
+  var spotIdx=0; labels.forEach(function(k,i){ if(Math.abs(k-x.spot)<Math.abs(labels[spotIdx]-x.spot)) spotIdx=i; });
+  gexChart=new Chart(document.getElementById('gexChart'),{type:'bar',data:{labels:labels,datasets:[{data:vals,backgroundColor:vals.map(function(v,i){return i===spotIdx?cssVar('--accent','#00d4ff'):(v>=0?green:red);})}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{title:function(t){return 'Strike '+t[0].label+(t[0].dataIndex===spotIdx?' (nearest spot)':'');},label:function(c){return 'Gamma '+fmtD(c.raw)+' per 1%';}}}},
+      scales:{x:{ticks:{color:muted,maxRotation:0,autoSkip:true,maxTicksLimit:10},grid:{display:false}},y:{ticks:{color:muted,callback:function(v){return fmtD(v);}},grid:{color:border}}}}});
+}
+
+async function loadTide(){
+  var note=document.getElementById('tide-note');
+  var t=await OptionsSnap.tide();
+  if(tideChart){ tideChart.destroy(); tideChart=null; }
+  if(!t||!t.points||t.points.length<1){ note.textContent='The premium tide fills in through the session from the 15-minute snapshots.'; return; }
+  var green=cssVar('--green','#10b981'), red=cssVar('--red','#ef4444'), muted=cssVar('--text-muted','#7b8aa0'), border=cssVar('--border','#2d3748');
+  var labels=t.points.map(function(p){ return new Date(p[0]).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}); });
+  tideChart=new Chart(document.getElementById('tideChart'),{type:'line',data:{labels:labels,datasets:[
+      {label:'Call premium',data:t.points.map(function(p){return p[1];}),borderColor:green,backgroundColor:green,pointRadius:2,tension:0.2},
+      {label:'Put premium',data:t.points.map(function(p){return p[2];}),borderColor:red,backgroundColor:red,pointRadius:2,tension:0.2}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{labels:{color:muted}},tooltip:{callbacks:{label:function(c){return c.dataset.label+' '+fmtD(c.raw);}}}},
+      scales:{x:{ticks:{color:muted,maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:muted,callback:function(v){return fmtD(v);}},grid:{color:border}}}}});
+  var last=t.points[t.points.length-1];
+  note.textContent=t.points.length+' snapshot'+(t.points.length===1?'':'s')+' on '+t.day+' · latest: calls '+fmtD(last[1])+', puts '+fmtD(last[2])+' (times in ET)';
+}
+
+function loadAll(){ loadFlow(); loadTide(); loadVerdict(); }
+['fSym','fType','fPrem','fDte','fNo0','fOtm'].forEach(function(id){ document.addEventListener('DOMContentLoaded',function(){ document.getElementById(id).addEventListener('change',renderUnusual); }); });
+document.addEventListener('DOMContentLoaded',function(){ document.getElementById('gexSym').addEventListener('change',renderGex); loadAll(); });
+setInterval(function(){ if(!document.hidden) { loadFlow(); loadTide(); } }, 5*60*1000);
 async function loadVerdict(){
   var el=document.getElementById('flow-verdict');
   try{
@@ -111,10 +251,9 @@ async function loadVerdict(){
     var color = v.status==='EDGE' ? 'var(--green)' : v.status==='NO_EDGE' ? 'var(--red)' : 'var(--accent)';
     var label = v.status==='EDGE' ? 'EDGE FOUND' : v.status==='NO_EDGE' ? 'NO EDGE' : 'ACCRUING';
     el.style.borderLeftColor=color; el.style.display='block';
-    el.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;"><span style="font-weight:800;font-size:11px;letter-spacing:0.5px;color:'+color+';border:1px solid '+color+';border-radius:6px;padding:2px 9px;">'+label+'</span><span style="font-weight:800;font-size:13px;">Forward-test: does this flow beat market drift?</span></div><div style="font-size:12.5px;color:var(--text-secondary);line-height:1.6;">'+(v.headline||'')+'</div>';
+    el.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;"><span style="font-weight:800;font-size:11px;letter-spacing:0.5px;color:'+color+';border:1px solid '+color+';border-radius:6px;padding:2px 9px;">'+label+'</span><span style="font-weight:800;font-size:13px;">Forward-test: does this flow beat market drift?</span></div><div style="font-size:12.5px;color:var(--text-secondary);line-height:1.6;">'+esc(v.headline||'')+'</div>';
   }catch(e){}
 }
-document.addEventListener('DOMContentLoaded', loadVerdict);
 </script>
 </body>
 </html>
