@@ -33,7 +33,7 @@ print(f'  Uncompressed:  {total_bytes/1024:.0f} KB')
 print(f'  Compressed:    {size/1024:.0f} KB ({100*size/total_bytes:.0f}%)')
 
 # Sanity-check expected entries
-expect = ['index.html','settings.html','dark-pool.html','CNAME','robots.txt',
+expect = ['index.html','settings.html','options-flow.html','CNAME','robots.txt',
           'sitemap.xml','manifest.json','favicon.svg',
           'js/data-provider.js','js/ai-client.js','js/app.js','js/live.js','css/style.css']
 with zipfile.ZipFile(OUT, 'r') as zf:

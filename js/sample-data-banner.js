@@ -27,13 +27,12 @@
   // their real numbers were "simulated for layout". A page joins this map only while its numbers ARE simulated.
   // Flow desk (12/15): gex-pro and big-bets left this map; it draws real gamma, vanna and charm from the published options snapshot.
   const ILLUSTRATIVE = {
-    'dark-pool': 'dark-pool prints', 'dark-pool-pro': 'dark-pool prints',
-    'options-flow-live': 'options order flow', 'order-flow': 'order flow', 'orderbook': 'level-2 order book',
+    'order-flow': 'order flow', 'orderbook': 'level-2 order book',
     'flow-replay': 'options flow',
-    'gex': 'dealer gamma exposure (GEX)', 'opex-tracker': 'options-expiry positioning',
+    'opex-tracker': 'options-expiry positioning',
     'moc-imbalance': 'market-on-close imbalances', 'etf-flows': 'ETF creation/redemption flows',
     'halt-tracker': 'trading-halt feed',
-    'sweep-counter': 'options sweeps', 'liquidity-health': 'venue liquidity', 'opex': 'options-expiry positioning',
+    'liquidity-health': 'venue liquidity', 'opex': 'options-expiry positioning',
     'tape': 'the time-and-sales tape', 'trade-tape': 'the time-and-sales tape'
     // Pass 357: crypto-derivatives (OKX funding + open interest, pass 340), daily-stats and sector-flow (Worker quotes and
     // bars, passes 280-283) and sentiment-heat (a keyword model over real Finnhub headlines, described on the page) are
