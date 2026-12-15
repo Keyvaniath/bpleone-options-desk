@@ -4,6 +4,7 @@ Two passes so the run stays short:
   1. For every name in UNIVERSE, read its earnings dates (next one + the last 12).
   2. For names reporting within MAX_DAYS, read ~3 years of daily closes and the option
      strikes nearest the money for the first expiry after the report and one later expiry.
+  3. For names that already reported and wait to be graded, read the last month of closes.
 Writes {"fetchedAt": ms, "source": "yahoo", "names": [...]}. No analytics here; all of that
 lives in _iv_crush.js, which is unit-tested (node _test_iv_crush.js).
 Usage: python -I _iv_crush_fetch.py OUT.json
@@ -31,6 +32,7 @@ MAX_DAYS = 14          # report window the scanner covers
 PAST_LIMIT = 12        # earnings rows to request (past + future)
 STRIKES_EACH_SIDE = 3  # strikes kept on each side of spot per expiry
 BUDGET_SEC = 600
+HISTORY = "data/iv-crush-history.json"  # pending + graded reads, written by _iv_crush.js
 
 
 def num(x):
@@ -133,9 +135,24 @@ def main(out):
         except Exception as err:
             print(f"[iv-crush] {sym}: {err}")
         time.sleep(0.05)
+    # Closes for names that already reported and still wait to be graded (see _iv_crush.js updateHistory)
+    grading = []
+    try:
+        with open(HISTORY) as f:
+            pending = json.load(f).get("pending") or []
+    except Exception:
+        pending = []
+    today_s = today.strftime("%Y-%m-%d")
+    for sym in sorted({p["sym"] for p in pending if p.get("date", "9") < today_s}):
+        try:
+            hist = yf.Ticker(sym).history(period="1mo", interval="1d", auto_adjust=False)
+            grading.append({"sym": sym, "closes": [{"d": ix.strftime("%Y-%m-%d"), "c": num(c)} for ix, c in zip(hist.index, hist["Close"]) if num(c)]})
+            print(f"[iv-crush] grading closes for {sym}")
+        except Exception as err:
+            print(f"[iv-crush] grading {sym}: {err}")
     with open(out, "w") as f:
         json.dump({"fetchedAt": int(time.time() * 1000), "source": "yahoo", "checked": checked,
-                   "universe": len(UNIVERSE), "windowDays": MAX_DAYS, "names": names}, f)
+                   "universe": len(UNIVERSE), "windowDays": MAX_DAYS, "names": names, "grading": grading}, f)
     print(f"[iv-crush] {len(names)} reporting of {checked} checked in {time.time() - t0:.0f}s -> {out}")
 
 

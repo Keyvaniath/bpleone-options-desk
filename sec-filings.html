@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SEC Filing Alerts — bpleone / trade</title>
+<meta name="description" content="New SEC filings on the coverage list: earnings 8-Ks, quarterly and annual reports, offerings, proxies and 5% stakes, with links to EDGAR.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/style.css?v=v248">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<link rel="canonical" href="https://options.bpleone.com/sec-filings.html">
+<style>
+.sec-table { width:100%; border-collapse:collapse; font-size:12px; }
+.sec-table th { text-align:left; font-size:9px; letter-spacing:0.5px; color:var(--text-muted); font-weight:800; padding:8px 10px; border-bottom:1px solid var(--border); background:var(--bg-elevated); white-space:nowrap; }
+.sec-table td { padding:9px 10px; border-bottom:1px solid var(--border); }
+.sec-table td.m { font-family:var(--font-mono); white-space:nowrap; }
+.sec-table tr:hover td { background:var(--bg-elevated); }
+.sec-wrap { overflow-x:auto; }
+.sec-pill { display:inline-block; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:700; }
+.sec-red { background:var(--red-bg); color:var(--red); }
+.sec-green { background:var(--green-bg); color:var(--green); }
+.sec-plain { background:var(--bg-elevated); color:var(--text-secondary); }
+.sec-filters .btn { padding:4px 10px; font-size:11px; }
+.sec-note { font-size:12px; color:var(--text-muted); line-height:1.6; }
+</style>
+</head>
+<body>
+<div id="site-nav"></div>
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">📄 SEC Filing Alerts</div>
+      <div class="page-subtitle">Filings that matter on the coverage list, last 30 days · <span id="asOf">loading…</span></div>
+    </div>
+    <div class="sec-filters" id="symFilters"><button class="btn btn-primary" data-sym="">All</button></div>
+  </div>
+
+  <div class="card" style="padding:0;">
+    <div class="sec-wrap">
+      <table class="sec-table">
+        <thead><tr><th>FILED (ET)</th><th>SYM</th><th>FORM</th><th>WHAT IT IS</th><th>LINK</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="5" class="sec-note">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card mt-24">
+    <div class="sec-note">
+      Read from SEC EDGAR's free company filing feeds a few times each weekday. Kept: 8-K material events (earnings, executive changes, agreements, restatement warnings), 10-Q and 10-K reports, ASML's 6-K and 20-F, offerings and shelf registrations, proxies, and 13D/13G stakes of 5% or more. Insider Form 4s are on <a href="insider-live.html">Insider Live</a>. New filings can also arrive by email: they post to the "📄 SEC filing alerts" issue on GitHub when that is switched on.
+    </div>
+  </div>
+</div>
+
+<script src="js/data-provider.js?v=v248"></script>
+<script src="js/ai-client.js?v=v248"></script>
+<script src="js/app.js?v=v248"></script>
+<script src="js/notify.js?v=v248"></script>
+<script>
+(function () {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeUrl = u => /^https:\/\/www\.sec\.gov\//.test(String(u || '')) ? u : '';
+  const tone = f => /4\.02|1\.05|2\.06/.test((f.items || []).join()) ? 'sec-red' : /2\.02/.test((f.items || []).join()) || /13D/.test(f.form) ? 'sec-green' : 'sec-plain';
+  const et = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+  let data = null, sym = '';
+  function paint() {
+    const rows = (data.filings || []).filter(f => !sym || f.sym === sym);
+    document.getElementById('rows').innerHTML = rows.length ? rows.map(f => {
+      const u = safeUrl(f.url);
+      return '<tr><td class="m">' + esc(et(f.accepted) || f.filed) + '</td><td class="m"><a href="ticker.html?sym=' + encodeURIComponent(f.sym) + '">' + esc(f.sym) + '</a></td>' +
+        '<td class="m">' + esc(f.form) + '</td><td><span class="sec-pill ' + tone(f) + '">' + esc(f.label) + '</span></td>' +
+        '<td class="m">' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">EDGAR ↗</a>' : '') + '</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="sec-note">No filings in the last 30 days' + (sym ? ' for ' + esc(sym) : '') + '.</td></tr>';
+  }
+  fetch('data/sec-filings.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => {
+    data = j;
+    document.getElementById('asOf').textContent = 'last change ' + (et(j.updatedAt) || '?') + ' ET' + ((j.missing || []).length ? ' · no feed for ' + j.missing.join(', ') : '');
+    const box = document.getElementById('symFilters');
+    (j.coverage || []).forEach(s => { const b = document.createElement('button'); b.className = 'btn btn-ghost'; b.dataset.sym = s; b.textContent = s; box.appendChild(b); });
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      sym = b.dataset.sym; box.querySelectorAll('button').forEach(x => x.className = 'btn ' + (x === b ? 'btn-primary' : 'btn-ghost')); paint();
+    });
+    paint();
+  }).catch(() => {
+    document.getElementById('asOf').textContent = 'no data yet';
+    document.getElementById('rows').innerHTML = '<tr><td colspan="5" class="sec-note">The first scheduled run has not written data yet.</td></tr>';
+  });
+})();
+</script>
+</body>
+</html>

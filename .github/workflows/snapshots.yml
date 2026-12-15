@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: write
+  issues: write    # flow alerts post to one issue when FLOW_ALERTS is on
   actions: write   # to start the successor run (workflow_dispatch via GITHUB_TOKEN)
 
 concurrency:
@@ -93,15 +94,19 @@ jobs:
         if: steps.optwin.outputs.run == '1'
         continue-on-error: true
         timeout-minutes: 8
+        env:
+          FLOW_ALERT_MIN: ${{ vars.FLOW_ALERT_MIN }}
         run: |
           pip install -q yfinance
           python -I _options_fetch.py /tmp/chains.json
           node _options_snapshot.js data/snap --from /tmp/chains.json --chain-dir /tmp/snapdata/chain
+          node _flow_alerts.js data/snap/options-flow.json data/flow-alerts-state.json /tmp/flow-alert.md || true
       - name: Commit if data changed
         run: |
           git config user.name "snapshot-bot"
           git config user.email "noreply@bpleone.com"
           git add data/snap/*.json
+          if [ -f data/flow-alerts-state.json ]; then git add data/flow-alerts-state.json; fi
           if git diff --cached --quiet; then
             echo "no data change — nothing to commit"
           else
@@ -128,6 +133,23 @@ jobs:
           git config user.name "snapshot-bot"; git config user.email "noreply@bpleone.com"
           git add -A && git commit -qm "data: option chains [skip ci]"
           git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" snap-data
+      # One digest per run of the $1M+ unusual contracts not alerted earlier today (same-day expiries left out). Posted as a comment on the
+      # issue "📈 Options flow alerts" so GitHub emails the repo owner; only when the repo variable FLOW_ALERTS is "on".
+      - name: Post flow alert (when FLOW_ALERTS is on)
+        if: ${{ vars.FLOW_ALERTS == 'on' && steps.optwin.outputs.run == '1' }}
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('/tmp/flow-alert.md')) return;
+            const body = fs.readFileSync('/tmp/flow-alert.md', 'utf8');
+            const title = '📈 Options flow alerts';
+            const { owner, repo } = context.repo;
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 });
+            let issue = open.find(i => i.title === title && !i.pull_request);
+            if (!issue) issue = (await github.rest.issues.create({ owner, repo, title, body: 'New $1M+ unusual options contracts from the 15-minute snapshot. Watch this issue to get them by email.' })).data;
+            await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
       # Pass 344 (11/13): GitHub started ONE morning kick (7:38 ET) and no other scheduled run until 14:35 ET, and a
       # run before 8:30 stopped the chain, so the desk had no 15-minute snapshots from 7:38 to 14:35.
       # Pass 346 (11/16): GitHub's only weekday run before 14:00 ET came at 5:10 ET, before the 6:00 start, and no
