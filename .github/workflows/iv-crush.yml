@@ -1,0 +1,47 @@
+name: Earnings IV scanner
+
+# Builds data/iv-crush.json for earnings-iv-scanner.html: names reporting in the next 14 days,
+# the options-implied move (ATM straddle), each name's real moves on its last 8 reports, and
+# the estimated IV crush. Data: Yahoo Finance via yfinance (free, no key; quotes ~15 min delayed).
+# Public repo, so these runs use free Actions minutes. Analytics tests: node _test_iv_crush.js
+
+on:
+  schedule:
+    - cron: "40 15 * * 1-5"   # 15:40 UTC = 10:40 AM ET (9:40 in summer), after the open settles
+    - cron: "35 20 * * 1-5"   # 20:35 UTC = 3:35 PM ET (2:35 in summer), before the close
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iv-crush
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Analytics tests
+        run: node _test_iv_crush.js
+      - name: Fetch earnings, closes and option quotes
+        run: pip install -q yfinance && python -I _iv_crush_fetch.py /tmp/iv-crush-raw.json
+      - name: Build scanner data
+        run: |
+          node _iv_crush.js /tmp/iv-crush-raw.json data/iv-crush.json
+          node _write_meta.js iv-crush data/iv-crush.json "Yahoo Finance via yfinance (earnings dates, daily closes, option quotes)"
+      - name: Commit if changed
+        run: |
+          git add data/iv-crush.json data/meta/iv-crush.json
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name "iv-crush-bot"
+          git config user.email "actions@github.com"
+          git commit -m "data: earnings IV scanner [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0; sleep 5; done
+          exit 1
