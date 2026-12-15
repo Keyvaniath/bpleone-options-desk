@@ -26,7 +26,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const BASKET = ['SPY', 'QQQ', 'IWM', 'NVDA', 'TSLA', 'AAPL', 'META', 'AMZN', 'AMD', 'MSFT', 'GOOGL', 'PLTR', 'COIN', 'NFLX', 'AVGO'];
+const BASKET = ['SPY', 'QQQ', 'IWM', 'NVDA', 'TSLA', 'AAPL', 'META', 'AMZN', 'AMD', 'MSFT', 'GOOGL', 'PLTR', 'COIN', 'NFLX', 'AVGO',
+  'MU', 'VST', 'BE', 'ASML', 'SMCI', 'MSTR', 'HOOD', 'SOFI', 'ORCL', 'TSM', 'ARM', 'INTC', 'JPM', 'UBER', 'BABA'];
 const RATE = 0.04;              // risk-free rate for Black-Scholes greeks (estimate)
 const MAX_DTE = 60;             // expiries used for analytics
 const UNUSUAL_MIN_VOL = 100;
@@ -524,5 +525,5 @@ async function main() {
   log('chain files written: ' + wrote + ' (' + bytes + ' bytes)');
 }
 
-module.exports = { buildChainFile, chainFileText, chainDue, bsTheta, parseOcc, bsGamma, bsDelta, bsVanna, bsCharm, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
+module.exports = { BASKET, buildChainFile, chainFileText, chainDue, bsTheta, parseOcc, bsGamma, bsDelta, bsVanna, bsCharm, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
 if (require.main === module) main().catch(e => { console.log('[options-snapshot] failed: ' + (e && e.message)); process.exitCode = 0; });

@@ -90,5 +90,13 @@ ok(ex && ex.via === 'snapshot' && ex.contracts.length === 2, 'expandChain gives 
 const pc = ex.contracts.find(c => c.type === 'put');
 ok(pc.strike === 95 && pc.expiration === exp && Math.abs(pc.mid - 0.55) < 1e-9 && pc.oi === 20 && pc.volume === 7 && pc.delta < 0, 'expanded put has mid, OI, volume, delta');
 
+// one basket everywhere: the fetcher, the publisher and the pages' reader list the same 30 names
+const pyList = (require('fs').readFileSync(__dirname + '/_options_fetch.py', 'utf8').match(/BASKET = \[([\s\S]*?)\]/) || [])[1] || '';
+const pyBasket = (pyList.match(/"([A-Z.]+)"/g) || []).map(x => x.replace(/"/g, ''));
+const jsBasket = Array.from(ctx.window.OptionsSnap.BASKET || []);
+ok(pyBasket.length === 30 && new Set(pyBasket).size === 30, 'fetcher tracks 30 distinct names');
+ok(JSON.stringify(pyBasket) === JSON.stringify(S.BASKET) && JSON.stringify(pyBasket) === JSON.stringify(jsBasket), 'fetcher, publisher and page reader list the same basket');
+ok(['VST', 'MU', 'NVDA', 'BE', 'GOOGL', 'ASML'].every(x => pyBasket.includes(x)), 'basket includes the coverage names');
+
 console.log('options snapshot: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
