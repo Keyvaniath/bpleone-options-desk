@@ -9,7 +9,9 @@ Usage: python -I _options_fetch.py OUT.json
 import json, math, re, sys, time, urllib.request
 
 BASKET = ["SPY", "QQQ", "IWM", "NVDA", "TSLA", "AAPL", "META", "AMZN", "AMD",
-          "MSFT", "GOOGL", "PLTR", "COIN", "NFLX", "AVGO"]
+          "MSFT", "GOOGL", "PLTR", "COIN", "NFLX", "AVGO",
+          "MU", "VST", "BE", "ASML",
+          "SMCI", "MSTR", "HOOD", "SOFI", "ORCL", "TSM", "ARM", "INTC", "JPM", "UBER", "BABA"]
 MAX_DTE = 60
 MAX_EXPIRIES = 10
 BUDGET_SEC = 360  # stay well inside the 15-minute chain

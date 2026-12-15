@@ -50,6 +50,9 @@
   }
   // Chains live on the repo's snap-data branch (force-pushed each run, no history) and are read through
   // raw.githubusercontent.com (CORS open, ~5 min cache). /data/snap/chain/ is the local fallback for tests.
+  // Names whose chains snapshots.yml publishes. Keep in step with _options_fetch.py / _options_snapshot.js (a test checks).
+  var BASKET = ['SPY', 'QQQ', 'IWM', 'NVDA', 'TSLA', 'AAPL', 'META', 'AMZN', 'AMD', 'MSFT', 'GOOGL', 'PLTR', 'COIN', 'NFLX', 'AVGO',
+    'MU', 'VST', 'BE', 'ASML', 'SMCI', 'MSTR', 'HOOD', 'SOFI', 'ORCL', 'TSM', 'ARM', 'INTC', 'JPM', 'UBER', 'BABA'];
   var CHAIN_BASE = 'https://raw.githubusercontent.com/Keyvaniath/bpleone-options-desk/snap-data/chain/';
   async function chain(sym) {
     if (!/^[A-Z]{1,6}$/.test(String(sym || ''))) return null;
@@ -62,5 +65,5 @@
       return new Date(j.updatedAt).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ' ET';
     } catch (e) { return ''; }
   }
-  window.OptionsSnap = { flow: flow, tide: tide, chain: chain, expandChain: expandChain, asOf: asOf };
+  window.OptionsSnap = { BASKET: BASKET, flow: flow, tide: tide, chain: chain, expandChain: expandChain, asOf: asOf };
 })();
