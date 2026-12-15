@@ -36,7 +36,7 @@
 <div class="container">
   <div class="page-header">
     <div>
-      <div class="page-title">🗒 Options Board <span class="feat-badge feat-live">CBOE CHAIN · ~15M DELAYED</span></div>
+      <div class="page-title">🗒 Options Board <span class="feat-badge feat-live">REAL CHAIN · ~15M DELAYED</span></div>
       <div class="page-subtitle">Today's names, each with the full options block — strikes · expirations · OI · greeks · sell points — auto-built from the desk's daily scan · <span id="market-clock">--</span></div>
     </div>
     <div class="flex gap-8">
@@ -66,6 +66,7 @@
 <script src="js/data-provider.js?v=v248"></script>
 <script src="js/ai-client.js?v=v248"></script>
 <script src="js/app.js?v=v248"></script>
+<script src="js/options-snap.js?v=v248"></script>
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/econ-feed.js?v=v248"></script>
@@ -173,7 +174,7 @@ buildNav('options-board');
     // WEEK + MONTH — the SPY expiration that SPANS the window's US high-impact
     // events, priced live: implied move, IV, and both Δ.30 sides.
     // Pass 340: EconFeed (daily calendar file first, then the Worker), used only when it covers today.
-    const [econ, chain, sq] = await Promise.all([EconFeed.load(), jget('/brain/options-chain?sym=SPY'), jget('/brain/quotes?syms=SPY')]);
+    const [econ, chain, sq] = await Promise.all([EconFeed.load(), jget('/brain/options-chain?sym=SPY').then(w => window.OptionsSnap ? OptionsSnap.chainOr(w, 'SPY') : w), jget('/brain/quotes?syms=SPY')]);
     const last = sq && sq.quotes && sq.quotes.SPY ? sq.quotes.SPY.last : null;
     const now = new Date();
     const evs = econ && econ.ok ? EconFeed.us(econ.events, { impacts: ['high'], fromTs: now.getTime() }) : [];
@@ -248,7 +249,7 @@ buildNav('options-board');
     // Sequential chain fetches (each is a large payload; worker caches 5 min).
     for (const n of names) {
       const [chain, bars] = await Promise.all([
-        jget('/brain/options-chain?sym=' + n.pick.sym),
+        jget('/brain/options-chain?sym=' + n.pick.sym).then(w => window.OptionsSnap ? OptionsSnap.chainOr(w, n.pick.sym) : w),
         jget('/brain/bars?syms=' + n.pick.sym + '&days=20')
       ]);
       const el = document.getElementById('blk-' + n.pick.sym);
