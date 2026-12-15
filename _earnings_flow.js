@@ -19,6 +19,8 @@ const { summarize, nyDay, dte } = require('./_options_snapshot.js');
 const WINDOW_DAYS = 21;   // contracts expiring up to this many days after the first post-report expiry
 const TOP_ROWS = 6;       // unusual contracts kept per name
 const LEAN = 0.15;        // same bar as the Options Flow page's call/put lean
+const IDEA_RATIO = 1.25;  // implied move at least 25% above the median past report move: "priced for a bigger move than usual"
+const WING = 1.5;         // long wings at 1.5x the implied move, so the most a condor can lose is capped
 
 function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } }
 
@@ -35,8 +37,64 @@ function windowStart(row) {
 
 function leanOf(net) { return net == null ? null : (net > LEAN ? 'calls' : (net < -LEAN ? 'puts' : 'mixed')); }
 
+function midOf(c) {
+  if (c && c.bid != null && c.ask != null && c.ask > 0 && c.ask >= c.bid) return (c.bid + c.ask) / 2;
+  return null;   // ideas use live two-sided quotes only, never a stale last trade
+}
+function nearest(list, k) { let best = null; for (const c of list) if (!best || Math.abs(c.strike - k) < Math.abs(best.strike - k)) best = c; return best; }
+function r2(n) { return Math.round(n * 100) / 100; }
+
+// What a condor would have paid at expiry for a stock move of `movePct` (per share).
+function condorPayoff(idea, spot, movePct) {
+  const S = spot * (1 + movePct / 100);
+  const callLoss = Math.max(0, Math.min(S - idea.shortCall, idea.longCall - idea.shortCall));
+  const putLoss = Math.max(0, Math.min(idea.shortPut - S, idea.shortPut - idea.longPut));
+  return idea.credit - callLoss - putLoss;
+}
+
+// A capped-risk idea for a name priced for a bigger move than its history: sell the implied move
+// with an iron condor at the first expiry after the report, wings at 1.5x the implied move.
+// Past record = today's strikes and credit applied to the stock's last report moves (not what
+// those reports were priced at). Informational, not advice.
+function condorIdea(row, chain) {
+  if (!row || !(row.ratio >= IDEA_RATIO) || !(row.impliedPct > 0) || !row.expiry) return null;
+  const spot = chain.spot, mv = row.impliedPct / 100;
+  const at = chain.contracts.filter(c => c.exp === row.expiry && c.strike > 0);
+  const calls = at.filter(c => c.type === 'C' && midOf(c) != null), puts = at.filter(c => c.type === 'P' && midOf(c) != null);
+  if (calls.length < 2 || puts.length < 2) return { status: 'no-quotes' };
+  const sC = nearest(calls.filter(c => c.strike >= spot), spot * (1 + mv));
+  const sP = nearest(puts.filter(c => c.strike <= spot), spot * (1 - mv));
+  if (!sC || !sP) return { status: 'no-quotes' };
+  const lC = nearest(calls.filter(c => c.strike > sC.strike), spot * (1 + WING * mv));
+  const lP = nearest(puts.filter(c => c.strike < sP.strike), spot * (1 - WING * mv));
+  if (!lC || !lP || !(sC.bid > 0) || !(sP.bid > 0)) return { status: 'no-quotes' };
+  const credit = midOf(sC) + midOf(sP) - midOf(lC) - midOf(lP);
+  const width = Math.max(lC.strike - sC.strike, sP.strike - lP.strike);
+  if (!(credit > 0) || !(credit < width)) return { status: 'no-credit' };
+  const cr = r2(credit);   // every figure below derives from the credit as shown, so they agree to the cent
+  const idea = {
+    status: 'ok', kind: 'iron-condor', expiry: row.expiry,
+    shortPut: sP.strike, longPut: lP.strike, shortCall: sC.strike, longCall: lC.strike,
+    credit: cr, width: r2(width), maxLoss: r2(width - cr),
+    breakevenLow: r2(sP.strike - cr), breakevenHigh: r2(sC.strike + cr)
+  };
+  const moves = (row.pastMoves || []).map(p => p && Number.isFinite(p.move) ? p.move : null).filter(m => m != null);
+  if (moves.length) {
+    const pays = moves.map(m => condorPayoff(idea, spot, m));
+    idea.past = {
+      n: pays.length,
+      wins: pays.filter(x => x > 0).length,
+      avg: r2(pays.reduce((a, b) => a + b, 0) / pays.length),
+      worst: -r2(-Math.min(...pays)),   // round a loss away from zero so a max-loss hit matches maxLoss to the cent
+      best: r2(Math.max(...pays)),
+      maxLossHits: pays.filter(x => x <= cr - width + 1e-9).length
+    };
+  }
+  return idea;
+}
+
 function buildName(row, chain, nowMs) {
-  const base = { sym: row.sym, date: row.date, timing: row.timing || null, impliedPct: row.impliedPct == null ? null : row.impliedPct, read: row.read || null };
+  const base = { sym: row.sym, date: row.date, timing: row.timing || null, impliedPct: row.impliedPct == null ? null : row.impliedPct, read: row.read || null, ratio: row.ratio == null ? null : row.ratio };
   if (!chain || !(chain.spot > 0) || !Array.isArray(chain.contracts) || !chain.contracts.length) return Object.assign(base, { status: 'no-chain' });
   const start = windowStart(row);
   const startDte = dte(start, nowMs);
@@ -55,6 +113,7 @@ function buildName(row, chain, nowMs) {
     netDollarPct: f.netDollarPct, lean: tot > 0 ? leanOf(f.netDollarPct) : null,
     shareOfDay: allTot > 0 ? Math.round(tot / allTot * 100) : null,   // % of the name's whole-chain premium today
     callVol: f.callVol, putVol: f.putVol, unusual: f.unusual,
+    idea: condorIdea(row, chain),
     unusualRows: s.unusualRows.slice(0, TOP_ROWS).map(u => ({ t: u.t, k: u.k, exp: u.exp, vol: u.vol, oi: u.oi, prem: u.prem, mid: u.mid, otm: u.otm, iv: u.iv }))
   });
 }
@@ -87,5 +146,5 @@ function main() {
   console.log('[earnings-flow] ' + out.names.length + ' reporting names, ' + ok + ' with chains -> ' + outPath);
 }
 
-module.exports = { build, buildName, windowStart, leanOf, WINDOW_DAYS, TOP_ROWS };
+module.exports = { build, buildName, windowStart, leanOf, condorIdea, condorPayoff, IDEA_RATIO, WING, WINDOW_DAYS, TOP_ROWS };
 if (require.main === module) { try { main(); } catch (e) { console.log('[earnings-flow] failed: ' + (e && e.message)); } }

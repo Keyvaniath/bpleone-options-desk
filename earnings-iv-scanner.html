@@ -93,6 +93,12 @@
     <div class="ivs-ef" id="efGrid" style="margin-top:12px;"></div>
   </div>
 
+  <div class="card mt-24" id="ideaCard">
+    <div class="card-header"><div class="card-title">🧪 Trade ideas: priced for a bigger move than usual</div><span class="ivs-note">informational, not advice</span></div>
+    <div class="ivs-note" id="ideaNote">Loading…</div>
+    <div class="ivs-ef" id="ideaGrid" style="margin-top:12px;"></div>
+  </div>
+
   <div class="card mt-24" id="trackCard">
     <div class="card-header"><div class="card-title">How the reads held up</div></div>
     <div class="ivs-note" id="trackSummary">After each report, the stock's real move is checked against the last implied move shown here before the report. The first grades appear the trading day after this week's reports.</div>
@@ -138,6 +144,32 @@ buildNav('earnings-iv-scanner');
     return money(e.totalDollar) + ' · <span style="color:' + (e.lean === 'calls' ? 'var(--green)' : e.lean === 'puts' ? 'var(--red)' : 'var(--text-secondary)') + ';">' + esc(LEAN[e.lean] || '') + '</span>'
       + '<div class="ivs-bar" title="calls ' + money(e.callDollar) + ' · puts ' + money(e.putDollar) + '"><div style="width:' + c.toFixed(0) + '%;background:var(--green);"></div><div style="width:' + (100 - c).toFixed(0) + '%;background:var(--red);"></div></div>'
       + '<div class="ivs-note">' + e.unusual + ' unusual' + (e.shareOfDay != null ? ' · ' + e.shareOfDay + '% of today' : '') + '</div>';
+  }
+  function paintIdeas() {
+    const grid = document.getElementById('ideaGrid'), note = document.getElementById('ideaNote');
+    if (!efData && !efTried) return;
+    note.textContent = 'When options price a report move at least 25% above the stock\'s median past report move, one capped-risk way to take the other side is an iron condor: sell the put and call near the implied move, buy wings at 1.5× it, all at the first expiry after the report. '
+      + 'The past record applies today\'s strikes and credit to the stock\'s last report moves; those reports were priced differently, so it is a rough guide, not a backtest of real fills. Credits use mid quotes from ~15-minute delayed chains. Informational only, not advice.';
+    const shown = new Set(all.filter(r => { const d = daysTo(r.date); return d >= 0 && d <= win; }).map(r => r.sym));
+    const list = ((efData && efData.names) || []).filter(n => shown.has(n.sym) && n.idea);
+    if (!list.length) { grid.innerHTML = '<div class="ivs-note">No name reporting in this window is priced for a bigger move than its history right now.</div>'; return; }
+    const usd = v => (v < 0 ? '−$' : '$') + Math.abs(v * 100).toFixed(0);
+    grid.innerHTML = list.map(n => {
+      const i = n.idea;
+      if (i.status !== 'ok') return '<div class="ivs-ef-card"><strong>' + esc(n.sym) + '</strong><div class="ivs-note" style="margin-top:6px;">Priced ' + fmt(n.ratio, 2) + '× its median move, but ' + (i.status === 'no-credit' ? 'the quotes give no usable credit' : 'the chain has no two-sided quotes for the legs') + ' right now, so no idea is shown.</div></div>';
+      const p = i.past;
+      return '<div class="ivs-ef-card">'
+        + '<div style="display:flex;justify-content:space-between;align-items:baseline;"><strong>' + esc(n.sym) + ' iron condor</strong><span class="ivs-note">expires ' + esc(i.expiry) + '</span></div>'
+        + '<div class="ivs-note">reports ' + esc(n.date) + ' ' + esc(TIMING[n.timing] || '') + ' · implied ±' + fmt(n.impliedPct, 1, '%') + ' = ' + fmt(n.ratio, 2) + '× median past move</div>'
+        + '<table><tbody>'
+        + '<tr><td>Sell</td><td class="red-text">$' + esc(i.shortPut) + ' put · $' + esc(i.shortCall) + ' call</td></tr>'
+        + '<tr><td>Buy</td><td class="green-text">$' + esc(i.longPut) + ' put · $' + esc(i.longCall) + ' call</td></tr>'
+        + '<tr><td>Credit</td><td>' + usd(i.credit) + ' per condor</td></tr>'
+        + '<tr><td>Most it can lose</td><td>' + usd(i.maxLoss) + ' per condor</td></tr>'
+        + '<tr><td>Keeps credit between</td><td>$' + fmt(i.breakevenLow, 2) + ' and $' + fmt(i.breakevenHigh, 2) + '</td></tr>'
+        + (p ? '<tr><td>Last ' + p.n + ' reports</td><td>' + p.wins + ' of ' + p.n + ' made money · avg ' + usd(p.avg) + ' · worst ' + usd(p.worst) + (p.maxLossHits ? ' (' + p.maxLossHits + '× max loss)' : '') + '</td></tr>' : '')
+        + '</tbody></table></div>';
+    }).join('');
   }
   function paintFlow() {
     const grid = document.getElementById('efGrid'), note = document.getElementById('efNote');
@@ -193,7 +225,7 @@ buildNav('earnings-iv-scanner');
     const cr = inWin.map(r => r.crushPct).filter(v => v != null).sort((a, b) => a - b);
     document.getElementById('kpiCrush').textContent = cr.length ? '−' + cr[cr.length >> 1].toFixed(0) + '%' : '--';
     const body = document.getElementById('rows');
-    paintFlow();
+    paintFlow(); paintIdeas();
     if (!rows.length) { body.innerHTML = '<tr><td colspan="9" class="ivs-note">No tracked names report in this window.</td></tr>'; return; }
     body.innerHTML = rows.map(r => '<tr>'
       + '<td><a href="ticker.html?sym=' + encodeURIComponent(r.sym) + '"><strong>' + esc(r.sym) + '</strong></a><div class="ivs-note">$' + fmt(r.spot, 2) + '</div></td>'
@@ -239,11 +271,11 @@ buildNav('earnings-iv-scanner');
   }
   fetch('data/snap/earnings-flow.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => {
     efTried = true;
-    if (!d || !Array.isArray(d.names)) { paintFlow(); return; }
+    if (!d || !Array.isArray(d.names)) { paintFlow(); paintIdeas(); return; }
     efData = d; ef = {}; d.names.forEach(n => { ef[n.sym] = n; });
     if (d.updatedAt) document.getElementById('efAsOf').textContent = 'as of ' + new Date(d.updatedAt).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET';
-    attachFlow(); if (all.length) paint(); else paintFlow();
-  }).catch(() => { efTried = true; paintFlow(); });
+    attachFlow(); if (all.length) paint(); else { paintFlow(); paintIdeas(); }
+  }).catch(() => { efTried = true; paintFlow(); paintIdeas(); });
   fetch('data/iv-crush-history.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(paintTrack).catch(() => {});
   fetch('data/iv-crush.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
     meta = d; all = d.rows || []; attachFlow();
