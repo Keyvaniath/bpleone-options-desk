@@ -98,5 +98,18 @@ ok(pyBasket.length === 30 && new Set(pyBasket).size === 30, 'fetcher tracks 30 d
 ok(JSON.stringify(pyBasket) === JSON.stringify(S.BASKET) && JSON.stringify(pyBasket) === JSON.stringify(jsBasket), 'fetcher, publisher and page reader list the same basket');
 ok(['VST', 'MU', 'NVDA', 'BE', 'GOOGL', 'ASML'].every(x => pyBasket.includes(x)), 'basket includes the coverage names');
 
+// iv30 falls back to the nearest strikes with a real IV when the at-the-money strike has none
+{
+  const e30 = new Date(now + 30 * 864e5).toISOString().slice(0, 10);
+  const rows = [
+    { type: 'C', strike: 100, exp: e30, bid: 2, ask: 2.2, iv: 0.00001, oi: 100, volume: 10 },
+    { type: 'P', strike: 100, exp: e30, bid: 2, ask: 2.2, iv: 0, oi: 100, volume: 10 },
+    { type: 'C', strike: 102, exp: e30, bid: 1.2, ask: 1.4, iv: 0.40, oi: 100, volume: 10 },
+    { type: 'P', strike: 98, exp: e30, bid: 1.2, ask: 1.4, iv: 0.44, oi: 100, volume: 10 },
+  ];
+  const sm = S.summarize('FB30', 100, rows, now);
+  ok(sm && sm.detail && Math.abs(sm.detail.iv30 - 0.42) < 1e-9, 'iv30 uses the nearest real IVs when the ATM strike has none');
+}
+
 console.log('options snapshot: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
