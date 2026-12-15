@@ -28,6 +28,7 @@ const CmdPalette = (function() {
     { title: 'Live Signals', sub: 'Real-time signal feed', url: 'signals.html', icon: '⚡' },
     { title: 'Earnings Calendar', sub: 'Week grid + IV-crush tracker', url: 'earnings-calendar.html', icon: '📅' },
     { title: 'Earnings IV Scanner', sub: 'Implied move vs real past moves', url: 'earnings-iv-scanner.html', icon: '🎯' },
+    { title: 'SEC Filing Alerts', sub: 'New filings on the coverage list', url: 'sec-filings.html', icon: '📄' },
     { title: '0DTE Dashboard', sub: 'Strike map + gamma walls (demo data)', url: 'zero-dte.html', icon: '⚡' },
     { title: 'Setup Wizard', sub: '6-step trade builder', url: 'setup-wizard.html', icon: '🧙' },
     { title: 'Options Flow', sub: 'Daily CBOE volume vs OI, ~15 min delayed (no sweeps or blocks)', url: 'options-flow.html', icon: '📡' },
