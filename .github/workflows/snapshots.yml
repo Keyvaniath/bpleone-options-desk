@@ -96,7 +96,7 @@ jobs:
         run: |
           pip install -q yfinance
           python -I _options_fetch.py /tmp/chains.json
-          node _options_snapshot.js data/snap --from /tmp/chains.json
+          node _options_snapshot.js data/snap --from /tmp/chains.json --chain-dir /tmp/snapdata/chain
       - name: Commit if data changed
         run: |
           git config user.name "snapshot-bot"
@@ -113,6 +113,21 @@ jobs:
               git pull --rebase origin main
             done
           fi
+      # Per-name chains (~1 MB a run) go to the snap-data branch as ONE force-pushed commit, so main's history does not
+      # grow by megabytes a day. Pages read them via raw.githubusercontent.com (js/options-snap.js).
+      - name: Publish per-name chains (snap-data branch, no history)
+        if: steps.optwin.outputs.run == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls /tmp/snapdata/chain/*.json >/dev/null 2>&1 || { echo "no chain files this run"; exit 0; }
+          cd /tmp/snapdata
+          printf 'Per-name option chains written by snapshots.yml about every 15 minutes in market hours.\nForce-pushed as a single commit each run so history does not grow. Read by js/options-snap.js.\n' > README.md
+          git init -q -b snap-data
+          git config user.name "snapshot-bot"; git config user.email "noreply@bpleone.com"
+          git add -A && git commit -qm "data: option chains [skip ci]"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" snap-data
       # Pass 344 (11/13): GitHub started ONE morning kick (7:38 ET) and no other scheduled run until 14:35 ET, and a
       # run before 8:30 stopped the chain, so the desk had no 15-minute snapshots from 7:38 to 14:35.
       # Pass 346 (11/16): GitHub's only weekday run before 14:00 ET came at 5:10 ET, before the 6:00 start, and no

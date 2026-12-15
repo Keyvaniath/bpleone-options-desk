@@ -20,7 +20,7 @@
    If no name returns data, nothing is written (the pages then fall back to
    the worker and say the feed is down).
 
-   Usage: node _options_snapshot.js [outDir=data/snap] [--dry]
+   Usage: node _options_snapshot.js [outDir=data/snap] [--from chains.json] [--chain-dir DIR] [--dry]
    =========================================================================== */
 'use strict';
 const fs = require('fs');
@@ -333,7 +333,7 @@ function buildSnapshot(results, nowMs, prev) {
 
 // Per-name chain file for the Options Chain / IV Skew / Strike Chaser pages.
 // Compact rows (one per line) keep the file and its git deltas small.
-const CHAIN_BAND = 0.15;        // strikes within +-15% of spot
+const CHAIN_BAND = 0.16;        // strikes within +-16% of spot (IV Skew interpolates out to 12%)
 const CHAIN_COLS = ['t', 'k', 'exp', 'bid', 'ask', 'last', 'iv', 'oi', 'vol', 'delta', 'gamma', 'theta'];
 const CHAIN_EVERY_MIN = 25;     // rewrite a name's chain file at most this often
 function buildChainFile(r, nowMs) {
@@ -355,7 +355,7 @@ function buildChainFile(r, nowMs) {
   return {
     ok: true, sym: r.sym, spot: S, updatedAt: nowMs, day: nyDay(nowMs),
     provider: r.source === 'cboe' ? 'CBOE' : 'Yahoo', oiSource: r.oiSource || r.source, delayedMin: 15,
-    note: 'Free ~15-min delayed chain, strikes within 15% of spot. Greeks are Black-Scholes estimates from the quoted IV (r = 4%, no dividends).',
+    note: 'Free ~15-min delayed chain, strikes within 16% of spot. Greeks are Black-Scholes estimates from the quoted IV (r = 4%, no dividends).',
     cols: CHAIN_COLS, rows
   };
 }
@@ -483,7 +483,7 @@ function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } ca
 async function main() {
   const args = process.argv.slice(2);
   const dry = args.includes('--dry');
-  const outDir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--from') || 'data/snap';
+  const outDir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--from' && args[i - 1] !== '--chain-dir') || 'data/snap';
   const now = Date.now();
   const log = (m) => console.log('[options-snapshot] ' + m);
   // --from FILE: chains already fetched by _options_fetch.py (yfinance). Otherwise fetch here (CBOE, then Yahoo).
@@ -507,7 +507,10 @@ async function main() {
   fs.writeFileSync(flowFile, JSON.stringify(snap, null, 0).replace(/},{"sym"/g, '},\n{"sym"') + '\n');
   fs.writeFileSync(tideFile, JSON.stringify(tide) + '\n');
   log('wrote ' + flowFile + ' (' + fs.statSync(flowFile).size + ' bytes) and ' + tideFile);
-  const chainDir = path.join(outDir, 'chain');
+  // --chain-dir DIR: the workflow writes these outside the repo and force-pushes them to the snap-data branch
+  // (one commit, no history), so ~1 MB of chains every 15 minutes never piles up in main's history.
+  const cdIdx = args.indexOf('--chain-dir');
+  const chainDir = cdIdx >= 0 ? args[cdIdx + 1] : path.join(outDir, 'chain');
   fs.mkdirSync(chainDir, { recursive: true });
   let wrote = 0, bytes = 0;
   for (const r of results) {
