@@ -59,7 +59,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
   <link rel="canonical" href="https://options.bpleone.com/options-chain.html">
-  <meta name="description" content="Options Chain — the real CBOE chain (~15 min delayed): bid/ask, IV, greeks, open interest and volume, IV smile, term structure and a strategy builder priced off real mids.">
+  <meta name="description" content="Options Chain — a real options chain (~15 min delayed): bid/ask, IV, greeks, open interest and volume, IV smile, term structure and a strategy builder priced off real mids.">
 </head>
 <body>
 <div id="site-nav"></div>
@@ -68,7 +68,7 @@
   <div class="page-header">
     <div>
       <div class="page-title">Options Chain</div>
-      <div class="page-subtitle">CBOE chain with greeks, IV smile, term structure (~15 min delayed) · <span id="market-clock">--</span></div>
+      <div class="page-subtitle">Real chain with greeks, IV smile, term structure (~15 min delayed) · <span id="market-clock">--</span></div>
     </div>
     <div class="flex gap-8">
       <select id="chainSymbol" style="background:var(--bg-tertiary);border:1px solid var(--border);color:var(--text-primary);padding:8px 14px;border-radius:8px;font-family:var(--font-mono);font-size:14px;font-weight:600;">
@@ -88,7 +88,7 @@
     </div>
   </div>
 
-  <div class="demo-banner" id="chainBanner"><span class="icon">⏳</span><div>Loading the CBOE chain…</div></div>
+  <div class="demo-banner" id="chainBanner"><span class="icon">⏳</span><div>Loading the options chain…</div></div>
 
   <!-- Underlying snapshot -->
   <div class="underlying-strip">
@@ -134,7 +134,7 @@
         <button class="filter-btn" data-sf="itm">ITM Calls</button>
       </div>
       <div style="margin-left:auto;color:var(--text-muted);font-size:12px;">
-        <span class="signal-dot green" id="chainDot"></span> <span id="chainMode">CBOE ~15m delayed</span> · <span class="mono" id="chainExpiryLabel">--</span> expiry
+        <span class="signal-dot green" id="chainDot"></span> <span id="chainMode">~15m delayed</span> · <span class="mono" id="chainExpiryLabel">--</span> expiry
       </div>
     </div>
   </div>
@@ -268,6 +268,7 @@
 <div id="site-footer"></div>
 
 <script src="js/app.js?v=v248"></script>
+<script src="js/options-snap.js?v=v248"></script>
 <script src="js/notify.js?v=v248"></script>
 <script src="js/charts.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
@@ -337,7 +338,7 @@ function updateStrip() {
   const S = getSpot();
   const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
   set('ulName', NAMES[CURR_SYM] || '');
-  set('chainMode', REAL ? 'CBOE ~15m delayed' : 'MODELED (not market data)');
+  set('chainMode', REAL ? (CHAIN_META.provider || 'Real') + ' ~15m delayed' : 'MODELED (not market data)');
   const dot = document.getElementById('chainDot'); if (dot) dot.className = 'signal-dot ' + (REAL ? 'green' : 'yellow');
   const a = REAL ? atmIv(CHAIN[CURR_DTE_IDX], S) : null;
   set('kAtmIv', a != null ? a.toFixed(1) + '%' : '—');
@@ -375,13 +376,13 @@ function setChainBanner(mode) {
   if (!el) return;
   if (mode === 'real') {
     el.style.cssText = 'border-color:rgba(16,185,129,0.4);background:rgba(16,185,129,0.07);';
-    el.innerHTML = '<span class="icon">✓</span><div><strong>Real ' + (CHAIN_META.provider || 'CBOE') + ' chain, ~' + (CHAIN_META.delayedMin || 15) + ' min delayed</strong>, via the desk worker. Bid/ask, IV, greeks, open interest and volume are the exchange\'s; spot is the delayed last ($' + getSpot().toFixed(2) + '). Strategy premiums below are the real mids for the selected expiry. Research, not advice.</div>';
+    el.innerHTML = '<span class="icon">✓</span><div><strong>Real ' + (CHAIN_META.provider || 'CBOE') + ' chain, ~' + (CHAIN_META.delayedMin || 15) + ' min delayed' + (CHAIN_META.asOf ? ', as of ' + CHAIN_META.asOf : '') + '</strong>' + (CHAIN_META.via === 'snapshot' ? ' (published about every 30 min in market hours). Bid/ask, IV, open interest' + (CHAIN_META.oiSource === 'nasdaq' ? ' (from Nasdaq)' : '') + ' and volume are the market\'s; greeks are Black-Scholes estimates from that IV' : ', via the desk worker. Bid/ask, IV, greeks, open interest and volume are the exchange\'s') + '; spot is the delayed last ($' + getSpot().toFixed(2) + '). Strategy premiums below are the real mids for the selected expiry. Research, not advice.</div>';
   } else if (mode === 'model') {
     el.style.cssText = '';
-    el.innerHTML = '<span class="icon">⚠</span><div><strong>MODELED chain, not market data.</strong> The real CBOE chain could not be loaded for ' + CURR_SYM + ', so the values below are Black-Scholes on a synthetic IV with random volume/OI. Do not trade on them; reload to retry the real chain.</div>';
+    el.innerHTML = '<span class="icon">⚠</span><div><strong>MODELED chain, not market data.</strong> The real chain could not be loaded for ' + CURR_SYM + ', so the values below are Black-Scholes on a synthetic IV with random volume/OI. Do not trade on them; reload to retry the real chain.</div>';
   } else {
     el.style.cssText = '';
-    el.innerHTML = '<span class="icon">⏳</span><div>Loading the CBOE chain for ' + CURR_SYM + '…</div>';
+    el.innerHTML = '<span class="icon">⏳</span><div>Loading the options chain for ' + CURR_SYM + '…</div>';
   }
 }
 
@@ -459,18 +460,22 @@ async function loadSymbol(sym, keepExpiry) {
   });
   bindLive();
   if (!keepExpiry) setChainBanner('loading');
-  const [j, q] = await Promise.all([
-    fetch(WORKER + '/brain/options-chain?sym=' + encodeURIComponent(sym), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+  // Flow desk (12/15): the published chain snapshot first (the worker's CBOE feed is blocked), then the worker.
+  const snapChain = (typeof OptionsSnap !== 'undefined') ? OptionsSnap.chain(sym) : Promise.resolve(null);
+  let [j, q] = await Promise.all([
+    snapChain.then(sj => sj || fetch(WORKER + '/brain/options-chain?sym=' + encodeURIComponent(sym), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)),
     fetch(WORKER + '/brain/quotes?syms=' + encodeURIComponent(sym), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
   ]);
   if (seq !== LOAD_SEQ) return;   // a newer symbol load superseded this one
   const wq = q && q.quotes && q.quotes[sym];
-  SPOT = wq && wq.last > 0 ? wq.last : null;
+  // A snapshot chain uses its own spot so strikes, IV and greeks line up with the same moment.
+  SPOT = (j && j.via === 'snapshot' && j.spot > 0) ? j.spot : (wq && wq.last > 0 ? wq.last : null);
   const S = getSpot();
   const layers = (j && j.ok && Array.isArray(j.contracts) && j.contracts.length && S) ? realLayers(j, S, 12) : [];
   if (layers.length) {
     REAL = true; CHAIN = layers;
-    CHAIN_META = { provider: j.provider || 'CBOE', delayedMin: j.delayedMin || 15 };
+    CHAIN_META = { provider: j.provider || 'CBOE', delayedMin: j.delayedMin || 15, via: j.via || 'worker', oiSource: j.oiSource,
+      asOf: (j.via === 'snapshot' && typeof OptionsSnap !== 'undefined') ? OptionsSnap.asOf(j) : '' };
     const keep = keepExpiry ? CHAIN.findIndex(c => c.expiry === keepExpiry) : -1;
     const i30 = CHAIN.findIndex(c => c.dte >= 30);
     CURR_DTE_IDX = keep >= 0 ? keep : (i30 >= 0 ? i30 : 0);

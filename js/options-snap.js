@@ -4,7 +4,8 @@
    The snapshot chain (GitHub Actions, every ~15 min in market hours) publishes
    /data/snap/options-flow.json in the SAME shape as the worker's
    /brain/options-flow, plus unusual contracts, levels and GEX per name, and
-   /data/snap/options-tide.json (the day's running call vs put premium).
+   /data/snap/options-tide.json (the day's running call vs put premium) and
+   /data/snap/chain/SYM.json (each name's chain, refreshed about every 30 min).
    Pages read the snapshot first and fall back to the worker. NEVER fabricates:
    missing or stale files come back as null and the page says so.
    =========================================== */
@@ -33,11 +34,29 @@
     return (j && j.ok && Array.isArray(j.flows) && j.flows.length) ? withAge(j) : null;
   }
   async function tide() { return withAge(await getJson('/data/snap/options-tide.json')); }
+  // Per-name chain (/data/snap/chain/SYM.json, compact rows) expanded to the worker's
+  // /brain/options-chain contract shape: {type:'call'|'put', strike, expiration, bid, ask, mid, iv, delta, gamma, theta, oi, volume}.
+  function expandChain(j) {
+    if (!j || !j.ok || !Array.isArray(j.rows) || !Array.isArray(j.cols)) return null;
+    var ix = {}; j.cols.forEach(function (c, i) { ix[c] = i; });
+    var contracts = j.rows.map(function (r) {
+      var bid = r[ix.bid], ask = r[ix.ask], last = r[ix.last];
+      var mid = (bid != null && ask != null && ask > 0 && ask >= bid) ? (bid + ask) / 2 : (last > 0 ? last : null);
+      return { type: r[ix.t] === 'C' ? 'call' : 'put', strike: r[ix.k], expiration: r[ix.exp], bid: bid, ask: ask, last: last, mid: mid,
+        iv: r[ix.iv], oi: r[ix.oi] || 0, volume: r[ix.vol] || 0, delta: r[ix.delta], gamma: r[ix.gamma], theta: r[ix.theta] };
+    });
+    return { ok: true, sym: j.sym, spot: j.spot, updatedAt: j.updatedAt, provider: j.provider, oiSource: j.oiSource,
+      delayedMin: j.delayedMin || 15, via: 'snapshot', contracts: contracts };
+  }
+  async function chain(sym) {
+    if (!/^[A-Z]{1,6}$/.test(String(sym || ''))) return null;
+    return withAge(expandChain(await getJson('/data/snap/chain/' + sym + '.json')));
+  }
   function asOf(j) {
     if (!j || !j.updatedAt) return '';
     try {
       return new Date(j.updatedAt).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ' ET';
     } catch (e) { return ''; }
   }
-  window.OptionsSnap = { flow: flow, tide: tide, asOf: asOf };
+  window.OptionsSnap = { flow: flow, tide: tide, chain: chain, expandChain: expandChain, asOf: asOf };
 })();
