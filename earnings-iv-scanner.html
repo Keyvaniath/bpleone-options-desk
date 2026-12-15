@@ -27,6 +27,13 @@
 .ivs-moves > div { width:7px; }
 .ivs-note { font-size:12px; color:var(--text-muted); line-height:1.6; }
 .ivs-filters .btn { padding:4px 10px; font-size:11px; }
+.ivs-bar { display:flex; height:6px; border-radius:3px; overflow:hidden; background:var(--bg-elevated); min-width:80px; margin-top:4px; }
+.ivs-bar > div { height:100%; }
+.ivs-ef { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; }
+.ivs-ef-card { border:1px solid var(--border); border-radius:8px; padding:12px; }
+.ivs-ef-card table { width:100%; border-collapse:collapse; font-size:11px; font-family:var(--font-mono); margin-top:8px; }
+.ivs-ef-card td, .ivs-ef-card th { padding:4px 6px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+.ivs-ef-card th { font-size:9px; color:var(--text-muted); font-weight:800; }
 </style>
 </head>
 <body>
@@ -73,10 +80,17 @@
           <th data-sort="hitRate">BEAT IMPLIED</th>
           <th data-sort="crushPct">IV NOW → AFTER</th>
           <th data-sort="ratio">READ</th>
+          <th data-sort="flowTotal">FLOW INTO REPORT</th>
         </tr></thead>
-        <tbody id="rows"><tr><td colspan="8" class="ivs-note">Loading…</td></tr></tbody>
+        <tbody id="rows"><tr><td colspan="9" class="ivs-note">Loading…</td></tr></tbody>
       </table>
     </div>
+  </div>
+
+  <div class="card mt-24" id="efCard">
+    <div class="card-header"><div class="card-title">🔥 Earnings week flow</div><span class="ivs-note" id="efAsOf"></span></div>
+    <div class="ivs-note" id="efNote">Loading today's option activity into each report…</div>
+    <div class="ivs-ef" id="efGrid" style="margin-top:12px;"></div>
   </div>
 
   <div class="card mt-24" id="trackCard">
@@ -112,7 +126,43 @@ buildNav('earnings-iv-scanner');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (v, d, suf) => v == null ? '—' : (+v).toFixed(d) + (suf || '');
   const TIMING = { bmo: 'before open', amc: 'after close', unknown: 'time n/a' };
-  let all = [], win = 7, readFilter = null, sortKey = 'date', sortDir = 1, meta = {};
+  let all = [], win = 7, readFilter = null, sortKey = 'date', sortDir = 1, meta = {}, ef = {}, efData = null, efTried = false;
+  const money = v => v == null ? '—' : (v >= 1e9 ? '$' + (v / 1e9).toFixed(1) + 'B' : v >= 1e6 ? '$' + (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? '$' + Math.round(v / 1e3) + 'K' : '$' + Math.round(v));
+  const LEAN = { calls: 'Calls heavy', puts: 'Puts heavy', mixed: 'Mixed' };
+  function flowCell(sym) {
+    const e = ef[sym];
+    if (!efData) return '<span class="ivs-note">—</span>';
+    if (!e || e.status !== 'ok') return '<span class="ivs-note">' + (e && e.status === 'no-window' ? 'no expiry after report' : 'no chain yet') + '</span>';
+    if (!e.totalDollar) return '<span class="ivs-note">no trades yet today</span>';
+    const c = e.callDollar / e.totalDollar * 100;
+    return money(e.totalDollar) + ' · <span style="color:' + (e.lean === 'calls' ? 'var(--green)' : e.lean === 'puts' ? 'var(--red)' : 'var(--text-secondary)') + ';">' + esc(LEAN[e.lean] || '') + '</span>'
+      + '<div class="ivs-bar" title="calls ' + money(e.callDollar) + ' · puts ' + money(e.putDollar) + '"><div style="width:' + c.toFixed(0) + '%;background:var(--green);"></div><div style="width:' + (100 - c).toFixed(0) + '%;background:var(--red);"></div></div>'
+      + '<div class="ivs-note">' + e.unusual + ' unusual' + (e.shareOfDay != null ? ' · ' + e.shareOfDay + '% of today' : '') + '</div>';
+  }
+  function paintFlow() {
+    const grid = document.getElementById('efGrid'), note = document.getElementById('efNote');
+    if (!efData && !efTried) return;
+    if (!efData) { note.textContent = 'No earnings flow published yet. It updates about every 15 minutes while the market is open.'; grid.innerHTML = ''; return; }
+    const shown = new Set(all.filter(r => { const d = daysTo(r.date); return d >= 0 && d <= win; }).map(r => r.sym));
+    const names = (efData.names || []).filter(n => n.status === 'ok' && shown.has(n.sym) && n.totalDollar > 0);
+    names.sort((a, b) => (b.unusualRows || []).reduce((s, u) => s + u.prem, 0) - (a.unusualRows || []).reduce((s, u) => s + u.prem, 0) || b.totalDollar - a.totalDollar);
+    note.textContent = 'Option premium traded today in contracts that expire after each report (out to ' + (efData.windowDays || 21)
+      + ' days), and the biggest contracts where today\'s volume is above open interest: new positions sized before the number. '
+      + 'Free ~15-minute delayed chains, so a daily total, not a trade tape: it cannot tell a buyer from a seller. Informational only, not advice.';
+    if (!names.length) { grid.innerHTML = '<div class="ivs-note">No option trades yet today in the report window for names shown above.</div>'; return; }
+    grid.innerHTML = names.map(n => '<div class="ivs-ef-card">'
+      + '<div style="display:flex;justify-content:space-between;align-items:baseline;"><a href="ticker.html?sym=' + encodeURIComponent(n.sym) + '"><strong>' + esc(n.sym) + '</strong></a>'
+      + '<span class="ivs-note">reports ' + esc(n.date) + ' ' + esc(TIMING[n.timing] || '') + '</span></div>'
+      + '<div class="mono" style="font-size:12px;margin-top:6px;"><span class="green-text">calls ' + money(n.callDollar) + '</span> · <span class="red-text">puts ' + money(n.putDollar) + '</span>'
+      + (n.impliedPct != null ? ' · implied ±' + fmt(n.impliedPct, 1, '%') : '') + '</div>'
+      + ((n.unusualRows || []).length
+        ? '<table><thead><tr><th>CONTRACT</th><th>VOL / OI</th><th>PREMIUM</th><th>OTM</th></tr></thead><tbody>'
+          + n.unusualRows.map(u => '<tr><td style="color:' + (u.t === 'C' ? 'var(--green)' : 'var(--red)') + ';">$' + esc(u.k) + ' ' + (u.t === 'C' ? 'call' : 'put') + ' ' + esc(u.exp.slice(5)) + '</td>'
+            + '<td>' + esc(u.vol) + ' / ' + esc(u.oi) + '</td><td>' + money(u.prem) + '</td><td>' + (u.otm == null ? '—' : fmt(u.otm, 1, '%')) + '</td></tr>').join('')
+          + '</tbody></table>'
+        : '<div class="ivs-note" style="margin-top:8px;">No single contract above open interest with $50K+ premium yet.</div>')
+      + '</div>').join('');
+  }
 
   function daysTo(iso) {
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -143,7 +193,8 @@ buildNav('earnings-iv-scanner');
     const cr = inWin.map(r => r.crushPct).filter(v => v != null).sort((a, b) => a - b);
     document.getElementById('kpiCrush').textContent = cr.length ? '−' + cr[cr.length >> 1].toFixed(0) + '%' : '--';
     const body = document.getElementById('rows');
-    if (!rows.length) { body.innerHTML = '<tr><td colspan="8" class="ivs-note">No tracked names report in this window.</td></tr>'; return; }
+    paintFlow();
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="9" class="ivs-note">No tracked names report in this window.</td></tr>'; return; }
     body.innerHTML = rows.map(r => '<tr>'
       + '<td><a href="ticker.html?sym=' + encodeURIComponent(r.sym) + '"><strong>' + esc(r.sym) + '</strong></a><div class="ivs-note">$' + fmt(r.spot, 2) + '</div></td>'
       + '<td>' + esc(r.date) + '<div class="ivs-note">' + esc(TIMING[r.timing] || '') + ' · ' + daysTo(r.date) + 'd</div></td>'
@@ -153,8 +204,10 @@ buildNav('earnings-iv-scanner');
       + '<td>' + (r.hitRate == null ? '—' : r.hitRate + '%') + '</td>'
       + '<td>' + fmt(r.ivNow, 0, '%') + ' → ' + fmt(r.ivAfter, 0, '%') + (r.crushPct != null ? '<div class="ivs-note">−' + fmt(r.crushPct, 0, '%') + ' est.</div>' : '') + '</td>'
       + '<td><span class="ivs-pill ivs-' + esc(r.read) + '">' + esc(r.readLabel) + '</span>' + (r.ratio != null ? '<div class="ivs-note">' + fmt(r.ratio, 2) + '× median</div>' : '') + '</td>'
+      + '<td>' + flowCell(r.sym) + '</td>'
       + '</tr>').join('');
   }
+  function attachFlow() { all.forEach(r => { const e = ef[r.sym]; r.flowTotal = e && e.status === 'ok' ? e.totalDollar : null; }); }
   document.querySelectorAll('[data-win]').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('[data-win]').forEach(x => x.classList.remove('btn-active'));
     b.classList.add('btn-active'); win = +b.dataset.win; paint();
@@ -184,9 +237,16 @@ buildNav('earnings-iv-scanner');
       + '</tr>').join('');
     document.getElementById('trackWrap').style.display = '';
   }
+  fetch('data/snap/earnings-flow.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => {
+    efTried = true;
+    if (!d || !Array.isArray(d.names)) { paintFlow(); return; }
+    efData = d; ef = {}; d.names.forEach(n => { ef[n.sym] = n; });
+    if (d.updatedAt) document.getElementById('efAsOf').textContent = 'as of ' + new Date(d.updatedAt).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET';
+    attachFlow(); if (all.length) paint(); else paintFlow();
+  }).catch(() => { efTried = true; paintFlow(); });
   fetch('data/iv-crush-history.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(paintTrack).catch(() => {});
   fetch('data/iv-crush.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
-    meta = d; all = d.rows || [];
+    meta = d; all = d.rows || []; attachFlow();
     const when = d.fetchedAt ? new Date(d.fetchedAt).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : 'unknown time';
     document.getElementById('asOf').textContent = 'snapshot ' + when;
     document.getElementById('srcNote').textContent = 'Source: ' + (d.source || 'Yahoo Finance') + '. Snapshot taken ' + when + ' across '
@@ -194,7 +254,7 @@ buildNav('earnings-iv-scanner');
     paint();
   }).catch(() => {
     document.getElementById('asOf').textContent = 'no snapshot yet';
-    document.getElementById('rows').innerHTML = '<tr><td colspan="8" class="ivs-note">The first snapshot has not been published yet. It refreshes twice each weekday.</td></tr>';
+    document.getElementById('rows').innerHTML = '<tr><td colspan="9" class="ivs-note">The first snapshot has not been published yet. It refreshes twice each weekday.</td></tr>';
   });
 })();
 </script>

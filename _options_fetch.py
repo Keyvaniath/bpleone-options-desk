@@ -15,6 +15,9 @@ BASKET = ["SPY", "QQQ", "IWM", "NVDA", "TSLA", "AAPL", "META", "AMZN", "AMD",
 MAX_DTE = 60
 MAX_EXPIRIES = 10
 BUDGET_SEC = 360  # stay well inside the 15-minute chain
+EARNINGS_FILE = "data/iv-crush.json"  # the earnings scanner's list (iv-crush.yml)
+MAX_EARNINGS_EXTRA = 8   # names reporting soon that are not in BASKET, fetched after it
+EARNINGS_MAX_DAYS = 10
 
 
 def num(x):
@@ -74,12 +77,44 @@ def overlay_oi(contracts, oi_map):
     return hit
 
 
+def earnings_names(rows, basket=BASKET, limit=MAX_EARNINGS_EXTRA, max_days=EARNINGS_MAX_DAYS):
+    """Names from the earnings scanner that report within max_days and are not already in the basket.
+
+    Soonest first, at most `limit`. Their chains feed only data/snap/earnings-flow.json
+    (_earnings_flow.js); the main flow snapshot stays on the basket.
+    """
+    seen, out = set(basket), []
+    ok = [r for r in rows or [] if isinstance(r, dict) and r.get("sym") and isinstance(r.get("days"), (int, float))
+          and 0 <= r["days"] <= max_days]
+    for r in sorted(ok, key=lambda r: (r["days"], r["sym"])):
+        sym = str(r["sym"]).upper()
+        if sym in seen or not re.fullmatch(r"[A-Z][A-Z.\-]{0,9}", sym):
+            continue
+        seen.add(sym)
+        out.append(sym)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def read_earnings_names(path=EARNINGS_FILE):
+    try:
+        with open(path) as f:
+            return earnings_names((json.load(f) or {}).get("rows"))
+    except Exception as err:  # no scanner file: basket only
+        print(f"[options-fetch] earnings list skipped ({err})")
+        return []
+
+
 def main(out):
     import yfinance as yf  # imported here so the file can be read without it
     t0 = time.time()
     now = time.time()
     chains = []
-    for sym in BASKET:
+    extra = read_earnings_names()
+    if extra:
+        print(f"[options-fetch] earnings names added: {' '.join(extra)}")
+    for sym in BASKET + extra:
         if time.time() - t0 > BUDGET_SEC:
             print(f"[options-fetch] time budget used, stopping before {sym}")
             break
@@ -121,7 +156,8 @@ def main(out):
                     print(f"[options-fetch] {sym}: Nasdaq open interest for {hit}/{len(contracts)} contracts")
                 except Exception as err:  # Yahoo's OI stays if Nasdaq is down
                     print(f"[options-fetch] {sym}: Nasdaq OI skipped ({err})")
-                chains.append({"sym": sym, "spot": spot, "contracts": contracts, "source": "yahoo", "oiSource": oi_src})
+                chains.append({"sym": sym, "spot": spot, "contracts": contracts, "source": "yahoo", "oiSource": oi_src,
+                               "earningsOnly": sym not in BASKET})
                 print(f"[options-fetch] {sym}: {len(contracts)} contracts, {len(pick)} expiries, spot {spot}")
             else:
                 print(f"[options-fetch] {sym}: no chain")

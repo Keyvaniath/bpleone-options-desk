@@ -490,6 +490,11 @@ async function fetchAll(nowMs, log) {
 
 function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } }
 
+function basketOnly(results) {
+  const set = new Set(BASKET);
+  return (results || []).filter(r => r && set.has(r.sym) && !r.earningsOnly);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const dry = args.includes('--dry');
@@ -505,6 +510,8 @@ async function main() {
     log('read ' + results.length + ' chains from ' + args[fromIdx + 1]);
   }
   if (!results || !results.length) results = await fetchAll(now, log);
+  // Earnings-only names (added by _options_fetch.py for _earnings_flow.js) stay out of the basket snapshot.
+  results = basketOnly(results);
   const flowFile = path.join(outDir, 'options-flow.json');
   const tideFile = path.join(outDir, 'options-tide.json');
   const snap = buildSnapshot(results, now, readJson(flowFile));
@@ -534,5 +541,5 @@ async function main() {
   log('chain files written: ' + wrote + ' (' + bytes + ' bytes)');
 }
 
-module.exports = { BASKET, buildChainFile, chainFileText, chainDue, bsTheta, parseOcc, bsGamma, bsDelta, bsVanna, bsCharm, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
+module.exports = { BASKET, basketOnly, buildChainFile, chainFileText, chainDue, bsTheta, parseOcc, bsGamma, bsDelta, bsVanna, bsCharm, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
 if (require.main === module) main().catch(e => { console.log('[options-snapshot] failed: ' + (e && e.message)); process.exitCode = 0; });
