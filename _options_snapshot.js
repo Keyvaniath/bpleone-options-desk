@@ -259,7 +259,7 @@ function buildSnapshot(results, nowMs, prev) {
     const s = summarize(r.sym, r.spot, r.contracts, nowMs);
     if (!s.flow.totalDollar && !s.flow.callOI) continue;
     sources.add(r.source);
-    flows.push(s.flow); detail[r.sym] = Object.assign({ source: r.source }, s.detail);
+    flows.push(s.flow); detail[r.sym] = Object.assign({ source: r.source, oiSource: r.oiSource || r.source }, s.detail);
     aggCall += s.flow.callDollar; aggPut += s.flow.putDollar; aggUnusual += s.flow.unusual;
     unusual = unusual.concat(s.unusualRows);
   }
@@ -319,7 +319,7 @@ function buildSnapshot(results, nowMs, prev) {
     unusualContracts: unusual,
     prevDay,
     oiFollowThrough: followThrough,
-    note: 'Daily options activity from free ~15-min delayed chains (CBOE or Yahoo), published every ~15 min in market hours. $-flow = volume x mid x 100. Unusual = volume above open interest. Contracts more than 10% in the money are left out. Not a trade tape: no sweeps, blocks, dark-pool prints or buy/sell side. GEX is an estimate (dealers long calls, short puts).'
+    note: 'Daily options activity from free ~15-min delayed chains (CBOE or Yahoo), published every ~15 min in market hours. $-flow = volume x mid x 100. Unusual = volume above open interest (open interest from Nasdaq where it has the contract, else the chain). Contracts more than 10% in the money are left out. Not a trade tape: no sweeps, blocks, dark-pool prints or buy/sell side. GEX is an estimate (dealers long calls, short puts).'
   };
 }
 

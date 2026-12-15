@@ -2,10 +2,11 @@
 
 Called by the snapshot chain before `node _options_snapshot.js --from FILE`.
 Writes {"fetchedAt": ms, "source": "yahoo", "chains": [{sym, spot, contracts:[...]}]}.
-Only fetches; all analytics live in _options_snapshot.js (unit-tested).
+Open interest comes from Nasdaq's free chain where it has the contract (Yahoo's
+OI can lag a session); Yahoo's value stays otherwise. Only fetches; all analytics live in _options_snapshot.js (unit-tested).
 Usage: python -I _options_fetch.py OUT.json
 """
-import json, math, sys, time
+import json, math, re, sys, time, urllib.request
 
 BASKET = ["SPY", "QQQ", "IWM", "NVDA", "TSLA", "AAPL", "META", "AMZN", "AMD",
           "MSFT", "GOOGL", "PLTR", "COIN", "NFLX", "AVGO"]
@@ -20,6 +21,55 @@ def num(x):
         return f if math.isfinite(f) else None
     except (TypeError, ValueError):
         return None
+
+
+ETFS = {"SPY", "QQQ", "IWM"}
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+OCC_TAIL = re.compile(r"(\d{6})([cp])(\d{8})$")
+
+
+def parse_nasdaq_oi(rows):
+    """Nasdaq option-chain rows -> {(exp 'YYYY-MM-DD', 'C'|'P', strike): open interest}.
+
+    Each strike row carries both sides (c_Openinterest, p_Openinterest); the expiry
+    and strike come from the OCC tail of drillDownURL (e.g. spy---261216c00690000).
+    Rows with "--" open interest are skipped so Yahoo's value stays.
+    """
+    out = {}
+    for r in rows or []:
+        m = OCC_TAIL.search((r.get("drillDownURL") or "").lower())
+        if not m:
+            continue
+        ymd, _, k = m.groups()
+        exp = "20%s-%s-%s" % (ymd[:2], ymd[2:4], ymd[4:])
+        strike = int(k) / 1000
+        for side, key in (("C", "c_Openinterest"), ("P", "p_Openinterest")):
+            v = num(str(r.get(key) or "").replace(",", ""))
+            if v is not None:
+                out[(exp, side, strike)] = v
+    return out
+
+
+def nasdaq_oi(sym, first_exp, last_exp):
+    """Open interest by contract from Nasdaq's free chain (second source; Yahoo's OI can lag a day)."""
+    url = ("https://api.nasdaq.com/api/quote/%s/option-chain?assetclass=%s&limit=6000&fromdate=%s&todate=%s"
+           "&excode=oprac&callput=callput&money=all&type=all") % (sym, "etf" if sym in ETFS else "stocks", first_exp, last_exp)
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        j = json.load(r)
+    return parse_nasdaq_oi((((j or {}).get("data") or {}).get("table") or {}).get("rows"))
+
+
+def overlay_oi(contracts, oi_map):
+    """Use Nasdaq's open interest where it has the contract; returns how many were replaced."""
+    hit = 0
+    for c in contracts:
+        v = oi_map.get((c["exp"], c["type"], c["strike"]))
+        if v is not None:
+            c["oiYahoo"] = c["oi"]
+            c["oi"] = v
+            hit += 1
+    return hit
 
 
 def main(out):
@@ -60,8 +110,16 @@ def main(out):
                             "oi": num(r.openInterest) or 0, "volume": num(r.volume) or 0,
                         })
                 time.sleep(0.1)
+            oi_src = "yahoo"
             if spot and contracts:
-                chains.append({"sym": sym, "spot": spot, "contracts": contracts, "source": "yahoo"})
+                try:
+                    hit = overlay_oi(contracts, nasdaq_oi(sym, min(pick), max(pick)))
+                    if hit >= len(contracts) * 0.5:
+                        oi_src = "nasdaq"
+                    print(f"[options-fetch] {sym}: Nasdaq open interest for {hit}/{len(contracts)} contracts")
+                except Exception as err:  # Yahoo's OI stays if Nasdaq is down
+                    print(f"[options-fetch] {sym}: Nasdaq OI skipped ({err})")
+                chains.append({"sym": sym, "spot": spot, "contracts": contracts, "source": "yahoo", "oiSource": oi_src})
                 print(f"[options-fetch] {sym}: {len(contracts)} contracts, {len(pick)} expiries, spot {spot}")
             else:
                 print(f"[options-fetch] {sym}: no chain")
