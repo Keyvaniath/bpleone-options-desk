@@ -56,5 +56,31 @@ ok(near(r.crushPct, (1 - 0.45 / 0.71) * 100, 0.1) && r.ivNow === 71 && r.ivAfter
 const out = m.build({ fetchedAt: 0, names: [name, { sym: 'BAD' }] }, '2027-01-26');
 ok(out.rows.length === 1 && out.ok, 'build skips names without a report date');
 
+// ---- grading ----
+const row = (sym, date, timing, impliedPct, read) => ({ sym, date, timing, impliedPct, read, readLabel: read, ratio: 1, spot: 100 });
+ok(m.preReport(row('A', '2027-01-29', 'amc', 5), '2027-01-29'), 'after-close report: report-day snapshot is still before it');
+ok(!m.preReport(row('A', '2027-01-29', 'bmo', 5), '2027-01-29'), 'before-open report: report-day snapshot is after it');
+let h = m.updateHistory({}, [row('A', '2027-01-29', 'amc', 5, 'rich'), row('B', '2027-01-28', 'bmo', 6, 'cheap')], [], '2027-01-27', 't1');
+ok(h.pending.length === 2 && h.graded.length === 0, 'upcoming reports go to pending');
+h = m.updateHistory(h, [row('A', '2027-01-29', 'amc', 5.5, 'rich')], [], '2027-01-28', 't2');
+ok(h.pending.find(p => p.sym === 'A').impliedPct === 5.5, 'later pre-report snapshot replaces the earlier one');
+const grading = [
+  { sym: 'A', closes: [{ d: '2027-01-28', c: 100 }, { d: '2027-01-29', c: 100 }, { d: '2027-02-01', c: 103 }, { d: '2027-02-02', c: 999 }] },
+  { sym: 'B', closes: [{ d: '2027-01-27', c: 50 }, { d: '2027-01-28', c: 46 }] },
+];
+// on Feb 1 the Feb 1 bar is still trading: A (after close Jan 29) waits, B (before open Jan 28) grades
+h = m.updateHistory(h, [], grading, '2027-02-01', 't3');
+ok(h.graded.length === 1 && h.graded[0].sym === 'B' && h.graded[0].actualPct === -8 && !h.graded[0].inside, 'B graded: fell 8% vs 6% implied');
+ok(h.pending.length === 1 && h.pending[0].sym === 'A', 'A waits for a finished next-session close');
+h = m.updateHistory(h, [], grading, '2027-02-02', 't4');
+ok(h.graded.length === 2 && h.graded.find(g => g.sym === 'A').actualPct === 3 && h.graded.find(g => g.sym === 'A').inside, 'A graded on the finished Feb 1 close: +3% inside 5.5%');
+ok(h.pending.length === 0, 'nothing left pending');
+h = m.updateHistory(h, [row('A', '2027-01-29', 'amc', 9, 'rich')], [], '2027-01-28', 't5');
+ok(!h.pending.length, 'a graded report is not re-opened');
+let stale = m.updateHistory({ pending: [{ sym: 'C', date: '2027-01-01', timing: 'bmo', impliedPct: 4 }] }, [], [], '2027-01-12', 't');
+ok(!stale.pending.length && !stale.graded.length, 'no data 10+ days after the report: dropped, not guessed');
+const tr = m.trackRecord(h.graded);
+ok(tr.all.n === 2 && tr.all.insidePct === 50 && tr.byRead.rich.n === 1 && tr.byRead.rich.insidePct === 100 && tr.byRead.cheap.insidePct === 0, 'track record by read');
+
 if (fails) { console.log(fails + ' failing'); process.exit(1); }
 console.log('iv crush: all checks pass');
