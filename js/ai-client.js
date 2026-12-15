@@ -90,7 +90,7 @@ const AIClient = (function() {
       '',
       'ROUTING HINTS — if the user asks about something with a dedicated page, mention it:',
       '- Options flow → options-flow.html',
-      '- Greeks/gamma → gex.html',
+      '- Greeks/gamma → gex-pro.html',
       '- Earnings → earnings-calendar.html',
       '- Sizing math → position-sizing.html',
       '- Portfolio risk → risk-dashboard.html',
