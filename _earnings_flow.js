@@ -71,11 +71,12 @@ function condorIdea(row, chain) {
   const credit = midOf(sC) + midOf(sP) - midOf(lC) - midOf(lP);
   const width = Math.max(lC.strike - sC.strike, sP.strike - lP.strike);
   if (!(credit > 0) || !(credit < width)) return { status: 'no-credit' };
+  const cr = r2(credit);   // every figure below derives from the credit as shown, so they agree to the cent
   const idea = {
     status: 'ok', kind: 'iron-condor', expiry: row.expiry,
     shortPut: sP.strike, longPut: lP.strike, shortCall: sC.strike, longCall: lC.strike,
-    credit: r2(credit), width: r2(width), maxLoss: r2(width - credit),
-    breakevenLow: r2(sP.strike - credit), breakevenHigh: r2(sC.strike + credit)
+    credit: cr, width: r2(width), maxLoss: r2(width - cr),
+    breakevenLow: r2(sP.strike - cr), breakevenHigh: r2(sC.strike + cr)
   };
   const moves = (row.pastMoves || []).map(p => p && Number.isFinite(p.move) ? p.move : null).filter(m => m != null);
   if (moves.length) {
@@ -84,9 +85,9 @@ function condorIdea(row, chain) {
       n: pays.length,
       wins: pays.filter(x => x > 0).length,
       avg: r2(pays.reduce((a, b) => a + b, 0) / pays.length),
-      worst: r2(Math.min(...pays)),
+      worst: -r2(-Math.min(...pays)),   // round a loss away from zero so a max-loss hit matches maxLoss to the cent
       best: r2(Math.max(...pays)),
-      maxLossHits: pays.filter(x => x <= -idea.maxLoss + 0.005).length
+      maxLossHits: pays.filter(x => x <= cr - width + 1e-9).length
     };
   }
   return idea;

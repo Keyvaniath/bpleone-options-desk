@@ -27,6 +27,10 @@ const oneSided = { sym: 'XYZ', spot: 100, contracts: chain.contracts.map(c => Ob
 ok(E.condorIdea(row, oneSided).status === 'no-quotes', 'stale last trades are never used for a credit');
 const noPast = E.condorIdea(Object.assign({}, row, { pastMoves: [] }), chain);
 ok(noPast.status === 'ok' && !noPast.past, 'no past record without past moves');
+// A half-cent credit must not make a max-loss report look slightly better than the max loss
+const halfCent = { sym: 'XYZ', spot: 100, contracts: chain.contracts.map(c => c.type === 'C' && c.strike === 110 ? Object.assign({}, c, { bid: 2.0, ask: 2.21 }) : c) };
+const h = E.condorIdea(row, halfCent);
+ok(h.status === 'ok' && h.past.maxLossHits === 1 && near(h.past.worst, -h.maxLoss), 'a max-loss report shows the same figure as the max loss');
 // Flows through build()
 const out = E.build({ fetchedAt: 0, chains: [chain] }, { rows: [row] }, Date.parse('2026-12-15T19:00:00Z'));
 ok(out.names[0].idea && out.names[0].idea.status === 'ok' && out.names[0].ratio === 1.6, 'build() carries the idea and ratio');
