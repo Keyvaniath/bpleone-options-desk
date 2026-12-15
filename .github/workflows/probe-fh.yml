@@ -1,0 +1,32 @@
+name: Flow by day probe (temporary, branch test)
+on:
+  push:
+    branches: [flow/history]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Look for empty or broken sections
+        continue-on-error: true
+        run: |
+          sed -i "s#const EDGE = .*#const EDGE = '$(which google-chrome)';#" _sweep/page-sweep.js
+          sed -i "s#const CT = { '.html'#const CT = { '.json': 'application/json', '.html'#" _sweep/page-sweep.js
+          cat > /tmp/peek.js <<'JS'
+          (() => {
+            const c = document.getElementById('fh-card'); if (!c) return { card: null };
+            const sel = document.getElementById('fhSym'); const cv = document.getElementById('fhChart');
+            return { opts: sel ? sel.options.length : 0, sym: sel && sel.value, meta: document.getElementById('fh-meta').innerText, sum: document.getElementById('fh-sum').innerText,
+              body: document.getElementById('fh-body').innerText.replace(/\s+/g, ' ').slice(0, 500), canvasH: cv ? cv.getBoundingClientRect().height : 0,
+              cardW: c.getBoundingClientRect().width, pageW: document.documentElement.scrollWidth, vw: innerWidth };
+          })()
+          JS
+          TABS=1 PROBE=/tmp/peek.js DESKTOP=1 SETTLE=12000 node _sweep/page-sweep.js . /tmp/d.json options-flow || true
+          TABS=1 PROBE=/tmp/peek.js VW=390 SETTLE=12000 node _sweep/page-sweep.js . /tmp/m.json options-flow || true
+          echo "== desktop"; cat /tmp/d.json | tr -d '\n' | head -c 6000; echo
+          echo "== phone"; cat /tmp/m.json | tr -d '\n' | head -c 6000; echo
