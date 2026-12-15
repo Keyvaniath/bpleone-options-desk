@@ -96,6 +96,15 @@
       <div style="height:280px;"><canvas id="termChart"></canvas></div>
     </div>
   </div>
+  <!-- IV rank board (12/15): one IV30 reading per name per day from the snapshot; history starts 12/15/2026 -->
+  <div class="chart-card" style="margin-top:14px;">
+    <div style="font-weight:700;font-size:14px;margin-bottom:4px;">📏 IV rank board</div>
+    <div id="ivRankNote" style="font-size:12px;color:var(--text-muted);line-height:1.55;margin-bottom:8px;">Loading…</div>
+    <div style="overflow-x:auto;"><table class="data-table" style="width:100%;font-size:12.5px;">
+      <thead><tr><th style="text-align:left;">Name</th><th>IV (30d)</th><th>Low – high so far</th><th>IV rank</th><th>IV percentile</th><th>Days</th></tr></thead>
+      <tbody id="ivRankBody"></tbody>
+    </table></div>
+  </div>
 </div>
 
 <div id="site-footer"></div>
@@ -291,7 +300,27 @@
   const params = new URLSearchParams(location.search);
   if (params.has('sym')) document.getElementById('symInput').value = (params.get('sym') || '').toUpperCase();
 
+  // IV rank board: ranks come precomputed in /data/snap/iv-history.json (_iv_history.js, unit-tested).
+  async function ivBoard() {
+    const note = document.getElementById('ivRankNote'), body = document.getElementById('ivRankBody');
+    const h = (typeof OptionsSnap !== 'undefined' && OptionsSnap.ivHistory) ? await OptionsSnap.ivHistory() : null;
+    if (!h) { note.textContent = 'No IV history published yet. The snapshot saves one 30-day implied volatility reading per name each trading day, starting Dec 15, 2026.'; body.innerHTML = ''; return; }
+    const pctf = v => (v * 100).toFixed(1) + '%';
+    const rows = Object.keys(h.ranks).map(s => Object.assign({ sym: s }, h.ranks[s])).filter(r => r && r.iv != null);
+    rows.sort((a, b) => (b.rank == null ? -1 : b.rank) - (a.rank == null ? -1 : a.rank) || b.iv - a.iv);
+    const most = rows.reduce((m, r) => Math.max(m, r.days), 0);
+    note.innerHTML = 'IV rank shows where today\'s 30-day implied volatility sits between its low (0) and high (100) over the last year; IV percentile is the share of earlier days with lower IV. '
+      + 'History started ' + (h.startedOn || 'Dec 15, 2026') + ' because there is no free source of past IV, so ranks stay blank until a name has ' + (h.minDays || 20) + ' days (' + most + ' so far) and only cover the days saved since then. '
+      + 'Saved once a day near the close, last ' + OptionsSnap.asOf(h) + '. Click a name to load its surface.';
+    const cls = r => r.rank == null ? '' : r.rank >= 80 ? 'color:var(--red);' : r.rank <= 20 ? 'color:var(--green);' : '';
+    body.innerHTML = rows.map(r => '<tr><td style="text-align:left;"><a href="#" data-sym="' + r.sym + '" style="color:var(--accent);font-weight:700;">' + r.sym + '</a></td>'
+      + '<td class="mono">' + pctf(r.iv) + '</td><td class="mono">' + pctf(r.lo) + ' – ' + pctf(r.hi) + '</td>'
+      + '<td class="mono" style="' + cls(r) + '">' + (r.rank == null ? '—' : r.rank) + '</td><td class="mono">' + (r.pct == null ? '—' : r.pct + '%') + '</td><td class="mono">' + r.days + '</td></tr>').join('');
+    body.querySelectorAll('a[data-sym]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); document.getElementById('symInput').value = a.dataset.sym; build(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+  }
+
   setTimeout(build, 600);
+  setTimeout(ivBoard, 900);
 })();
 </script>
 <!-- Pass 352: cell text picks dark or light ink for the fill actually drawn (light-theme pale cells read ~2:1). -->

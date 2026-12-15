@@ -1,0 +1,41 @@
+name: IV rank probe (temporary, branch test)
+on:
+  push:
+    branches: [iv/rank]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: node _test_iv_history.js && node _test_options_snapshot.js
+      - run: pip install -q yfinance && python -I _options_fetch.py /tmp/chains.json
+      - run: |
+          node _options_snapshot.js data/snap --from /tmp/chains.json --chain-dir data/snap/chain
+          node _iv_history.js data/snap/options-flow.json data/snap/iv-history.json
+          node _iv_history.js data/snap/options-flow.json data/snap/iv-history.json
+          ls -la data/snap; head -c 1500 data/snap/iv-history.json; echo
+      - name: Sweep IV Skew in headless Chrome
+        continue-on-error: true
+        run: |
+          sed -i "s#const EDGE = .*#const EDGE = '$(which google-chrome)';#" _sweep/page-sweep.js
+          sed -i "s#const CT = { '.html'#const CT = { '.json': 'application/json', '.html'#" _sweep/page-sweep.js
+          cat > /tmp/peek.js <<'JS'
+          (() => {
+            const t = (sel) => { const e = document.querySelector(sel); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 1400) : null; };
+            const canv = [...document.querySelectorAll('canvas')].map(c => c.id + ':' + (window.Chart && Chart.getChart(c) ? 'drawn' : 'empty'));
+            const bad = /\bundefined\b|\bNaN\b|\[object Object\]|Infinity/;
+            const badText = bad.test(document.body.innerText) ? document.body.innerText.match(new RegExp('.{0,60}(' + bad.source + ').{0,60}'))[0] : null;
+            return { badText, status: t('#status'), kpis: t('.kpi-strip'), note: t('#ivRankNote'), board: t('#ivRankBody'), canvases: canv };
+          })()
+          JS
+          VW=390 SETTLE=8000 node _sweep/page-sweep.js . /tmp/sweep-390.json iv-skew strike-chaser || true
+          pkill -f chrome || true; sleep 2
+          TABS=1 PROBE=/tmp/peek.js VW=1280 DESKTOP=1 SETTLE=9000 node _sweep/page-sweep.js . /tmp/peek.json iv-skew || true
+          for f in /tmp/sweep-390.json /tmp/peek.json; do echo "== $f"; [ -f $f ] && cat $f | tr -d '\n' | head -c 9000; echo; done

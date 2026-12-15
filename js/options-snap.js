@@ -33,6 +33,11 @@
     var j = await getJson('/data/snap/options-flow.json');
     return (j && j.ok && Array.isArray(j.flows) && j.flows.length) ? withAge(j) : null;
   }
+  // Daily IV30 history and IV rank per name (written by _iv_history.js once per run; history starts 12/15/2026).
+  async function ivHistory() {
+    var j = await getJson('/data/snap/iv-history.json');
+    return (j && j.ranks && j.updatedAt) ? j : null;
+  }
   async function tide() { return withAge(await getJson('/data/snap/options-tide.json')); }
   // Per-name chain (/data/snap/chain/SYM.json, compact rows) expanded to the worker's
   // /brain/options-chain contract shape: {type:'call'|'put', strike, expiration, bid, ask, mid, iv, delta, gamma, theta, oi, volume}.
@@ -65,5 +70,5 @@
       return new Date(j.updatedAt).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ' ET';
     } catch (e) { return ''; }
   }
-  window.OptionsSnap = { BASKET: BASKET, flow: flow, tide: tide, chain: chain, expandChain: expandChain, asOf: asOf };
+  window.OptionsSnap = { BASKET: BASKET, flow: flow, tide: tide, ivHistory: ivHistory, chain: chain, expandChain: expandChain, asOf: asOf };
 })();
