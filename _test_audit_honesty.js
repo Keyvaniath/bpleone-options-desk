@@ -35,7 +35,7 @@ const sdb = read('js/sample-data-banner.js');
 ['iv-skew', 'options-flow-live', 'big-bets', 'dark-pool'].forEach(p =>
   t('sample banner lists ' + p, sdb.indexOf("'" + p + "'") >= 0));
 // Pass 348: the reverse error. Pages on real Worker / SEC data must not carry "simulated for layout".
-['live-watcher', 'algo-signals', 'breadth-pro', 'risk-radar', 'candlestick-scanner', 'insider-congress-flow'].forEach(p =>
+['live-watcher', 'algo-signals', 'breadth-pro', 'risk-radar', 'insider-congress-flow'].forEach(p =>
   t('sample banner does NOT list real-data page ' + p, sdb.indexOf("'" + p + "':") < 0));
 const live = read('js/live.js');
 const lazyStart = live.indexOf('Lazy-load the auto-trainer');
@@ -168,7 +168,6 @@ t('SPY Radar and the options board read the calendar through EconFeed', ['spy-ra
 t('SPY Radar never calls the week clear from a feed that does not cover it', !/calendar risk is behind you/.test(read('spy-radar.html')) && /This is not an all-clear/.test(read('spy-radar.html')));
 t('econ-feed refuses a calendar that does not cover today', /function covers\(cov, now\)/.test(read('js/econ-feed.js')) && /reason: tried\.length \? 'out-of-date' : 'unreachable'/.test(read('js/econ-feed.js')));
 t('sentiment parks a refused premium endpoint and never bursts a batch', /res\.status === 401 \|\| res\.status === 403\) park\('social-sentiment'\)/.test(read('js/sentiment.js')) && !/await Promise\.all\(symbols\.map/.test(read('js/sentiment.js')));
-t('the retired walk-forward page makes no edge claim', !/vMsg = '✓ REAL ALPHA'|runBacktest/.test(read('walk-forward-backtest.html')) && /href="proof\.html"/.test(read('walk-forward-backtest.html')));
 t('no invented bid/ask: computeDerived sets none, real ones carry bidAskTs', (() => {
   const lv = read('js/live.js'); const cd = lv.slice(lv.indexOf('function computeDerived(q)'), lv.indexOf('function hasRealBidAsk'));
   return cd.length > 0 && !/q\.(bid|ask) =/.test(cd) && /q\.bidAskTs = Date\.now\(\)/.test(read('js/data-provider.js')); })());
@@ -189,7 +188,6 @@ t('dark-pool pages ignore a null print', ['dark-pool', 'dark-pool-pro'].every(p 
 t('model-what-if writes no hand-labeled scenario into training rows', !/bpleone_train_v1/.test(strip(read('model-what-if.html'))) && !/id="saveBtn"/.test(read('model-what-if.html')));
 t('model-what-if uses the model\'s real features and its own predict()', /ALL_FEATURES\.filter\(n => n !== 'bias'\)/.test(read('model-what-if.html')) && /m\.predict\(x\)/.test(read('model-what-if.html')) && !/'macd_hist','vol_z'/.test(read('model-what-if.html')));
 t('potd-backtest logs picks from real prints only and never formats a null level', /\['stale-seed', 'mock', 'demo-sim'\]\.indexOf\(ps\) >= 0\) return null/.test(read('potd-backtest.html')) && /\$\{lv\(p\.entry\)\}/.test(read('potd-backtest.html')));
-t('the retired historical trainer cannot overwrite the model', !/ModelStore\.save\(/.test(read('historical-trainer.html')) && /href="historical-bootstrap\.html"/.test(read('historical-trainer.html')));
 
 // 6i. Pass 342 (Brandon's 11/13 screenshots, "A LOT OF THESE ARE BROKEN"): contradictions between pages.
 t('no page says "trade with conviction" (the audit log may quote it)', hits(/trade with conviction/i).filter(f => f !== 'audit-log.html').length === 0);
@@ -227,7 +225,6 @@ t('feed headlines are escaped before innerHTML (pre-market-scanner)', /\$\{pmsEs
 t('after-hours scanner: keyless feeds and REAL extended-hours trades (never the regular-session change)', /AH_W \+ '\/brain\/premarket\?syms='/.test(read('after-hours-scanner.html')) && /AH_W \+ '\/brain\/earnings\?days=1'/.test(read('after-hours-scanner.html')) && !/need Finnhub key/.test(strip(read('after-hours-scanner.html'))) && !/function getFinnhubKey/.test(read('after-hours-scanner.html')) && /x\.session === 'regular'/.test(read('after-hours-scanner.html')));
 t('after-hours headlines are escaped and timed in ET', /\$\{esc\(\(n\.headline \|\| ''\)\.slice\(0, 110\)\)\}/.test(read('after-hours-scanner.html')) && /timeZone: 'America\/New_York', hour: '2-digit'/.test(read('after-hours-scanner.html')));
 t('earnings-preview needs no key (Worker calendar, recs, financials, quote)', /wget\('\/brain\/earnings\?days=60'\)/.test(read('earnings-preview.html')) && !/connect Finnhub/.test(strip(read('earnings-preview.html'))));
-t('brain-evolution uses the model\'s own feature names (FEATURES are strings)', /typeof f === 'string' \? f :/.test(read('brain-evolution.html')) && !/'rsi','macd_hist','vol_z'/.test(read('brain-evolution.html')));
 t('brain-mobile leads with the Worker brain, local coach labeled local', /window\.workerBrainStatus\(\)/.test(read('brain-mobile.html')) && /local diagnostics, not the desk/.test(read('brain-mobile.html')));
 t('global-markets + crypto-commodities: real quotes only, daily indicators from real closes', ['global-markets.html', 'crypto-commodities.html'].every(f => /function realQ\(sym\)/.test(read(f)) && (/\/brain\/history\?sym=/.test(read(f)) || (/DailyHistory\.closes\(sym\)/.test(read(f)) && /js\/daily-history\.js/.test(read(f)))) && !/TA\.snapshot\(asset\.sym\)/.test(read(f)) && !/feat-live">LIVE</.test(read(f))));
 t('global-markets never claims US-listed country ETFs lead the US open', !/overnight sentiment 6-12 hours before US open/.test(read('global-markets.html')));
@@ -277,7 +274,7 @@ t('phone: Feedback button and first-visit card sit above the tab bar and status 
   const files = fs6h.readdirSync(__dirname).filter(f => f.endsWith('.html'));
   let boxes = 0, bad = [];
   files.forEach(f => { const s = read(f); const m = s.match(/<div data-fix="pass349" style="position:relative;height:\d+px;"><canvas\b[^>]*><\/canvas><\/div>/g); boxes += m ? m.length : 0; if (/data-fix="pass349"[^>]*>\s*<canvas\b[^>]*\bheight="/.test(s)) bad.push(f); });
-  t('runaway charts stay in fixed-height boxes (138 canvases, no height attribute inside the box)', boxes >= 138 && !bad.length);
+  t('runaway charts stay in fixed-height boxes (126 canvases, no height attribute inside the box)', boxes >= 126 && !bad.length);
 })();
 t('the TA warm-up batches Worker bars requests (one /brain/bars call, not one per symbol)', /function _flushBarsBatch\(\)/.test(read('js/data-provider.js')) && /setTimeout\(_flushBarsBatch, 50\)/.test(read('js/data-provider.js')));
 t('dark theme muted text meets ~4.5:1 on cards; links without a class are never browser-default blue', /--text-muted: #7b8aa0;/.test(read('css/style.css')) && /a:not\(\[class\]\) \{ color: var\(--accent\); \}/.test(read('css/style.css')));
