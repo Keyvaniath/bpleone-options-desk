@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Earnings IV Scanner — bpleone / trade</title>
+<meta name="description" content="Upcoming earnings ranked by what options price in versus how far each stock really moved on its last reports, with the expected IV crush.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/style.css?v=v248">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<link rel="canonical" href="https://options.bpleone.com/earnings-iv-scanner.html">
+<style>
+.ivs-table { width:100%; border-collapse:collapse; font-size:12px; }
+.ivs-table th { text-align:left; font-size:9px; letter-spacing:0.5px; color:var(--text-muted); font-weight:800; padding:8px 10px; border-bottom:1px solid var(--border); background:var(--bg-elevated); white-space:nowrap; cursor:pointer; }
+.ivs-table td { padding:9px 10px; border-bottom:1px solid var(--border); white-space:nowrap; font-family:var(--font-mono); }
+.ivs-table tr:hover td { background:var(--bg-elevated); }
+.ivs-wrap { overflow-x:auto; }
+.ivs-pill { display:inline-block; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:700; font-family:var(--font-sans); }
+.ivs-rich { background:var(--red-bg); color:var(--red); }
+.ivs-cheap { background:var(--green-bg); color:var(--green); }
+.ivs-inline { background:var(--bg-elevated); color:var(--text-secondary); }
+.ivs-thin, .ivs-no-quote { background:var(--bg-elevated); color:var(--text-muted); }
+.ivs-moves { display:flex; gap:2px; align-items:flex-end; height:22px; min-width:70px; }
+.ivs-moves > div { width:7px; }
+.ivs-note { font-size:12px; color:var(--text-muted); line-height:1.6; }
+.ivs-filters .btn { padding:4px 10px; font-size:11px; }
+</style>
+</head>
+<body>
+<div id="site-nav"></div>
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">🎯 Earnings IV Scanner</div>
+      <div class="page-subtitle">What options price in for each report vs what the stock really did before · <span id="asOf">loading…</span></div>
+    </div>
+    <div class="flex gap-8 ivs-filters">
+      <button class="btn btn-ghost btn-active" data-win="7">Next 7 days</button>
+      <button class="btn btn-ghost" data-win="14">Next 14 days</button>
+      <button class="btn btn-ghost" data-read="rich">Above history</button>
+      <button class="btn btn-ghost" data-read="cheap">Below history</button>
+    </div>
+  </div>
+
+  <div class="grid grid-4 mb-24">
+    <div class="card"><div class="card-header"><div class="card-title">Reporting</div></div>
+      <div class="mono" style="font-size:26px;font-weight:700;" id="kpiCount">--</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);" id="kpiCountLbl">names in the window</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">Priced above history</div></div>
+      <div class="mono red-text" style="font-size:26px;font-weight:700;" id="kpiRich">--</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);">implied ≥1.25× median past move</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">Priced below history</div></div>
+      <div class="mono green-text" style="font-size:26px;font-weight:700;" id="kpiCheap">--</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);">implied ≤0.8× median past move</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">Median est. IV crush</div></div>
+      <div class="mono" style="font-size:26px;font-weight:700;color:var(--yellow);" id="kpiCrush">--</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);">front IV vs a later expiry</div></div>
+  </div>
+
+  <div class="card" style="padding:0;">
+    <div class="ivs-wrap">
+      <table class="ivs-table">
+        <thead><tr>
+          <th data-sort="sym">SYM</th>
+          <th data-sort="date">REPORTS</th>
+          <th data-sort="impliedPct">IMPLIED MOVE</th>
+          <th data-sort="medianMove">PAST MOVES (MEDIAN)</th>
+          <th>LAST 8</th>
+          <th data-sort="hitRate">BEAT IMPLIED</th>
+          <th data-sort="crushPct">IV NOW → AFTER</th>
+          <th data-sort="ratio">READ</th>
+        </tr></thead>
+        <tbody id="rows"><tr><td colspan="8" class="ivs-note">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card mt-24">
+    <div class="card-header"><div class="card-title">How to read it</div></div>
+    <div class="grid grid-3" style="gap:20px;">
+      <div class="ivs-note"><strong style="color:var(--text-primary);">Implied move</strong> is the at-the-money straddle (call + put) for the first expiry after the report, divided by the stock price. It is what the options market is paying for the move.</div>
+      <div class="ivs-note"><strong style="color:var(--text-primary);">Past moves</strong> are the stock's real close-to-close reactions on its last 8 report dates, timed to the report (before the open or after the close). <em>Beat implied</em> is how often a past move was bigger than today's implied move.</div>
+      <div class="ivs-note"><strong style="color:var(--text-primary);">IV now → after</strong> compares the report expiry's IV with an expiry 20+ days later, a rough guide to where IV settles once the report is out. It is an estimate, not a forecast, and none of this is a trade recommendation.</div>
+    </div>
+    <div class="ivs-note" style="margin-top:14px;" id="srcNote"></div>
+  </div>
+</div>
+<div id="site-footer"></div>
+<script src="js/data-provider.js?v=v248"></script>
+<script src="js/ai-client.js?v=v248"></script>
+<script src="js/app.js?v=v248"></script>
+<script src="js/notify.js?v=v248"></script>
+<script src="js/live.js?v=v248"></script>
+<script>
+buildNav('earnings-iv-scanner');
+(function () {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (v, d, suf) => v == null ? '—' : (+v).toFixed(d) + (suf || '');
+  const TIMING = { bmo: 'before open', amc: 'after close', unknown: 'time n/a' };
+  let all = [], win = 7, readFilter = null, sortKey = 'date', sortDir = 1, meta = {};
+
+  function daysTo(iso) {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    return Math.round((Date.parse(iso) - Date.parse(today)) / 86400000);
+  }
+  function moveBars(r) {
+    if (!r.pastMoves || !r.pastMoves.length) return '<span class="ivs-note">—</span>';
+    const max = Math.max(r.impliedPct || 0, ...r.pastMoves.map(p => Math.abs(p.move))) || 1;
+    return '<div class="ivs-moves" title="' + esc(r.pastMoves.map(p => p.date + ': ' + (p.move > 0 ? '+' : '') + p.move + '%').join('\n')) + '">'
+      + r.pastMoves.slice().reverse().map(p => {
+        const big = r.impliedPct != null && Math.abs(p.move) > r.impliedPct;
+        return '<div style="height:' + Math.max(8, Math.abs(p.move) / max * 100) + '%;background:' + (big ? 'var(--yellow)' : 'var(--text-muted)') + ';opacity:0.85;"></div>';
+      }).join('') + '</div>';
+  }
+  function paint() {
+    let rows = all.filter(r => { const d = daysTo(r.date); return d >= 0 && d <= win; });
+    if (readFilter) rows = rows.filter(r => r.read === readFilter);
+    rows.sort((a, b) => {
+      const x = a[sortKey], y = b[sortKey];
+      if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+      return (x < y ? -1 : x > y ? 1 : 0) * sortDir;
+    });
+    const inWin = all.filter(r => { const d = daysTo(r.date); return d >= 0 && d <= win; });
+    document.getElementById('kpiCount').textContent = inWin.length;
+    document.getElementById('kpiCountLbl').textContent = 'names in the next ' + win + ' days';
+    document.getElementById('kpiRich').textContent = inWin.filter(r => r.read === 'rich').length;
+    document.getElementById('kpiCheap').textContent = inWin.filter(r => r.read === 'cheap').length;
+    const cr = inWin.map(r => r.crushPct).filter(v => v != null).sort((a, b) => a - b);
+    document.getElementById('kpiCrush').textContent = cr.length ? '−' + cr[cr.length >> 1].toFixed(0) + '%' : '--';
+    const body = document.getElementById('rows');
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="8" class="ivs-note">No tracked names report in this window.</td></tr>'; return; }
+    body.innerHTML = rows.map(r => '<tr>'
+      + '<td><a href="ticker.html?sym=' + encodeURIComponent(r.sym) + '"><strong>' + esc(r.sym) + '</strong></a><div class="ivs-note">$' + fmt(r.spot, 2) + '</div></td>'
+      + '<td>' + esc(r.date) + '<div class="ivs-note">' + esc(TIMING[r.timing] || '') + ' · ' + daysTo(r.date) + 'd</div></td>'
+      + '<td>±' + fmt(r.impliedPct, 1, '%') + '<div class="ivs-note">$' + fmt(r.straddle, 2) + ' straddle' + (r.quoted ? '' : ' (last trade)') + ' · ' + esc(r.expiry || '') + '</div></td>'
+      + '<td>' + (r.medianMove == null ? '—' : '±' + fmt(r.medianMove, 1, '%')) + '<div class="ivs-note">max ' + fmt(r.maxMove, 1, '%') + ' · ' + (r.pastMoves || []).length + ' reports</div></td>'
+      + '<td>' + moveBars(r) + '</td>'
+      + '<td>' + (r.hitRate == null ? '—' : r.hitRate + '%') + '</td>'
+      + '<td>' + fmt(r.ivNow, 0, '%') + ' → ' + fmt(r.ivAfter, 0, '%') + (r.crushPct != null ? '<div class="ivs-note">−' + fmt(r.crushPct, 0, '%') + ' est.</div>' : '') + '</td>'
+      + '<td><span class="ivs-pill ivs-' + esc(r.read) + '">' + esc(r.readLabel) + '</span>' + (r.ratio != null ? '<div class="ivs-note">' + fmt(r.ratio, 2) + '× median</div>' : '') + '</td>'
+      + '</tr>').join('');
+  }
+  document.querySelectorAll('[data-win]').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('[data-win]').forEach(x => x.classList.remove('btn-active'));
+    b.classList.add('btn-active'); win = +b.dataset.win; paint();
+  }));
+  document.querySelectorAll('[data-read]').forEach(b => b.addEventListener('click', () => {
+    const on = readFilter !== b.dataset.read;
+    document.querySelectorAll('[data-read]').forEach(x => x.classList.remove('btn-active'));
+    readFilter = on ? b.dataset.read : null; if (on) b.classList.add('btn-active'); paint();
+  }));
+  document.querySelectorAll('[data-sort]').forEach(th => th.addEventListener('click', () => {
+    const k = th.dataset.sort; sortDir = sortKey === k ? -sortDir : (k === 'date' || k === 'sym' ? 1 : -1); sortKey = k; paint();
+  }));
+  fetch('data/iv-crush.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+    meta = d; all = d.rows || [];
+    const when = d.fetchedAt ? new Date(d.fetchedAt).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : 'unknown time';
+    document.getElementById('asOf').textContent = 'snapshot ' + when;
+    document.getElementById('srcNote').textContent = 'Source: ' + (d.source || 'Yahoo Finance') + '. Snapshot taken ' + when + ' across '
+      + (d.checked || '?') + ' liquid optionable stocks; refreshes twice each weekday. Option quotes move during the day, so check the live chain before acting.';
+    paint();
+  }).catch(() => {
+    document.getElementById('asOf').textContent = 'no snapshot yet';
+    document.getElementById('rows').innerHTML = '<tr><td colspan="8" class="ivs-note">The first snapshot has not been published yet. It refreshes twice each weekday.</td></tr>';
+  });
+})();
+</script>
+</body>
+</html>

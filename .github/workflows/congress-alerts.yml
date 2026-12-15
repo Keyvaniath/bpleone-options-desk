@@ -1,0 +1,79 @@
+name: Congress filing alerts
+
+# Watches the House Clerk index for new Periodic Transaction Reports every 30 minutes on
+# weekdays (US daytime and evening), reads each new electronically filed PDF for its trades,
+# and records them in data/congress-alerts.json (commits only when something new shows up).
+# The first run only records the filings already there.
+#
+# Alert delivery: when the repo variable CONGRESS_ALERTS is "on", each batch is also posted as a
+# comment on the issue "🏛 Congress filing alerts", so GitHub emails it to the repo owner (same
+# path as EdgeStat's daily card). Off by default; the data file is written either way.
+# House only: the Senate eFD search is behind a terms page; the congress-trades site covers it.
+# Public repo, so these runs use free Actions minutes. Parser tests: node _test_congress_alerts.js
+
+on:
+  schedule:
+    - cron: "7,37 11-23 * * 1-5"   # 11:07-23:37 UTC Mon-Fri (6/7 AM to 6/7 PM ET)
+    - cron: "7,37 0-3 * * 2-6"     # 00:07-03:37 UTC Tue-Sat (evening ET)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: congress-alerts
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: pdftotext
+        run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+      - name: Parser tests
+        run: node _test_congress_alerts.js
+      - name: Fetch House index and read new filings
+        run: |
+          set -e
+          UA="Mozilla/5.0 (compatible; bpleone-options-desk/1.0)"
+          TMP="$(mktemp -d)"
+          YEAR="$(date -u +%Y)"
+          for Y in "$YEAR" "$((YEAR-1))"; do
+            url="https://disclosures-clerk.house.gov/public_disc/financial-pdfs/${Y}FD.zip"
+            if curl -sfD "$TMP/h.txt" --max-time 40 -A "$UA" "$url" -o "$TMP/fd.zip" && unzip -o "$TMP/fd.zip" -d "$TMP" >/dev/null 2>&1 && [ -f "$TMP/${Y}FD.txt" ]; then
+              echo "index ${Y}: $(grep -i '^last-modified' "$TMP/h.txt" | tr -d '\r')" | tee -a "$GITHUB_STEP_SUMMARY"
+              node _congress_alerts.js "$TMP/${Y}FD.txt" "$Y" /tmp/congress-alert.md
+              exit 0
+            fi
+            echo "year $Y unavailable, trying fallback"
+          done
+          echo "could not fetch any House FD archive"; exit 1
+      - name: Commit if changed
+        run: |
+          git add data/congress-alerts.json data/congress-alerts-state.json
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name "congress-alerts-bot"
+          git config user.email "actions@github.com"
+          git commit -m "data: congress filing alerts [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q && exit 0; sleep 5; done
+          exit 1
+      - name: Post alert (when CONGRESS_ALERTS is on)
+        if: ${{ vars.CONGRESS_ALERTS == 'on' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('/tmp/congress-alert.md')) return;
+            const body = fs.readFileSync('/tmp/congress-alert.md', 'utf8');
+            const title = '🏛 Congress filing alerts';
+            const { owner, repo } = context.repo;
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 });
+            let issue = open.find(i => i.title === title && !i.pull_request);
+            if (!issue) issue = (await github.rest.issues.create({ owner, repo, title, body: 'New House trade filings, read from the filing text. Watch this issue to get them by email.' })).data;
+            await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });

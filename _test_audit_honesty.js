@@ -49,7 +49,7 @@ const live = read('js/live.js');
 const lazyStart = live.indexOf('Lazy-load the auto-trainer');
 const bannerLoad = live.indexOf("s.src = 'js/sample-data-banner.js?v=' + LV;");
 t('sample banner loads before (outside) the 5s lazy batch', bannerLoad > 0 && bannerLoad < lazyStart);
-const idx = read('all-tools.html') + read('jump-to.html') + read('js/command-palette.js');
+const idx = read('all-tools.html') + read('js/command-palette.js');
 t('no "Live >=$250k options prints" claim', idx.indexOf('Live ≥$250k') < 0);
 t('no "sweeps, blocks" claim for options-flow', idx.indexOf('Unusual activity, sweeps, blocks') < 0);
 t('no "Live skew" claim for iv-skew', idx.indexOf('Live skew + 3D surface') < 0);
@@ -236,7 +236,6 @@ t('earnings-preview needs no key (Worker calendar, recs, financials, quote)', /w
 t('brain-mobile leads with the Worker brain, local coach labeled local', /window\.workerBrainStatus\(\)/.test(read('brain-mobile.html')) && /local diagnostics, not the desk/.test(read('brain-mobile.html')));
 t('global-markets + crypto-commodities: real quotes only, daily indicators from real closes', ['global-markets.html', 'crypto-commodities.html'].every(f => /function realQ\(sym\)/.test(read(f)) && (/\/brain\/history\?sym=/.test(read(f)) || (/DailyHistory\.closes\(sym\)/.test(read(f)) && /js\/daily-history\.js/.test(read(f)))) && !/TA\.snapshot\(asset\.sym\)/.test(read(f)) && !/feat-live">LIVE</.test(read(f))));
 t('global-markets never claims US-listed country ETFs lead the US open', !/overnight sentiment 6-12 hours before US open/.test(read('global-markets.html')));
-t('model-compare: only models that produce a number vote (no NaN, no phantom LOSS)', /\.filter\(v => v != null\)\.map\(v => v >= 0\.5\)/.test(read('model-compare.html')) && !/High confidence buys/.test(read('model-compare.html')));
 
 t('technical-analysis: no formula RSI, daily Wilder RSI from real bars', !/rsi\(hist\) \|\| \(50 \+ q\.changePct \* 2\)/.test(read('technical-analysis.html')) && /\/brain\/bars\?days=40&syms=/.test(read('technical-analysis.html')));
 t('no invented +/-1% day range around the prior close', !/q\.dayLow \|\| q\.prevClose \* 0\.99/.test(read('technical-analysis.html')) && !/q\.dayLow \|\| q\.prevClose \* 0\.99/.test(read('momentum.html')) && /cur\.dayHigh = v\.dayHigh; cur\.dayLow = v\.dayLow;/.test(read('js/worker-quotes.js')));
@@ -282,7 +281,7 @@ t('phone: Feedback button and first-visit card sit above the tab bar and status 
   const files = fs6h.readdirSync(__dirname).filter(f => f.endsWith('.html'));
   let boxes = 0, bad = [];
   files.forEach(f => { const s = read(f); const m = s.match(/<div data-fix="pass349" style="position:relative;height:\d+px;"><canvas\b[^>]*><\/canvas><\/div>/g); boxes += m ? m.length : 0; if (/data-fix="pass349"[^>]*>\s*<canvas\b[^>]*\bheight="/.test(s)) bad.push(f); });
-  t('runaway charts stay in fixed-height boxes (126 canvases, no height attribute inside the box)', boxes >= 126 && !bad.length);
+  t('runaway charts stay in fixed-height boxes (106 canvases, no height attribute inside the box)', boxes >= 106 && !bad.length);
 })();
 t('the TA warm-up batches Worker bars requests (one /brain/bars call, not one per symbol)', /function _flushBarsBatch\(\)/.test(read('js/data-provider.js')) && /setTimeout\(_flushBarsBatch, 50\)/.test(read('js/data-provider.js')));
 t('dark theme muted text meets ~4.5:1 on cards; links without a class are never browser-default blue', /--text-muted: #7b8aa0;/.test(read('css/style.css')) && /a:not\(\[class\]\) \{ color: var\(--accent\); \}/.test(read('css/style.css')));

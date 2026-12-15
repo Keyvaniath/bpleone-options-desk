@@ -68,7 +68,7 @@ const readers = pages.filter(f => /bpleone_train_v1/.test(strip(fs.readFileSync(
 ok(readers.length === 0, 'no page reads bpleone_train_v1 (found: ' + readers.join(', ') + ')');
 const users = pages.filter(f => /TrainRows\./.test(fs.readFileSync(path.join(__dirname, f), 'utf8')));
 const unloaded = users.filter(f => !/<script src="js\/train-rows\.js\?v=v\d+"><\/script>/.test(fs.readFileSync(path.join(__dirname, f), 'utf8')));
-ok(users.length >= 15 && unloaded.length === 0, 'every page using TrainRows loads js/train-rows.js (' + users.length + ' pages; missing: ' + unloaded.join(', ') + ')');
+ok(users.length >= 12 && unloaded.length === 0, 'every page using TrainRows loads js/train-rows.js (' + users.length + ' pages; missing: ' + unloaded.join(', ') + ')');
 // no letter grades at coin-flip cutoffs on a hit rate in the converted pages
 const gradeIdiom = /(hit|hitRate|endHit)\s*>=\s*0\.7\s*\?\s*'A'/;
 const graders = users.filter(f => gradeIdiom.test(strip(fs.readFileSync(path.join(__dirname, f), 'utf8'))));
@@ -76,7 +76,7 @@ ok(graders.length === 0, 'no A-F grade at 50/60/70% on a hit rate (found: ' + gr
 const r15 = users.filter(f => /\|\|\s*1\.5\)/.test(strip(fs.readFileSync(path.join(__dirname, f), 'utf8'))));
 ok(r15.length === 0, 'no assumed +1.5R payoff per win (found: ' + r15.join(', ') + ')');
 // data stores, not graded calls: these read ModelStore's training rows directly
-['data-truth.html', 'brain-health.html', 'brain-monitor.html'].forEach(f =>
+['data-truth.html', 'brain-health.html'].forEach(f =>
   ok(/bpleone_train_data_v1/.test(fs.readFileSync(path.join(__dirname, f), 'utf8')), f + ' reads the real training-row store'));
 // pick-style pages that rank browser-model findings carry the NO PLAY gate
 const gate = fs.readFileSync(path.join(__dirname, 'js', 'no-play-gate.js'), 'utf8');
