@@ -30,9 +30,10 @@
   }
 
   // Biggest unusual contracts by premium (volume above open interest, as published).
-  function topTrades(flow, n) {
+  // stocksOnly leaves out SPY, QQQ and IWM, whose same-day puts fill the top of the list most days.
+  function topTrades(flow, n, stocksOnly) {
     var rows = (flow && Array.isArray(flow.unusualContracts)) ? flow.unusualContracts.slice() : [];
-    rows = rows.filter(function (u) { return u && u.sym && u.prem > 0; });
+    rows = rows.filter(function (u) { return u && u.sym && u.prem > 0 && (!stocksOnly || INDEX.indexOf(u.sym) < 0); });
     rows.sort(function (a, b) { return b.prem - a.prem; });
     return rows.slice(0, n || 5);
   }

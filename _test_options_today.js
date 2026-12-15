@@ -31,8 +31,10 @@ ok(T.tide(null) === null && T.tide({ flows: [] }) === null, 'no flow file gives 
 const top = T.topTrades(flow, 2);
 ok(top.length === 2 && top[0].sym === 'SPY' && top[1].sym === 'MU', 'biggest premium first');
 ok(T.topTrades(flow, 10).every(u => u.prem > 0) && T.topTrades(flow, 10).length === 3, 'contracts without premium are dropped');
+ok(T.topTrades(flow, 5, true).map(u => u.sym).join() === 'MU,NVDA', 'single stocks only leaves out the index funds');
 ok(T.topTrades(null).length === 0, 'no file gives an empty list');
 
+ok(/l === 'mixed'/.test(fs.readFileSync(__dirname + '/options-today.html', 'utf8')), 'the earnings file\'s mixed lean shows as balanced');
 // Lopsided
 const l = T.lopsided(flow, 3);
 ok(l.calls.length === 1 && l.calls[0].sym === 'NVDA' && near(l.calls[0].net, 0.6), 'call-heavy single stock');

@@ -103,7 +103,7 @@ const T = window.OptionsToday;
 function fmt$(n) { if (n == null || !isFinite(n)) return '—'; const a = Math.abs(n); if (a >= 1e9) return '$' + (n/1e9).toFixed(2) + 'B'; if (a >= 1e6) return '$' + (n/1e6).toFixed(1) + 'M'; if (a >= 1e3) return '$' + (n/1e3).toFixed(0) + 'k'; return '$' + n.toFixed(0); }
 function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function pct(x) { return x == null ? '—' : (x > 0 ? '+' : '') + Math.round(x * 100) + '%'; }
-function leanTag(l) { return l === 'calls' ? '<span class="tag t-call">CALLS</span>' : l === 'puts' ? '<span class="tag t-put">PUTS</span>' : l === 'balanced' ? '<span class="tag t-mid">BALANCED</span>' : '<span class="tag t-mid">—</span>'; }
+function leanTag(l) { if (l === 'mixed') l = 'balanced'; return l === 'calls' ? '<span class="tag t-call">CALLS</span>' : l === 'puts' ? '<span class="tag t-put">PUTS</span>' : l === 'balanced' ? '<span class="tag t-mid">BALANCED</span>' : '<span class="tag t-mid">—</span>'; }
 function set(id, html) { document.getElementById(id).innerHTML = html; }
 function day(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
 const NONE = '<div class="td-empty">Not available right now: the published file is missing or more than 4 days old. Nothing is shown rather than something made up.</div>';
@@ -130,13 +130,15 @@ function paintTide(flow) {
 
 function paintTrades(flow) {
   if (!flow) return set('tradesBody', NONE);
-  const rows = T.topTrades(flow, 6);
-  if (!rows.length) return set('tradesBody', '<div class="td-empty">No contract traded above its open interest in the latest snapshot.</div>');
-  set('tradesBody', rows.map(u =>
+  const all = T.topTrades(flow, 3), stocks = T.topTrades(flow, 4, true);
+  if (!all.length) return set('tradesBody', '<div class="td-empty">No contract traded above its open interest in the latest snapshot.</div>');
+  const line = u =>
     '<div class="td-row"><div><a href="gex-pro.html?sym=' + esc(u.sym) + '">' + esc(u.sym) + '</a> ' + u.k + (u.t === 'C' ? 'C' : 'P') + ' ' + esc(u.exp.slice(5).replace('-', '/'))
     + ' <span class="td-sub">' + (u.dte === 0 ? 'same day' : u.dte + 'd') + '</span></div>'
     + '<div style="text-align:right;"><strong>' + fmt$(u.prem) + '</strong><div class="td-sub">' + u.vol.toLocaleString() + ' vs ' + u.oi.toLocaleString() + ' OI'
-    + (u.otm == null ? '' : ' · ' + (u.otm >= 0 ? u.otm.toFixed(1) + '% OTM' : Math.abs(u.otm).toFixed(1) + '% ITM')) + '</div></div></div>').join(''));
+    + (u.otm == null ? '' : ' · ' + (u.otm >= 0 ? u.otm.toFixed(1) + '% OTM' : Math.abs(u.otm).toFixed(1) + '% ITM')) + '</div></div></div>';
+  set('tradesBody', '<div class="td-sub">All names</div>' + all.map(line).join('')
+    + '<div class="td-sub" style="margin-top:8px;">Single stocks</div>' + (stocks.length ? stocks.map(line).join('') : '<div class="td-empty">No single-stock contract traded above its open interest.</div>'));
 }
 
 function paintLean(flow) {
