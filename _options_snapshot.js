@@ -31,7 +31,11 @@ const RATE = 0.04;              // risk-free rate for Black-Scholes greeks (esti
 const MAX_DTE = 60;             // expiries used for analytics
 const UNUSUAL_MIN_VOL = 100;
 const UNUSUAL_MIN_PREM = 50000; // $ premium at mid
-const UNUSUAL_MAX_ROWS = 80;
+const UNUSUAL_MAX_ROWS = 100;
+const UNUSUAL_PER_NAME = 15;    // keep the list from being all SPY/QQQ
+const ITM_MAX = 0.10;           // contracts >10% in the money are left out of flow (stock-replacement / stale-IV noise)
+const GEX_BAND = 0.25;          // strikes within +-25% of spot count toward GEX
+function ivOk(iv) { return iv > 0.01 && iv < 3; }  // Yahoo's IV for deep ITM / stale quotes can be junk
 const GEX_STRIKES = 41;         // strikes kept around spot for the chart
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
@@ -82,7 +86,7 @@ function bsDelta(type, S, K, T, iv) {
 function gexAt(contracts, S, nowMs) {
   let tot = 0;
   for (const c of contracts) {
-    if (!(c.oi > 0) || !(c.iv > 0)) continue;
+    if (!(c.oi > 0) || !ivOk(c.iv)) continue;
     const g = bsGamma(S, c.strike, yearsTo(c.exp, nowMs), c.iv);
     tot += (c.type === 'C' ? 1 : -1) * g * c.oi * 100 * S * S * 0.01;
   }
@@ -132,7 +136,9 @@ function summarize(sym, spot, contracts, nowMs) {
   const live = contracts.filter(c => c.exp && dte(c.exp, nowMs) >= 0 && expiryMs(c.exp) > nowMs - 6 * 3600e3);
   let callVol = 0, putVol = 0, callOI = 0, putOI = 0, callDol = 0, putDol = 0, unusual = 0;
   const unusualRows = [];
+  const itm = (c) => spot > 0 ? (c.type === 'C' ? (spot - c.strike) / spot : (c.strike - spot) / spot) : 0;
   for (const c of live) {
+    if (itm(c) > ITM_MAX) continue;
     const v = c.volume || 0, oi = c.oi || 0, m = mid(c) || 0;
     const dol = v * m * 100;
     if (c.type === 'C') { callVol += v; callOI += oi; callDol += dol; } else { putVol += v; putOI += oi; putDol += dol; }
@@ -140,7 +146,7 @@ function summarize(sym, spot, contracts, nowMs) {
       unusual++;
       if (dol >= UNUSUAL_MIN_PREM) {
         const T = yearsTo(c.exp, nowMs);
-        const delta = c.delta != null ? c.delta : bsDelta(c.type, spot, c.strike, T, c.iv);
+        const delta = c.delta != null ? c.delta : (ivOk(c.iv) ? bsDelta(c.type, spot, c.strike, T, c.iv) : null);
         unusualRows.push({
           sym, t: c.type, k: c.strike, exp: c.exp, dte: dte(c.exp, nowMs),
           vol: v, oi, volOi: oi > 0 ? round(v / oi, 1) : null,
@@ -183,12 +189,12 @@ function summarize(sym, spot, contracts, nowMs) {
   }
 
   // GEX by strike (current spot), walls, flip
+  const gexSet = near.filter(c => expiryMs(c.exp) > nowMs && c.oi > 0 && ivOk(c.iv) && Math.abs(c.strike - spot) <= GEX_BAND * spot);
   let gex = null;
   if (spot > 0) {
     const byK = new Map();
     let total = 0;
-    for (const c of near) {
-      if (!(c.oi > 0) || !(c.iv > 0)) continue;
+    for (const c of gexSet) {
       const g = (c.type === 'C' ? 1 : -1) * bsGamma(spot, c.strike, yearsTo(c.exp, nowMs), c.iv) * c.oi * 100 * spot * spot * 0.01;
       byK.set(c.strike, (byK.get(c.strike) || 0) + g); total += g;
     }
@@ -200,13 +206,14 @@ function summarize(sym, spot, contracts, nowMs) {
       const lo = Math.max(0, i0 - Math.floor(GEX_STRIKES / 2)), hi = Math.min(ks.length, lo + GEX_STRIKES);
       gex = {
         total: Math.round(total), callWall, putWall,
-        flip: round(gammaFlip(near, spot, nowMs), 2),
+        flip: round(gammaFlip(gexSet, spot, nowMs), 2),
         byStrike: ks.slice(lo, hi).map(k => [k, Math.round(byK.get(k))])
       };
     }
   }
 
   unusualRows.sort((a, b) => b.prem - a.prem);
+  unusualRows.length = Math.min(unusualRows.length, UNUSUAL_PER_NAME);
   return {
     flow: {
       sym, callVol, putVol, callOI, putOI,
@@ -268,7 +275,7 @@ function buildSnapshot(results, nowMs, prev) {
     flows,
     detail,
     unusualContracts: unusual,
-    note: 'Daily options activity from free ~15-min delayed chains (CBOE or Yahoo), published every ~15 min in market hours. $-flow = volume x mid x 100. Unusual = volume above open interest. Not a trade tape: no sweeps, blocks, dark-pool prints or buy/sell side. GEX is an estimate (dealers long calls, short puts).'
+    note: 'Daily options activity from free ~15-min delayed chains (CBOE or Yahoo), published every ~15 min in market hours. $-flow = volume x mid x 100. Unusual = volume above open interest. Contracts more than 10% in the money are left out. Not a trade tape: no sweeps, blocks, dark-pool prints or buy/sell side. GEX is an estimate (dealers long calls, short puts).'
   };
 }
 

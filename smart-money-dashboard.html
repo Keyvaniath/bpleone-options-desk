@@ -95,6 +95,7 @@
 <script src="js/data-provider.js?v=v248"></script>
 <script src="js/ai-client.js?v=v248"></script>
 <script src="js/app.js?v=v248"></script>
+<script src="js/options-snap.js?v=v248"></script>
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script>
@@ -199,11 +200,13 @@ buildNav('smart-money-dashboard');
   }
 
   async function loadFlow() {
-    const j = await jget('/brain/options-flow');
-    if (!j || !j.ok) { $('flBody').innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-muted);">Flow unreachable (CBOE outage or off-hours) — nothing fabricated.</div>'; $('kFlow').textContent = '—'; return; }
+    // Flow desk (12/15): the published snapshot first (Yahoo chain via the snapshot chain), then the worker.
+    let j = (typeof OptionsSnap !== 'undefined') ? await OptionsSnap.flow() : null;
+    if (!j) j = await jget('/brain/options-flow');
+    if (!j || !j.ok) { $('flBody').innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-muted);">Options flow unavailable right now (no fresh snapshot and the worker feed is down) — nothing fabricated.</div>'; $('kFlow').textContent = '—'; return; }
     const net = j.agg_net_dollar_pct;
     $('kFlow').textContent = (net > 0 ? '+' : '') + (net * 100).toFixed(0) + '% calls';
-    $('flMeta').textContent = j.symbols_with_data + ' names · ' + fmtB(j.agg_call_dollar + j.agg_put_dollar) + ' total premium · net ' + (net > 0 ? 'call' : 'put') + '-tilted';
+    $('flMeta').textContent = j.symbols_with_data + ' names · ' + fmtB(j.agg_call_dollar + j.agg_put_dollar) + ' total premium · net ' + (net > 0 ? 'call' : 'put') + '-tilted' + (j.updatedAt ? ' · ' + (j.provider || '') + ' as of ' + OptionsSnap.asOf(j) : '');
     $('flBody').innerHTML = (j.flows || []).slice(0, 8).map(f =>
       '<div class="fl-row"><div style="font-weight:800;">' + esc(f.sym) + '</div>'
       + '<div style="color:' + (f.dir > 0 ? 'var(--green)' : f.dir < 0 ? 'var(--red)' : 'var(--text-muted)') + ';font-weight:700;">' + (f.dir > 0 ? '▲ calls' : f.dir < 0 ? '▼ puts' : '— neutral') + ' ' + (f.netDollarPct > 0 ? '+' : '') + (f.netDollarPct * 100).toFixed(0) + '%</div>'

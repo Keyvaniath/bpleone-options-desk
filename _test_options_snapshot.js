@@ -28,8 +28,8 @@ const chain = [
   C('C', 100, 500, 4000, 2.4, 2.6, 0.22), C('P', 100, 800, 300, 2.3, 2.5, 0.23),
   C('C', 105, 3000, 100, 0.8, 0.9, 0.21), C('P', 105, 100, 20, 5.6, 5.9, 0.24)
 ];
-const s = S.summarize('TEST', 100, chain, now);
-ok(s.flow.callVol === 4110 && s.flow.putVol === 370, 'volumes summed');
+const s = S.summarize('TEST', 100, chain.concat([C('C', 50, 10, 9000, 49.9, 50.1, 2.5)]), now); // deep ITM call must be ignored
+ok(s.flow.callVol === 4110 /* deep ITM 50C excluded */ && s.flow.putVol === 370, 'volumes summed');
 ok(s.flow.callDollar === Math.round(10 * 6.1 * 100 + 4000 * 2.5 * 100 + 100 * 0.85 * 100), '$-flow = vol x mid x 100');
 ok(s.flow.unusual === 1, 'one contract with vol > OI');
 ok(s.unusualRows.length === 1 && s.unusualRows[0].k === 100 && s.unusualRows[0].prem === 1000000, 'unusual row premium $1.0M');
