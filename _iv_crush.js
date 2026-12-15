@@ -7,7 +7,9 @@
 //   IV now/after  = ATM IV of that expiry vs a later expiry (>= 20 days on); the later one is the rough
 //                   "after earnings" level, so 1 - back/front is the estimated crush
 //   read          = how the implied move compares with what the stock actually did before
-// Usage: node _iv_crush.js RAW.json OUT.json      Tests: node _test_iv_crush.js
+//   grading       = after each report, the real move is checked against the last pre-report implied move
+//                   (data/iv-crush-history.json), so the page can show how the reads held up
+// Usage: node _iv_crush.js RAW.json OUT.json [HISTORY.json]      Tests: node _test_iv_crush.js
 'use strict';
 const fs = require('fs');
 
@@ -144,15 +146,83 @@ function build(raw, todayIso) {
   };
 }
 
-module.exports = { timingOf, reactionMove, mid, atm, median, verdict, analyzeName, build };
+// ---- Grading: did the reads hold up? ----
+// history = { pending: [snapshot per sym+report], graded: [...] }. Each run:
+//   - a row still before its report refreshes its pending snapshot (the last pre-report read is the one graded;
+//     a before-open report is already out by the morning run on report day, so that day's rows don't count)
+//   - a pending name whose reaction close now exists gets graded and moves to `graded`
+//   - pending names with no data 10+ days after the report are dropped
+const KEEP_GRADED = 400;
+function preReport(row, todayIso) {
+  if (todayIso < row.date) return true;
+  return todayIso === row.date && row.timing === 'amc';
+}
+function updateHistory(history, rows, grading, todayIso, stampIso) {
+  const pending = new Map(((history && history.pending) || []).map(p => [p.sym + '|' + p.date, p]));
+  const graded = ((history && history.graded) || []).slice();
+  const done = new Set(graded.map(g => g.sym + '|' + g.date));
+  for (const r of rows || []) {
+    if (r.impliedPct == null || !preReport(r, todayIso)) continue;
+    const key = r.sym + '|' + r.date;
+    if (done.has(key)) continue;
+    pending.set(key, {
+      sym: r.sym, date: r.date, timing: r.timing, snapAt: stampIso || null, spot: r.spot,
+      impliedPct: r.impliedPct, straddle: r.straddle, medianMove: r.medianMove, hitRate: r.hitRate,
+      ratio: r.ratio, read: r.read, readLabel: r.readLabel, ivNow: r.ivNow, ivAfter: r.ivAfter, crushPct: r.crushPct,
+    });
+  }
+  // today's bar is still trading at fetch time (the runs are before the close), so only finished sessions count
+  const closesBy = new Map((grading || []).map(g => [g.sym, (g.closes || []).filter(x => x && x.d && num(x.c) && x.d < todayIso).sort((a, b) => a.d < b.d ? -1 : 1)]));
+  for (const [key, p] of pending) {
+    if (p.date >= todayIso) continue;
+    const closes = closesBy.get(p.sym);
+    const mv = closes ? reactionMove(closes, p.date, p.timing) : null;
+    // an after-close (or unknown-time) report needs the next session's close too
+    const needNext = p.timing !== 'bmo';
+    const lastDay = closes && closes.length ? closes[closes.length - 1].d : '';
+    const settled = mv != null && (!needNext || lastDay > p.date);
+    if (settled) {
+      const abs = Math.abs(mv);
+      graded.push({ ...p, actualPct: +mv.toFixed(2), absActual: +abs.toFixed(2), inside: abs < p.impliedPct,
+        moveVsImplied: p.impliedPct > 0 ? +(abs / p.impliedPct).toFixed(2) : null });
+      pending.delete(key);
+    } else if ((Date.parse(todayIso) - Date.parse(p.date)) / 86400000 >= 10) {
+      pending.delete(key);
+    }
+  }
+  graded.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+  return { pending: [...pending.values()].sort((a, b) => a.date < b.date ? -1 : 1), graded: graded.slice(0, KEEP_GRADED) };
+}
+function trackRecord(graded) {
+  const g = (graded || []).filter(x => x.absActual != null && x.impliedPct != null);
+  const line = arr => arr.length ? {
+    n: arr.length,
+    insidePct: Math.round(arr.filter(x => x.inside).length / arr.length * 100),
+    medianMoveVsImplied: +median(arr.map(x => x.moveVsImplied).filter(v => v != null)).toFixed(2),
+  } : { n: 0, insidePct: null, medianMoveVsImplied: null };
+  const by = {};
+  ['rich', 'inline', 'cheap', 'thin'].forEach(k => { by[k] = line(g.filter(x => x.read === k)); });
+  return { all: line(g), byRead: by };
+}
+
+module.exports = { timingOf, reactionMove, mid, atm, median, verdict, analyzeName, build, preReport, updateHistory, trackRecord };
 
 if (require.main === module) {
-  const [inFile, outFile] = process.argv.slice(2);
-  if (!inFile || !outFile) { console.error('usage: node _iv_crush.js RAW.json OUT.json'); process.exit(2); }
+  const [inFile, outFile, histFile] = process.argv.slice(2);
+  if (!inFile || !outFile) { console.error('usage: node _iv_crush.js RAW.json OUT.json [HISTORY.json]'); process.exit(2); }
   const raw = JSON.parse(fs.readFileSync(inFile, 'utf8'));
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   const out = build(raw, today);
   if (!out.rows.length && (raw.checked || 0) < 20) { console.error('too few names checked (' + raw.checked + '); keeping the old file'); process.exit(1); }
+  if (histFile) {
+    let hist = { pending: [], graded: [] };
+    try { hist = JSON.parse(fs.readFileSync(histFile, 'utf8')); } catch (e) {}
+    const next = updateHistory(hist, out.rows, raw.grading, today, out.fetchedAt);
+    const track = trackRecord(next.graded);
+    fs.writeFileSync(histFile, JSON.stringify({ ok: true, updatedAt: out.fetchedAt, track, pending: next.pending, graded: next.graded }, null, 1));
+    out.track = track;
+    console.log('graded ' + next.graded.length + ', pending ' + next.pending.length + ', inside implied ' + track.all.insidePct + '%');
+  }
   fs.writeFileSync(outFile, JSON.stringify(out, null, 1));
   console.log(out.rows.length + ' reporting names written to ' + outFile);
   out.rows.forEach(r => console.log(' ', r.sym, r.date, r.timing, 'implied', r.impliedPct, 'median past', r.medianMove, 'crush', r.crushPct, r.read));

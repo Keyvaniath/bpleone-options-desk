@@ -79,6 +79,17 @@
     </div>
   </div>
 
+  <div class="card mt-24" id="trackCard">
+    <div class="card-header"><div class="card-title">How the reads held up</div></div>
+    <div class="ivs-note" id="trackSummary">After each report, the stock's real move is checked against the last implied move shown here before the report. The first grades appear the trading day after this week's reports.</div>
+    <div class="ivs-wrap" id="trackWrap" style="display:none;margin-top:12px;">
+      <table class="ivs-table">
+        <thead><tr><th>SYM</th><th>REPORTED</th><th>IMPLIED</th><th>ACTUAL MOVE</th><th>RESULT</th><th>READ THEN</th></tr></thead>
+        <tbody id="trackRows"></tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="card mt-24">
     <div class="card-header"><div class="card-title">How to read it</div></div>
     <div class="grid grid-3" style="gap:20px;">
@@ -156,6 +167,24 @@ buildNav('earnings-iv-scanner');
   document.querySelectorAll('[data-sort]').forEach(th => th.addEventListener('click', () => {
     const k = th.dataset.sort; sortDir = sortKey === k ? -sortDir : (k === 'date' || k === 'sym' ? 1 : -1); sortKey = k; paint();
   }));
+  function paintTrack(h) {
+    const g = (h && h.graded) || [], t = h && h.track;
+    if (!g.length || !t) return;
+    const pct = l => l && l.n ? l.insidePct + '% of ' + l.n : 'none yet';
+    document.getElementById('trackSummary').textContent = 'Moves stayed inside the implied move ' + pct(t.all)
+      + '. Priced above history: ' + pct(t.byRead.rich) + '. In line: ' + pct(t.byRead.inline)
+      + '. Priced below history: ' + pct(t.byRead.cheap) + '. A higher number means option sellers would have kept the premium more often.';
+    document.getElementById('trackRows').innerHTML = g.slice(0, 15).map(r => '<tr>'
+      + '<td><strong>' + esc(r.sym) + '</strong></td>'
+      + '<td>' + esc(r.date) + '<div class="ivs-note">' + esc(TIMING[r.timing] || '') + '</div></td>'
+      + '<td>±' + fmt(r.impliedPct, 1, '%') + '</td>'
+      + '<td style="color:' + (r.actualPct >= 0 ? 'var(--green)' : 'var(--red)') + ';">' + (r.actualPct > 0 ? '+' : '') + fmt(r.actualPct, 1, '%') + '</td>'
+      + '<td>' + (r.inside ? 'Inside implied' : 'Beat implied') + '<div class="ivs-note">' + fmt(r.moveVsImplied, 2) + '× implied</div></td>'
+      + '<td><span class="ivs-pill ivs-' + esc(r.read) + '">' + esc(r.readLabel) + '</span></td>'
+      + '</tr>').join('');
+    document.getElementById('trackWrap').style.display = '';
+  }
+  fetch('data/iv-crush-history.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(paintTrack).catch(() => {});
   fetch('data/iv-crush.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
     meta = d; all = d.rows || [];
     const when = d.fetchedAt ? new Date(d.fetchedAt).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : 'unknown time';
