@@ -35,6 +35,10 @@ const UNUSUAL_MIN_PREM = 50000; // $ premium at mid
 const UNUSUAL_MAX_ROWS = 100;
 const UNUSUAL_PER_NAME = 15;    // keep the list from being all SPY/QQQ
 const ITM_MAX = 0.10;           // contracts >10% in the money are left out of flow (stock-replacement / stale-IV noise)
+// Cleaner lean (12/15): the same $-flow without contracts expiring today and without contracts more than 1% in the
+// money. Same-day and in-the-money trades are mostly hedges, closes and stock replacement, and they can swamp the
+// lean (SPY on 12/15 read -85% with them). netDollarPct/dir stay as they were; the flow grade keeps grading those.
+const CORE_ITM = 0.01;
 const GEX_BAND = 0.25;          // strikes within +-25% of spot count toward GEX
 function ivOk(iv) { return iv > 0.01 && iv < 3; }  // Yahoo's IV for deep ITM / stale quotes can be junk
 const GEX_STRIKES = 41;         // strikes kept around spot for the chart
@@ -154,7 +158,7 @@ function round(n, d) { if (n == null || !Number.isFinite(n)) return null; const 
 // Summarise one name's chain. `contracts` = [{type:'C'|'P', strike, exp, bid, ask, last, iv, oi, volume, delta?, gamma?}]
 function summarize(sym, spot, contracts, nowMs) {
   const live = contracts.filter(c => c.exp && dte(c.exp, nowMs) >= 0 && expiryMs(c.exp) > nowMs - 6 * 3600e3);
-  let callVol = 0, putVol = 0, callOI = 0, putOI = 0, callDol = 0, putDol = 0, unusual = 0;
+  let callVol = 0, putVol = 0, callOI = 0, putOI = 0, callDol = 0, putDol = 0, unusual = 0, coreCall = 0, corePut = 0;
   const unusualRows = [];
   const itm = (c) => spot > 0 ? (c.type === 'C' ? (spot - c.strike) / spot : (c.strike - spot) / spot) : 0;
   for (const c of live) {
@@ -162,6 +166,7 @@ function summarize(sym, spot, contracts, nowMs) {
     const v = c.volume || 0, oi = c.oi || 0, m = mid(c) || 0;
     const dol = v * m * 100;
     if (c.type === 'C') { callVol += v; callOI += oi; callDol += dol; } else { putVol += v; putOI += oi; putDol += dol; }
+    if (dte(c.exp, nowMs) > 0 && itm(c) <= CORE_ITM) { if (c.type === 'C') coreCall += dol; else corePut += dol; }
     if (v > oi && v >= UNUSUAL_MIN_VOL) {
       unusual++;
       if (dol >= UNUSUAL_MIN_PREM) {
@@ -179,6 +184,8 @@ function summarize(sym, spot, contracts, nowMs) {
   }
   const tot = callDol + putDol;
   const net = tot > 0 ? (callDol - putDol) / tot : 0;
+  const coreTot = coreCall + corePut;
+  const coreNet = coreTot > 0 ? (coreCall - corePut) / coreTot : null;
 
   // analytics on expiries within MAX_DTE
   const near = live.filter(c => dte(c.exp, nowMs) <= MAX_DTE);
@@ -255,6 +262,9 @@ function summarize(sym, spot, contracts, nowMs) {
       callDollar: Math.round(callDol), putDollar: Math.round(putDol), totalDollar: Math.round(tot),
       netDollarPct: round(net, 3),
       dir: net > 0.15 ? 1 : (net < -0.15 ? -1 : 0),
+      coreCallDollar: Math.round(coreCall), corePutDollar: Math.round(corePut),
+      coreNetDollarPct: round(coreNet, 3),
+      coreDir: coreNet == null ? null : (coreNet > 0.15 ? 1 : (coreNet < -0.15 ? -1 : 0)),
       unusual
     },
     detail: {
@@ -270,7 +280,7 @@ function summarize(sym, spot, contracts, nowMs) {
 
 function buildSnapshot(results, nowMs, prev) {
   const flows = [], detail = {}; let unusual = [];
-  let aggCall = 0, aggPut = 0, aggUnusual = 0;
+  let aggCall = 0, aggPut = 0, aggUnusual = 0, aggCoreCall = 0, aggCorePut = 0;
   const sources = new Set();
   for (const r of results) {
     if (!r || !r.contracts || !r.contracts.length || !(r.spot > 0)) continue;
@@ -279,6 +289,7 @@ function buildSnapshot(results, nowMs, prev) {
     sources.add(r.source);
     flows.push(s.flow); detail[r.sym] = Object.assign({ source: r.source, oiSource: r.oiSource || r.source }, s.detail);
     aggCall += s.flow.callDollar; aggPut += s.flow.putDollar; aggUnusual += s.flow.unusual;
+    aggCoreCall += s.flow.coreCallDollar; aggCorePut += s.flow.corePutDollar;
     unusual = unusual.concat(s.unusualRows);
   }
   if (!flows.length) return null;
@@ -331,6 +342,7 @@ function buildSnapshot(results, nowMs, prev) {
     agg_call_dollar: aggCall,
     agg_put_dollar: aggPut,
     agg_net_dollar_pct: tot > 0 ? round((aggCall - aggPut) / tot, 3) : 0,
+    agg_core_net_dollar_pct: aggCoreCall + aggCorePut > 0 ? round((aggCoreCall - aggCorePut) / (aggCoreCall + aggCorePut), 3) : null,
     agg_unusual: aggUnusual,
     flows,
     detail,

@@ -119,6 +119,8 @@ function fmtD(n){ if(n==null||!isFinite(n)) return '—'; var a=Math.abs(n); if(
 function fmtN(n){ return (n==null||!isFinite(n))?'—':Number(n).toLocaleString(); }
 function fmtP(n,d){ return (n==null||!isFinite(n))?'—':(n*100).toFixed(d==null?0:d)+'%'; }
 function fmtK(n){ return (n==null||!isFinite(n))?'—':(Math.round(n*100)/100).toString(); }
+// Cleaner lean cell (12/15): net $-flow without same-day and in-the-money contracts; older snapshots have no core fields.
+function coreCell(f){ var c=f.coreNetDollarPct; if(c==null) return '<span class="muted">—</span>'; var col=c>0.15?'var(--green)':c<-0.15?'var(--red)':'var(--text-muted)'; return '<span style="color:'+col+';font-weight:700;">'+(c>=0?'+':'')+(c*100).toFixed(0)+'%</span> <span class="muted">'+(c>0.15?'calls':c<-0.15?'puts':'mixed')+'</span>'; }
 function readTag(dir){ return dir>0?'<span class="read bull">BULLISH</span>':dir<0?'<span class="read bear">BEARISH</span>':'<span class="read neut">NEUTRAL</span>'; }
 function cssVar(n,fb){ try{ var v=getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return v||fb; }catch(e){ return fb; } }
 function shortExp(e){ if(!e) return '—'; var p=e.split('-'); return +p[1]+'/'+(+p[2]); }
@@ -141,11 +143,11 @@ async function loadFlow(){
   document.getElementById('flow-provider').textContent=d.symbols_with_data+' names';
   var net=d.agg_net_dollar_pct||0;
   strip.innerHTML=
-    '<div class="card"><div class="lbl">Basket net $-flow</div><div class="val" style="color:'+(net>0.05?'var(--green)':net<-0.05?'var(--red)':'var(--text)')+';">'+(net>=0?'+':'')+(net*100).toFixed(0)+'%</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">'+(net>0.05?'calls > puts':net<-0.05?'puts > calls':'balanced')+'</div></div>'+
+    '<div class="card"><div class="lbl">Basket net $-flow</div><div class="val" style="color:'+(net>0.05?'var(--green)':net<-0.05?'var(--red)':'var(--text)')+';">'+(net>=0?'+':'')+(net*100).toFixed(0)+'%</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">'+(net>0.05?'calls > puts':net<-0.05?'puts > calls':'balanced')+(d.agg_core_net_dollar_pct==null?'':' · cleaner '+(d.agg_core_net_dollar_pct>=0?'+':'')+(d.agg_core_net_dollar_pct*100).toFixed(0)+'%')+'</div></div>'+
     '<div class="card"><div class="lbl">Call premium</div><div class="val green-text">'+fmtD(d.agg_call_dollar)+'</div></div>'+
     '<div class="card"><div class="lbl">Put premium</div><div class="val red-text">'+fmtD(d.agg_put_dollar)+'</div></div>'+
     '<div class="card"><div class="lbl">Unusual contracts</div><div class="val">'+fmtN(d.agg_unusual)+'</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">vol &gt; open interest</div></div>';
-  var rows='<div style="overflow-x:auto;"><table class="flow"><thead><tr><th>Symbol</th><th>P/C vol</th><th>Call $</th><th>Put $</th><th>Net $-flow</th><th>Unusual</th><th style="text-align:center;">Read</th></tr></thead><tbody>';
+  var rows='<div style="overflow-x:auto;"><table class="flow"><thead><tr><th>Symbol</th><th>P/C vol</th><th>Call $</th><th>Put $</th><th>Net $-flow</th><th title="Net $-flow without contracts expiring today or more than 1% in the money">Cleaner lean</th><th>Unusual</th><th style="text-align:center;">Read</th></tr></thead><tbody>';
   d.flows.forEach(function(f){
     var np=f.netDollarPct||0, w=Math.min(90,Math.round(Math.abs(np)*90));
     var bar='<span class="netbar" style="width:'+w+'px;background:'+(np>=0?'var(--green)':'var(--red)')+';"></span>';
@@ -154,10 +156,11 @@ async function loadFlow(){
       '<td class="green-text">'+fmtD(f.callDollar)+'</td>'+
       '<td class="red-text">'+fmtD(f.putDollar)+'</td>'+
       '<td>'+(np>=0?'+':'')+(np*100).toFixed(0)+'%'+bar+'</td>'+
+      '<td>'+coreCell(f)+'</td>'+
       '<td>'+fmtN(f.unusual)+'</td>'+
       '<td style="text-align:center;">'+readTag(f.dir)+'</td></tr>';
   });
-  body.innerHTML=rows+'</tbody></table></div>';
+  body.innerHTML=rows+'</tbody></table></div><div class="muted" style="font-size:11.5px;padding-top:6px;">Cleaner lean leaves out contracts that expire today and contracts more than 1% in the money, which are mostly hedges, closes and stock replacement. Read still uses the full net $-flow.</div>';
 
   var sel=document.getElementById('fSym'), gs=document.getElementById('gexSym');
   if(sel.options.length<=1){ (d.basket||d.flows.map(function(f){return f.sym;})).forEach(function(s){ sel.add(new Option(s,s)); }); }
