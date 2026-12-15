@@ -19,18 +19,21 @@ jobs:
           sed -i "s#const CT = { '.html'#const CT = { '.json': 'application/json', '.html'#" _sweep/page-sweep.js
           cat > /tmp/peek.js <<'JS'
           (() => {
-            const RX = /(unavailable|unreachable|fabricat|no published|could ?n.?t|failed|offline|not available|no data|loading|pulling|reading |no chain|stale|out of date|error)/i;
-            const hits = [];
-            document.querySelectorAll('.container *').forEach(el => {
-              if (el.children.length > 3) return;
-              const s = getComputedStyle(el); if (s.display === 'none' || s.visibility === 'hidden' || !el.getClientRects().length) return;
-              const t = el.innerText ? el.innerText.replace(/\s+/g, ' ').trim() : '';
-              if (t && t.length < 260 && RX.test(t) && !hits.some(h => h.includes(t) || t.includes(h))) hits.push(t);
+            const out = {};
+            const cells = [...document.querySelectorAll('.container td, .container .cell, .container div, .container span')].filter(el => !el.children.length && /^[—–-]$/.test((el.innerText || '').trim()) && el.getClientRects().length);
+            const cols = {};
+            cells.forEach(el => {
+              const row = el.closest('tr'); let label = '?';
+              if (row && el.tagName === 'TD') { const tbl = row.closest('table'); const i = [...row.children].indexOf(el); const th = tbl && tbl.querySelectorAll('thead th, tr:first-child th')[i]; label = (tbl && (tbl.id || tbl.className) || 'table') + ' / ' + (th ? th.innerText.trim() : 'col' + i); }
+              else { const p = el.parentElement; label = (p.id || p.className || p.tagName) + ' / ' + (p.innerText || '').replace(/\s+/g, ' ').slice(0, 60); }
+              cols[label] = (cols[label] || 0) + 1;
             });
-            const dashes = [...document.querySelectorAll('.container *')].filter(el => !el.children.length && /^[—–-]$/.test((el.innerText || '').trim()) && el.getClientRects().length).length;
-            return { hits: hits.slice(0, 14), dashes, len: (document.querySelector('.container') || document.body).innerText.length };
+            out.dashCols = Object.entries(cols).sort((a, b) => b[1] - a[1]).slice(0, 8);
+            const r = cells[0] && cells[0].closest('tr'); out.sampleRow = r ? r.innerText.replace(/\s+/g, ' ').slice(0, 220) : null;
+            if (location.pathname.includes('gex-pro')) out.text = (document.querySelector('.container') || document.body).innerText.replace(/\s+/g, ' ').slice(0, 1600);
+            return out;
           })()
           JS
-          PAGES="options-today options-flow big-bets smart-money earnings-iv-scanner iv-skew gex-pro options-chain strike-chaser options-lab options-tranches spy-radar options-board play-journal"
+          PAGES="options-flow smart-money iv-skew gex-pro"
           TABS=1 PROBE=/tmp/peek.js DESKTOP=1 SETTLE=15000 node _sweep/page-sweep.js . /tmp/p.json $PAGES || true
           echo "== /tmp/p.json"; cat /tmp/p.json | tr -d '\n' | head -c 40000; echo
