@@ -106,8 +106,12 @@ def main(out):
             closes = [{"d": ix.strftime("%Y-%m-%d"), "c": num(c)} for ix, c in zip(hist.index, hist["Close"]) if num(c)]
             spot = closes[-1]["c"] if closes else None
             exps = list(tk.options or [])
-            # first expiry on/after the day after the report (covers both before-open and after-close)
-            after = (datetime.strptime(nxt["date"], "%Y-%m-%d").date() + timedelta(days=1)).strftime("%Y-%m-%d")
+            # first expiry that covers the reaction: the report day itself for a before-open report,
+            # otherwise the next day (after the close, or time not given)
+            h = nxt.get("hour") or ""
+            bmo = bool(h) and h != "00:00" and h < "09:30"
+            rdate = datetime.strptime(nxt["date"], "%Y-%m-%d").date()
+            after = (rdate if bmo else rdate + timedelta(days=1)).strftime("%Y-%m-%d")
             front = next((e for e in exps if e >= after), None)
             back = None
             if front:
