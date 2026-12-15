@@ -10,7 +10,8 @@
    Not investment advice; no sweeps, blocks or buy/sell side (a daily chain can't tell). */
 const fs = require('fs');
 
-const MIN_PREM = 1e6;
+// Repo variable FLOW_ALERT_MIN (dollars) can raise the bar without a code change; $1M by default.
+const MIN_PREM = Number(process.env.FLOW_ALERT_MIN) >= 1e5 ? Number(process.env.FLOW_ALERT_MIN) : 1e6;
 const MAX_LINES = 12;
 
 function key(u) { return u.sym + ' ' + u.t + ' ' + u.k + ' ' + u.exp; }
@@ -40,7 +41,7 @@ function formatAlert(snap, alerts) {
       + Number(u.vol).toLocaleString('en-US') + ' contracts vs ' + Number(u.oi).toLocaleString('en-US') + ' open interest (' + u.volOi + 'x)' + where;
   });
   const more = alerts.length > MAX_LINES ? '\n\n…and ' + (alerts.length - MAX_LINES) + ' more on the Options Flow page.' : '';
-  return '**New $1M+ unusual options activity** · as of ' + nyTime(snap.updatedAt) + ' (~15 min delayed, ' + (snap.provider || 'free') + ' chain)\n\n'
+  return '**New ' + money(MIN_PREM).replace('.00', '') + '+ unusual options activity** · as of ' + nyTime(snap.updatedAt) + ' (~15 min delayed, ' + (snap.provider || 'free') + ' chain)\n\n'
     + lines.join('\n') + more
     + '\n\nUnusual = volume above open interest. A chain cannot tell buyers from sellers, so this is where money traded, not which way it bet. '
     + 'Details: https://options.bpleone.com/options-flow.html · Not investment advice.';
