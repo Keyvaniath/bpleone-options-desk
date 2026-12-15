@@ -64,5 +64,7 @@ ok(/Informational, not advice/.test(h), 'card says informational, not advice');
 ok(!/Math\.random/.test(h + fs.readFileSync('js/ticker-options.js', 'utf8')), 'no random numbers');
 const c = fs.readFileSync('options-chain.html', 'utf8');
 ok(/get\('sym'\)[\s\S]*await loadSymbol\(startSym\)/.test(c), 'options chain opens the ?sym= name');
+ok(/OptionsSnap.BASKET.indexOf(wantSym) >= 0[^
+]*symSel.add(new Option(wantSym, wantSym))/.test(c), 'options chain adds a basket name missing from its picker');
 console.log(`ticker options: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
