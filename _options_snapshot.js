@@ -204,7 +204,16 @@ function summarize(sym, spot, contracts, nowMs) {
   if (exps.length && spot > 0) {
     const e30 = exps.reduce((b, e) => (b === null || Math.abs(dte(e, nowMs) - 30) < Math.abs(dte(b, nowMs) - 30)) ? e : b, null);
     const l = near.filter(c => c.exp === e30); const k = atmStrike(l);
-    const ivs = l.filter(c => c.strike === k && c.iv > 0).map(c => c.iv);
+    let ivs = l.filter(c => c.strike === k && c.iv > 0.01).map(c => c.iv);
+    if (!ivs.length) {
+      // The at-the-money strike can come back with no usable IV (Yahoo sometimes sends ~0): use the nearest
+      // call and put within 5% of spot that do have one.
+      ['C', 'P'].forEach(t => {
+        const c = l.filter(x => x.type === t && x.iv > 0.01 && Math.abs(x.strike - spot) / spot <= 0.05)
+          .sort((a, b) => Math.abs(a.strike - spot) - Math.abs(b.strike - spot))[0];
+        if (c) ivs.push(c.iv);
+      });
+    }
     if (ivs.length) iv30 = ivs.reduce((a, b) => a + b, 0) / ivs.length;
   }
 
