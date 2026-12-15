@@ -289,7 +289,7 @@ function buildNav(activePage) {
     +   '<a href="signals.html">⚡ Live Signals</a>'
     +   '<a href="all-tools.html" style="opacity:0.65;">⋯ more →</a>'
     + '</div></li>'
-    + '<li class="nav-dd"><a href="#" class="' + (isScan?'active':'') + '">🎯 Picks ▾</a><div class="nav-dropdown">'
+    + '<li class="nav-dd"><a href="#" class="' + ((isScan&&!isOptions)?'active':'') + '">🎯 Picks ▾</a><div class="nav-dropdown">'
     +   '<a href="pick-of-day.html">🎯 Pick of the Day</a>'
     +   '<a href="alpha-scanner.html">📡 Alpha Scanner</a>'
     +   '<a href="smart-money-confluence.html">🐳 Smart-Money Confluence</a>'
