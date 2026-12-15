@@ -17,6 +17,34 @@ jobs:
       - run: node _test_options_snapshot.js && node _test_chart_boxes.js
       - run: pip install -q yfinance && python -I _options_fetch.py /tmp/chains.json
       - run: node _options_snapshot.js data/snap --from /tmp/chains.json && cp data/snap/options-flow.json data/snap/options-tide.json /tmp/
+      - name: Cross-check against Nasdaq (second source)
+        continue-on-error: true
+        run: |
+          cat > /tmp/xc.py <<'PY'
+          import json, urllib.request, datetime
+          ch = json.load(open('/tmp/chains.json'))
+          for sym, ac in (('SPY','etf'),('NVDA','stocks')):
+              c = next(x for x in ch['chains'] if x['sym']==sym)
+              exps = sorted({k['exp'] for k in c['contracts']})
+              exp = exps[1] if len(exps) > 1 else exps[0]
+              spot = c['spot']
+              rows = sorted([k for k in c['contracts'] if k['exp']==exp and abs(k['strike']-spot)/spot < 0.012], key=lambda k:(k['type'],k['strike']))
+              print('YAHOO', sym, 'spot', spot, 'exp', exp, 'fetched', ch['fetchedAt'])
+              for k in rows: print('  Y', k['type'], k['strike'], 'oi', k['oi'], 'vol', k['volume'], 'bid', k['bid'], 'ask', k['ask'])
+              d = str(exp)[:10]
+              u = f'https://api.nasdaq.com/api/quote/{sym}/option-chain?assetclass={ac}&limit=400&fromdate={d}&todate={d}&excode=oprac&callput=callput&money=all&type=all'
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36','Accept':'application/json'}), timeout=30)
+                  j = json.load(r)
+                  print('NASDAQ', sym, j['data'].get('lastTrade'))
+                  for row in j['data']['table']['rows']:
+                      st = row.get('strike')
+                      try: st = float(st)
+                      except: continue
+                      if abs(st-spot)/spot < 0.012: print('  N', st, 'call oi', row.get('c_Openinterest'), 'vol', row.get('c_Volume'), '| put oi', row.get('p_Openinterest'), 'vol', row.get('p_Volume'))
+              except Exception as e: print('nasdaq fail', e)
+          PY
+          python3 /tmp/xc.py
       - name: Sweep the two pages in headless Chrome (local files on the production origin)
         continue-on-error: true
         run: |
