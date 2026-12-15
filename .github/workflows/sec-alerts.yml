@@ -1,0 +1,61 @@
+name: SEC filing alerts
+
+# Checks SEC EDGAR's free submissions feed for the coverage list in _sec_alerts.js about every
+# two hours on weekdays, keeps the filings that matter in data/sec-filings.json (shown on
+# sec-filings.html) and commits only when something changed. The first run only records what
+# is already there.
+#
+# Alert delivery: when the repo variable SEC_ALERTS or DESK_EMAILS is "on", new filings are also
+# posted as a comment on the issue "📄 SEC filing alerts", so GitHub emails them to the repo owner.
+# Off by default. Public repo, so these runs use free Actions minutes. Tests: node _test_sec_alerts.js
+
+on:
+  schedule:
+    - cron: "17 11-23/2 * * 1-5"   # 11:17-23:17 UTC Mon-Fri, every two hours (6 AM to 6 PM ET)
+    - cron: "17 1 * * 2-6"         # 01:17 UTC Tue-Sat (8 PM ET), catches after-close 8-Ks
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: sec-alerts
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Parser tests
+        run: node _test_sec_alerts.js
+      - name: Read EDGAR feeds
+        run: node _sec_alerts.js /tmp/sec-alert.md
+      - name: Commit if changed
+        run: |
+          git add data/sec-filings.json data/sec-filings-state.json
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name "sec-alerts-bot"
+          git config user.email "actions@github.com"
+          git commit -m "data: SEC filing alerts [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0; sleep 5; done
+          exit 1
+      - name: Post alert (when SEC_ALERTS or DESK_EMAILS is on)
+        if: ${{ vars.SEC_ALERTS == 'on' || vars.DESK_EMAILS == 'on' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('/tmp/sec-alert.md')) return;
+            const body = fs.readFileSync('/tmp/sec-alert.md', 'utf8');
+            const title = '📄 SEC filing alerts';
+            const { owner, repo } = context.repo;
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 });
+            let issue = open.find(i => i.title === title && !i.pull_request);
+            if (!issue) issue = (await github.rest.issues.create({ owner, repo, title, body: 'New SEC filings on the coverage list. Watch this issue to get them by email.' })).data;
+            await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
