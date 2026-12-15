@@ -18,6 +18,10 @@ ok(/TSLA 350 put\*\* exp 2026-12-18 \(3d\): \$4\.00M premium, 20,000 contracts v
 ok(/NVDA 130 call\*\* .*7\.4% out of the money/.test(md), 'call line reads right');
 ok(/cannot tell buyers from sellers/.test(md) && /Not investment advice/.test(md), 'honest footer');
 ok(A.formatAlert(snap, []) === '', 'no alert, no note');
+ok(/^\*\*Flow digest: 2 new \$1M\+ unusual trades\*\*/.test(md) && /Calls \$2\.50M · puts \$4\.00M in premium across these 2\./.test(md), 'one digest with count and call/put premium');
+const many = Array.from({ length: 45 }, (_, i) => row({ k: 100 + i, prem: 2e6 + i }));
+const mdMany = A.formatAlert(snap, many);
+ok((mdMany.match(/^- \*\*/gm) || []).length === 40 && /…and 5 more on the Options Flow page\./.test(mdMany), 'digest lists 40 and counts the rest');
 ok(A.pickAlerts(null, null).alerts.length === 0, 'no snapshot, no alerts');
 console.log('flow alerts: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

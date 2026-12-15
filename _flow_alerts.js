@@ -4,15 +4,16 @@
    earlier the same day. Same-day expiries are left out: 0DTE index puts and calls clear $1M
    all day and would drown everything else.
    Writes the day's alert state to data/flow-alerts-state.json and, when there is something
-   new, a short markdown note to OUT_MD. The workflow posts that note as an issue comment
-   (GitHub emails it) only when the repo variable FLOW_ALERTS is "on".
+   new, ONE digest note per run to OUT_MD (every new trade in one message, biggest first; nothing
+   when there is nothing new). The workflow posts that note as an issue comment (GitHub emails it)
+   only when the repo variable FLOW_ALERTS is "on".
    Usage: node _flow_alerts.js [snapshot=data/snap/options-flow.json] [state=data/flow-alerts-state.json] [out=/tmp/flow-alert.md]
    Not investment advice; no sweeps, blocks or buy/sell side (a daily chain can't tell). */
 const fs = require('fs');
 
 // Repo variable FLOW_ALERT_MIN (dollars) can raise the bar without a code change; $1M by default.
 const MIN_PREM = Number(process.env.FLOW_ALERT_MIN) >= 1e5 ? Number(process.env.FLOW_ALERT_MIN) : 1e6;
-const MAX_LINES = 12;
+const MAX_LINES = 40; // one digest per run; past 40 lines the rest is counted, not listed
 
 function key(u) { return u.sym + ' ' + u.t + ' ' + u.k + ' ' + u.exp; }
 function money(n) { return n >= 1e9 ? '$' + (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? '$' + (n / 1e6).toFixed(2) + 'M' : '$' + Math.round(n / 1e3) + 'k'; }
@@ -41,7 +42,10 @@ function formatAlert(snap, alerts) {
       + Number(u.vol).toLocaleString('en-US') + ' contracts vs ' + Number(u.oi).toLocaleString('en-US') + ' open interest (' + u.volOi + 'x)' + where;
   });
   const more = alerts.length > MAX_LINES ? '\n\n…and ' + (alerts.length - MAX_LINES) + ' more on the Options Flow page.' : '';
-  return '**New ' + money(MIN_PREM).replace('.00', '') + '+ unusual options activity** · as of ' + nyTime(snap.updatedAt) + ' (~15 min delayed, ' + (snap.provider || 'free') + ' chain)\n\n'
+  const sum = (t) => alerts.filter(u => u.t === t).reduce((a, u) => a + u.prem, 0);
+  const n = alerts.length;
+  return '**Flow digest: ' + n + ' new ' + money(MIN_PREM).replace('.00', '') + '+ unusual trade' + (n === 1 ? '' : 's') + '** · as of ' + nyTime(snap.updatedAt) + ' (~15 min delayed, ' + (snap.provider || 'free') + ' chain)\n\n'
+    + 'Calls ' + money(sum('C')) + ' · puts ' + money(sum('P')) + ' in premium across these ' + n + '.\n\n'
     + lines.join('\n') + more
     + '\n\nUnusual = volume above open interest. A chain cannot tell buyers from sellers, so this is where money traded, not which way it bet. '
     + 'Details: https://options.bpleone.com/options-flow.html · Not investment advice.';
