@@ -146,6 +146,7 @@
 <script src="js/live.js?v=v248"></script>
 <script src="js/options-snap.js?v=v248"></script>
 <script src="js/ticker-options.js?v=v248"></script>
+<script src="js/flow-history.js?v=v248"></script>
 <script>
 buildNav('ticker');
 
@@ -480,9 +481,10 @@ function paintLatency() {
 async function loadOptions() {
   const body = $('optBody'), asof = $('optAsof');
   if (typeof OptionsSnap === 'undefined' || typeof TickerOptions === 'undefined') { body.innerHTML = ''; return; }
-  const [flow, ivh, ef] = await Promise.all([
+  const [flow, ivh, ef, fh] = await Promise.all([
     OptionsSnap.flow(), OptionsSnap.ivHistory(),
-    fetch('data/snap/earnings-flow.json?b=' + Math.floor(Date.now() / 300000)).then(r => r.ok ? r.json() : null).catch(() => null)
+    fetch('data/snap/earnings-flow.json?b=' + Math.floor(Date.now() / 300000)).then(r => r.ok ? r.json() : null).catch(() => null),
+    typeof FlowHistory !== 'undefined' ? FlowHistory.load() : null
   ]);
   const v = TickerOptions.build(sym, flow, ivh, ef);
   const muted = t => '<div style="padding:16px 4px;color:var(--text-muted);font-size:13px;">' + t + '</div>';
@@ -520,9 +522,44 @@ async function loadOptions() {
       + '</tbody></table></div>';
   } else h += muted('None of today’s 100 largest contracts across the basket are in ' + escapeHtml(sym) + '.');
   h += '</div></div>';
+  h += flowByDayHtml(fh);
   h += '<div style="font-size:11.5px;color:var(--text-muted);">Gamma levels assume dealers are long calls and short puts, the usual convention but not always true. Informational, not advice. '
     + '<a href="options-chain.html?sym=' + encodeURIComponent(sym) + '">Full chain →</a> · <a href="gex-pro.html?sym=' + encodeURIComponent(sym) + '">Gamma →</a> · <a href="iv-skew.html?sym=' + encodeURIComponent(sym) + '">IV skew →</a> · <a href="options-flow.html">All flow →</a></div>';
   body.innerHTML = h;
+  drawFlowByDay(fh);
+}
+
+// ---- Flow by day (12/16): this name's daily call vs put premium from data/snap/flow-history.json (one row per trading day).
+let optFlowChart = null;
+function flowByDayHtml(fh) {
+  const s = typeof FlowHistory !== 'undefined' ? FlowHistory.summarize(fh, sym, 5) : { days: 0 };
+  let h = '<div class="mb-16" id="optFlowDays"><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px;">Flow by day</div>';
+  if (!s.days) return h + '<div style="font-size:12.5px;color:var(--text-muted);">The daily history for ' + escapeHtml(sym) + ' builds one trading day at a time from 12/15. Nothing is back-filled.</div></div>';
+  const parts = ['Leaned calls on ' + s.count.calls + ', puts on ' + s.count.puts + ', mixed on ' + s.count.mixed + ' of ' + s.days + ' day' + (s.days === 1 ? '' : 's') + ' since ' + escapeHtml(s.from.slice(5)) + '.'];
+  if (s.streak.days >= 2) parts.push('Leaning ' + s.streak.lean + ' ' + s.streak.days + ' days running.');
+  parts.push(s.ftAvg == null ? 'How much unusual volume stayed open overnight shows a day after each session.' : 'On average ' + Math.round(s.ftAvg * 100) + '% of unusual volume stayed open overnight (' + s.ftDays + ' day' + (s.ftDays === 1 ? '' : 's') + ').');
+  return h + '<div style="font-size:12.5px;color:var(--text-secondary);line-height:1.6;margin-bottom:6px;">' + parts.join(' ') + '</div>'
+    + '<div style="position:relative;height:170px;"><canvas id="optFlowChart"></canvas></div>'
+    + '<div style="font-size:11.5px;margin-top:4px;"><a href="options-flow.html#fh-card">Day-by-day table →</a></div></div>';
+}
+function drawFlowByDay(fh) {
+  if (optFlowChart) { optFlowChart.destroy(); optFlowChart = null; }
+  const cv = $('optFlowChart');
+  if (!cv || typeof Chart === 'undefined' || typeof FlowHistory === 'undefined') return;
+  const s = FlowHistory.summarize(fh, sym, 5);
+  const css = (n, fb) => (getComputedStyle(document.documentElement).getPropertyValue(n).trim() || fb);
+  const muted = css('--text-muted', '#7b8aa0'), border = css('--border', '#2d3748');
+  const big = x => x == null ? '—' : (x === 0 ? '$0' : fmtBig(x));   // fmtBig already adds the $ sign
+  optFlowChart = new Chart(cv.getContext('2d'), {
+    type: 'bar',
+    data: { labels: s.series.map(d => d.day.slice(5).replace('-', '/')), datasets: [
+      { label: 'Call $', data: s.series.map(d => d.call), backgroundColor: css('--green', '#10b981') },
+      { label: 'Put $', data: s.series.map(d => d.put), backgroundColor: css('--red', '#ef4444') }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { labels: { color: muted, boxWidth: 12 } }, tooltip: { callbacks: { label: c => c.dataset.label + ' ' + big(c.raw) } } },
+      scales: { x: { ticks: { color: muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 10 }, grid: { display: false } },
+        y: { ticks: { color: muted, callback: v => big(v) }, grid: { color: border } } } }
+  });
 }
 
 // Init
