@@ -50,8 +50,11 @@
       return { type: r[ix.t] === 'C' ? 'call' : 'put', strike: r[ix.k], expiration: r[ix.exp], bid: bid, ask: ask, last: last, mid: mid,
         iv: r[ix.iv], oi: r[ix.oi] || 0, volume: r[ix.vol] || 0, delta: r[ix.delta], gamma: r[ix.gamma], theta: r[ix.theta] };
     });
+    var expirations = [];
+    contracts.forEach(function (c) { if (c.expiration && expirations.indexOf(c.expiration) < 0) expirations.push(c.expiration); });
+    expirations.sort();
     return { ok: true, sym: j.sym, spot: j.spot, updatedAt: j.updatedAt, provider: j.provider, oiSource: j.oiSource,
-      delayedMin: j.delayedMin || 15, via: 'snapshot', contracts: contracts };
+      delayedMin: j.delayedMin || 15, via: 'snapshot', expirations: expirations, contracts: contracts };
   }
   // Chains live on the repo's snap-data branch (force-pushed each run, no history) and are read through
   // raw.githubusercontent.com (CORS open, ~5 min cache). /data/snap/chain/ is the local fallback for tests.
@@ -64,11 +67,32 @@
     var j = withAge(expandChain(await getJson(CHAIN_BASE + sym + '.json')));
     return j || withAge(expandChain(await getJson('/data/snap/chain/' + sym + '.json')));
   }
+  // 12/15: the worker's /brain/options-chain (CBOE) answers ok:false with no contracts, which left SPY Radar,
+  // Options Board, the ladder page and the play journal with no chain. Pages pass the worker's answer here:
+  // a working worker chain is kept as is, otherwise the published snapshot chain stands in, in the same shape.
+  // With an expiration, only that expiry's contracts come back (null when the snapshot does not list it).
+  async function chainOr(w, sym, expiration) {
+    if (w && w.ok && Array.isArray(w.contracts) && w.contracts.length) return w;
+    var s = await chain(String(sym || '').toUpperCase());
+    if (!s) return w || null;
+    if (expiration) {
+      var only = s.contracts.filter(function (c) { return c.expiration === expiration; });
+      if (!only.length) return w || null;
+      s.contracts = only; s.expirations = [expiration];
+    }
+    return s;
+  }
+  // Short source line for a chain: the worker's provider, or the snapshot's time.
+  function sourceText(ch) {
+    if (!ch) return '';
+    if (ch.via === 'snapshot') return 'Yahoo chain snapshot' + (ch.oiSource === 'nasdaq' ? ' + Nasdaq OI' : '') + ' · as of ' + asOf(ch);
+    return (ch.provider || 'live chain') + (ch.delayedMin ? ' ~' + ch.delayedMin + '-min delayed' : '');
+  }
   function asOf(j) {
     if (!j || !j.updatedAt) return '';
     try {
       return new Date(j.updatedAt).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ' ET';
     } catch (e) { return ''; }
   }
-  window.OptionsSnap = { BASKET: BASKET, flow: flow, tide: tide, ivHistory: ivHistory, chain: chain, expandChain: expandChain, asOf: asOf };
+  window.OptionsSnap = { BASKET: BASKET, flow: flow, tide: tide, ivHistory: ivHistory, chain: chain, chainOr: chainOr, sourceText: sourceText, expandChain: expandChain, asOf: asOf };
 })();

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Options Board — today's names with strikes, exits, OI — bpleone / trade</title>
-<meta name="description" content="The desk's stocks of the day, each with its live options block: strikes by delta, expiration dates, bid/ask, open interest, greeks, breakevens, and mechanical sell points — one board, all real CBOE data, honestly labeled.">
+<meta name="description" content="The desk's stocks of the day, each with its live options block: strikes by delta, expiration dates, bid/ask, open interest, greeks, breakevens, and mechanical sell points — one board, all real data, honestly labeled.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
@@ -36,7 +36,7 @@
 <div class="container">
   <div class="page-header">
     <div>
-      <div class="page-title">🗒 Options Board <span class="feat-badge feat-live">CBOE CHAIN · ~15M DELAYED</span></div>
+      <div class="page-title">🗒 Options Board <span class="feat-badge feat-live">REAL CHAIN · ~15M DELAYED</span></div>
       <div class="page-subtitle">Today's names, each with the full options block — strikes · expirations · OI · greeks · sell points — auto-built from the desk's daily scan · <span id="market-clock">--</span></div>
     </div>
     <div class="flex gap-8">
@@ -46,7 +46,7 @@
   </div>
 
   <div id="edgeBox" style="margin-bottom:16px;padding:11px 16px;border-radius:10px;background:rgba(245,158,11,0.06);border-left:3px solid var(--yellow);font-size:12px;color:var(--text-secondary);line-height:1.6;">
-    <strong>Read once, applies to every row.</strong> The names come from the desk's daily scan — directional leans with <strong>no proven edge over market drift</strong> (<a href="edge-scorecard.html">live proof</a>). The options data is the real ~15-min-delayed CBOE chain. Sell points are the desk's <em>mechanical template</em> (½ off at +50%, rest at +100%, stop at −50% or the underlying invalidation) — they cap damage, they don't create profit. Premiums are 100% at risk. Size ≤1% of account per play. Nothing here is advice.
+    <strong>Read once, applies to every row.</strong> The names come from the desk's daily scan — directional leans with <strong>no proven edge over market drift</strong> (<a href="edge-scorecard.html">live proof</a>). The options data is the real ~15-min-delayed chain chain. Sell points are the desk's <em>mechanical template</em> (½ off at +50%, rest at +100%, stop at −50% or the underlying invalidation) — they cap damage, they don't create profit. Premiums are 100% at risk. Size ≤1% of account per play. Nothing here is advice.
   </div>
 
   <!-- Pass 332: the three play tiers, AUTO-COMPUTED live on every load — the
@@ -66,6 +66,7 @@
 <script src="js/data-provider.js?v=v248"></script>
 <script src="js/ai-client.js?v=v248"></script>
 <script src="js/app.js?v=v248"></script>
+<script src="js/options-snap.js?v=v248"></script>
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/econ-feed.js?v=v248"></script>
@@ -173,7 +174,7 @@ buildNav('options-board');
     // WEEK + MONTH — the SPY expiration that SPANS the window's US high-impact
     // events, priced live: implied move, IV, and both Δ.30 sides.
     // Pass 340: EconFeed (daily calendar file first, then the Worker), used only when it covers today.
-    const [econ, chain, sq] = await Promise.all([EconFeed.load(), jget('/brain/options-chain?sym=SPY'), jget('/brain/quotes?syms=SPY')]);
+    const [econ, chain, sq] = await Promise.all([EconFeed.load(), jget('/brain/options-chain?sym=SPY').then(w => window.OptionsSnap ? OptionsSnap.chainOr(w, 'SPY') : w), jget('/brain/quotes?syms=SPY')]);
     const last = sq && sq.quotes && sq.quotes.SPY ? sq.quotes.SPY.last : null;
     const now = new Date();
     const evs = econ && econ.ok ? EconFeed.us(econ.events, { impacts: ['high'], fromTs: now.getTime() }) : [];
@@ -248,7 +249,7 @@ buildNav('options-board');
     // Sequential chain fetches (each is a large payload; worker caches 5 min).
     for (const n of names) {
       const [chain, bars] = await Promise.all([
-        jget('/brain/options-chain?sym=' + n.pick.sym),
+        jget('/brain/options-chain?sym=' + n.pick.sym).then(w => window.OptionsSnap ? OptionsSnap.chainOr(w, n.pick.sym) : w),
         jget('/brain/bars?syms=' + n.pick.sym + '&days=20')
       ]);
       const el = document.getElementById('blk-' + n.pick.sym);

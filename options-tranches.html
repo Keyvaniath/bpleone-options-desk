@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Strikes &amp; Tranches — live options ladders by horizon — bpleone / trade</title>
-<meta name="description" content="Live options strike ladders for day, week, month, and quarter-plus horizons — real CBOE chain premiums, greeks, IV, breakevens, and ATR-based tranche entry levels. A structuring tool with the honest edge status up front, never a signal service.">
+<meta name="description" content="Live options strike ladders for day, week, month, and quarter-plus horizons — real options chain premiums, greeks, IV, breakevens, and ATR-based tranche entry levels. A structuring tool with the honest edge status up front, never a signal service.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
@@ -41,8 +41,8 @@
 <div class="container">
   <div class="page-header">
     <div>
-      <div class="page-title">🎯 Strikes &amp; Tranches <span class="feat-badge feat-live">CBOE CHAIN · ~15M DELAYED</span></div>
-      <div class="page-subtitle">Real options ladders for <strong>day · week · month · quarter+</strong> from the live CBOE chain (~15-min delayed) — premiums, greeks, breakevens, and ATR-based tranche entry levels. A <strong>structuring tool</strong>, not a signal.</div>
+      <div class="page-title">🎯 Strikes &amp; Tranches <span class="feat-badge feat-live">REAL CHAIN · ~15M DELAYED</span></div>
+      <div class="page-subtitle">Real options ladders for <strong>day · week · month · quarter+</strong> from the real options chain (~15-min delayed; when the CBOE feed is down, the desk's Yahoo snapshot that refreshes about every 15 minutes) — premiums, greeks, breakevens, and ATR-based tranche entry levels. A <strong>structuring tool</strong>, not a signal.</div>
     </div>
     <div class="flex gap-8" style="align-items:center;flex-wrap:wrap;">
       <input id="symIn" class="bc-input" style="padding:9px 12px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:9px;color:var(--text-primary);font-family:var(--font-mono);font-size:14px;text-transform:uppercase;width:100px;letter-spacing:1px;" placeholder="SYM">
@@ -72,7 +72,7 @@
   <div class="card mb-24" style="background:rgba(220,38,38,0.05);border-color:rgba(220,38,38,0.3);">
     <div style="font-size:12px;color:var(--text-secondary);line-height:1.7;">
       <strong style="color:var(--red);">Read this before buying any of these.</strong>
-      Long options can go to <strong>zero</strong> — the listed premium is the full amount at risk per contract (×100 shares). The theta column is the <em>daily</em> decay at current pricing; 0-DTE contracts can lose most of their value in hours even when direction is right. High IV after a big move means you may be buying expensive volatility that deflates (IV crush). Quotes are ~15-min delayed CBOE data — confirm live pricing at your broker before any order. This desk's directional lean carries <strong>no proven edge over market drift</strong> (live proof on the <a href="edge-scorecard.html">Edge Scorecard</a>), and nothing on this page is investment advice — it is a transparent way to see how a view could be structured, with every number sourced live.
+      Long options can go to <strong>zero</strong> — the listed premium is the full amount at risk per contract (×100 shares). The theta column is the <em>daily</em> decay at current pricing; 0-DTE contracts can lose most of their value in hours even when direction is right. High IV after a big move means you may be buying expensive volatility that deflates (IV crush). Quotes are ~15-min delayed chain data data — confirm live pricing at your broker before any order. This desk's directional lean carries <strong>no proven edge over market drift</strong> (live proof on the <a href="edge-scorecard.html">Edge Scorecard</a>), and nothing on this page is investment advice — it is a transparent way to see how a view could be structured, with every number sourced live.
     </div>
   </div>
 </div>
@@ -82,6 +82,7 @@
 <script src="js/data-provider.js?v=v248"></script>
 <script src="js/ai-client.js?v=v248"></script>
 <script src="js/app.js?v=v248"></script>
+<script src="js/options-snap.js?v=v248"></script>
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script>
@@ -152,7 +153,7 @@ buildNav('options-tranches');
     $('ladders').innerHTML = '<div style="padding:30px;text-align:center;color:var(--text-muted);">Pulling the live ' + esc(sym) + ' chain…</div>';
 
     let [chain, quotes, bars, conf] = await Promise.all([
-      jget('/brain/options-chain?sym=' + sym),
+      jget('/brain/options-chain?sym=' + sym).then(w => window.OptionsSnap ? OptionsSnap.chainOr(w, sym) : w),
       jget('/brain/quotes?syms=' + sym),
       jget('/brain/bars?syms=' + sym + '&days=20'),
       jget('/brain/confluence-score')
@@ -162,7 +163,7 @@ buildNav('options-tranches');
     if (!quotes || !chain || !bars) {
       await new Promise(r => setTimeout(r, 1500));
       if (!quotes) quotes = await jget('/brain/quotes?syms=' + sym);
-      if (!chain) chain = await jget('/brain/options-chain?sym=' + sym);
+      if (!chain) chain = await jget('/brain/options-chain?sym=' + sym).then(w => window.OptionsSnap ? OptionsSnap.chainOr(w, sym) : w);
       if (!bars) bars = await jget('/brain/bars?syms=' + sym + '&days=20');
     }
 
@@ -179,7 +180,7 @@ buildNav('options-tranches');
     } else {
       edgeHtml += 'The desk\'s directional lean has <strong>no proven edge over market drift</strong> (live proof on the <a href="edge-scorecard.html">scorecard</a>). ';
     }
-    edgeHtml += 'These ladders show how a view — yours, not the machine\'s — could be structured with real, ~15-min-delayed CBOE pricing. Direction toggle is manual: you choose calls or puts.';
+    edgeHtml += 'These ladders show how a view — yours, not the machine\'s — could be structured with real, ~15-min-delayed chain pricing. Direction toggle is manual: you choose calls or puts.';
     $('edgeBox').innerHTML = edgeHtml;
 
     const q = quotes && quotes.quotes && quotes.quotes[sym];
@@ -189,7 +190,7 @@ buildNav('options-tranches');
       $('underBox').innerHTML = '<div style="display:flex;gap:26px;align-items:baseline;flex-wrap:wrap;padding:4px 6px;">'
         + '<div style="font-family:var(--font-mono);font-size:30px;font-weight:900;">' + esc(sym) + ' ' + money(last) + '</div>'
         + '<div style="font-family:var(--font-mono);font-size:15px;font-weight:700;color:' + ((q.changePct || 0) >= 0 ? 'var(--green)' : 'var(--red)') + ';">' + (q.changePct >= 0 ? '+' : '') + fm(q.changePct) + '% today</div>'
-        + '<div style="font-size:11px;color:var(--text-muted);">quote ~15-min delayed · chain refreshes every ~5 min</div>'
+        + '<div style="font-size:11px;color:var(--text-muted);">quote ~15-min delayed · chain: ' + esc(window.OptionsSnap ? OptionsSnap.sourceText(chain) : 'live') + '</div>'
         + '</div>';
     } else { $('underBox').style.display = 'none'; }
 

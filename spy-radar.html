@@ -50,7 +50,7 @@
   </div>
 
   <div style="margin-bottom:16px;padding:11px 16px;border-radius:10px;background:rgba(245,158,11,0.06);border-left:3px solid var(--yellow);font-size:12px;color:var(--text-secondary);line-height:1.6;">
-    <strong>What this is.</strong> A daily context screen, not a signal: implied moves are what the options market charges (~15-min delayed CBOE), levels are arithmetic on real bars, and the desk's lean is a drift-graded model output with <strong>no proven edge</strong> (<a href="edge-scorecard.html">live proof</a>). Nothing here is advice.
+    <strong>What this is.</strong> A daily context screen, not a signal: implied moves are what the options market charges (~15-min delayed chain data), levels are arithmetic on real bars, and the desk's lean is a drift-graded model output with <strong>no proven edge</strong> (<a href="edge-scorecard.html">live proof</a>). Nothing here is advice.
   </div>
 
   <!-- TODAY -->
@@ -111,6 +111,7 @@
 <script src="js/data-provider.js?v=v248"></script>
 <script src="js/ai-client.js?v=v248"></script>
 <script src="js/app.js?v=v248"></script>
+<script src="js/options-snap.js?v=v248"></script>
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/econ-feed.js?v=v248"></script>
@@ -128,7 +129,7 @@ buildNav('spy-radar');
     const [quotes, bars, chain, sigs, econ] = await Promise.all([
       jget('/brain/quotes?syms=SPY,VIX'),
       jget('/brain/bars?syms=SPY&days=40'),
-      jget('/brain/options-chain?sym=SPY'),
+      jget('/brain/options-chain?sym=SPY').then(w => window.OptionsSnap ? OptionsSnap.chainOr(w, 'SPY') : w),
       jget('/brain/signals'),
       EconFeed.load()
     ]);
@@ -222,7 +223,7 @@ buildNav('spy-radar');
       rows.sort((a, b) => a.dte - b.dte);
       $('rImpBody').innerHTML = rows.map(r =>
         '<div class="imp-row"><div>' + esc(r.e) + '</div><div>' + r.dte + 'd</div><div>' + money(r.strad) + ' @ ' + r.atm + '</div><div style="font-weight:800;">±' + fm(r.pct, 1) + '% (' + money(last * r.pct / 100) + ')</div><div>' + fm(r.iv * 100, 0) + '%</div></div>').join('');
-      $('rImpMeta').textContent = 'ATM straddles · CBOE ~15-min delayed';
+      $('rImpMeta').textContent = 'ATM straddles · ' + (window.OptionsSnap ? OptionsSnap.sourceText(chain) : 'live chain');
       const dayRow = rows[0], wkRow = rows.find(r => r.dte >= 2 && r.dte <= 6) || rows[1];
       if (dayRow) { $('rImpToday').textContent = '±' + fm(dayRow.pct, 1) + '%'; $('rImpTodaySub').textContent = money(last * dayRow.pct / 100) + ' by ' + dayRow.e.slice(5) + ' (' + dayRow.dte + 'd)'; }
       if (wkRow) { $('rImpWeek').textContent = '±' + fm(wkRow.pct, 1) + '%'; $('rImpWeekSub').textContent = money(last * wkRow.pct / 100) + ' by ' + wkRow.e.slice(5); }
