@@ -89,6 +89,13 @@ table.flow td:first-child{text-align:left;font-weight:800;}
     <div id="flow-body" class="muted" style="padding:18px;">Loading real options activity…</div>
   </div>
 
+  <div class="card" style="margin-bottom:20px;" id="fh-card">
+    <div class="card-header"><div class="card-title">Flow by day <select id="fhSym" style="margin-left:8px;"></select></div><div style="font-size:12px;" class="muted" id="fh-meta"></div></div>
+    <div id="fh-sum" style="font-size:12.5px;padding:2px 2px 8px;color:var(--text-secondary);line-height:1.6;"></div>
+    <div style="position:relative;height:200px;" id="fh-chart-wrap"><canvas id="fhChart"></canvas></div>
+    <div id="fh-body" class="muted" style="padding:8px 2px;">Loading…</div>
+  </div>
+
   <div class="grid2">
     <div class="card">
       <div class="card-header"><div class="card-title">Levels</div><div style="font-size:12px;" class="muted">From each name's chain, next 60 days</div></div>
@@ -267,6 +274,46 @@ async function loadVerdict(){
     el.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;"><span style="font-weight:800;font-size:11px;letter-spacing:0.5px;color:'+color+';border:1px solid '+color+';border-radius:6px;padding:2px 9px;">'+label+'</span><span style="font-weight:800;font-size:13px;">Graded: does lopsided flow call the next week\'s move?</span></div><div style="font-size:12.5px;color:var(--text-secondary);line-height:1.6;">'+esc(text)+'</div>';
   }catch(e){}
 }
+// Flow by day (12/15): one row per name per trading day from _flow_history.js; follow-through lands a day late.
+var FH=null, fhChart=null;
+async function loadHistory(){
+  var sel=document.getElementById('fhSym');
+  FH=window.FlowHistory ? await FlowHistory.load() : null;
+  if(!FH){ document.getElementById('fh-chart-wrap').style.display='none'; document.getElementById('fh-body').innerHTML='<span class="muted">The daily flow history starts with the first trading day after this page update and adds one row per name each day.</span>'; return; }
+  if(!sel.options.length){
+    var order=(window.OptionsSnap&&OptionsSnap.BASKET)||[]; var names=Object.keys(FH.names);
+    order.filter(function(s){return names.indexOf(s)>=0;}).concat(names.filter(function(s){return order.indexOf(s)<0;})).forEach(function(s){ sel.add(new Option(s,s)); });
+    sel.addEventListener('change',renderHistory);
+  }
+  renderHistory();
+}
+function renderHistory(){
+  var sym=document.getElementById('fhSym').value, s=FlowHistory.summarize(FH,sym,10);
+  var meta=document.getElementById('fh-meta'), sum=document.getElementById('fh-sum'), body=document.getElementById('fh-body'), wrap=document.getElementById('fh-chart-wrap');
+  if(fhChart){ fhChart.destroy(); fhChart=null; }
+  if(!s.days){ wrap.style.display='none'; meta.textContent=''; sum.textContent=''; body.innerHTML='<span class="muted">No daily rows for '+esc(sym)+' yet.</span>'; return; }
+  wrap.style.display='';
+  meta.textContent=s.days+' trading day'+(s.days===1?'':'s')+' since '+shortExp(s.from)+(FH.final?'':' · today updates near the close');
+  var parts=['Leaned calls on '+s.count.calls+', puts on '+s.count.puts+', mixed on '+s.count.mixed+' of '+s.days+' day'+(s.days===1?'':'s')+'.'];
+  if(s.streak.days>=2) parts.push('Leaning '+s.streak.lean+' '+s.streak.days+' days running.');
+  parts.push(s.ftAvg==null?'Overnight follow-through shows up a day after each session.':'On average '+Math.round(s.ftAvg*100)+'% of unusual volume stayed open overnight ('+s.ftDays+' day'+(s.ftDays===1?'':'s')+').');
+  sum.textContent=parts.join(' ');
+  var green=cssVar('--green','#10b981'), red=cssVar('--red','#ef4444'), muted=cssVar('--text-muted','#7b8aa0'), border=cssVar('--border','#2d3748');
+  fhChart=new Chart(document.getElementById('fhChart'),{type:'bar',data:{labels:s.series.map(function(d){return shortExp(d.day);}),datasets:[
+      {label:'Call $',data:s.series.map(function(d){return d.call;}),backgroundColor:green},
+      {label:'Put $',data:s.series.map(function(d){return d.put;}),backgroundColor:red}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{labels:{color:muted,boxWidth:12}},tooltip:{callbacks:{label:function(c){return c.dataset.label+' '+fmtD(c.raw);}}}},
+      scales:{x:{ticks:{color:muted,maxRotation:0,autoSkip:true,maxTicksLimit:12},grid:{display:false}},y:{ticks:{color:muted,callback:function(v){return fmtD(v);}},grid:{color:border}}}}});
+  var tag=function(l){ return l==='calls'?'<span class="read bull">CALLS</span>':l==='puts'?'<span class="read bear">PUTS</span>':'<span class="read neut">MIXED</span>'; };
+  var h='<div style="overflow-x:auto;"><table class="flow"><thead><tr><th>Day</th><th>Call $</th><th>Put $</th><th>Net</th><th>Lean</th><th>Unusual</th><th>Spot</th><th>Stayed open</th></tr></thead><tbody>';
+  s.rows.forEach(function(d){
+    h+='<tr><td>'+shortExp(d.day)+'</td><td class="green-text">'+fmtD(d.call)+'</td><td class="red-text">'+fmtD(d.put)+'</td><td>'+(d.net==null?'—':(d.net>=0?'+':'')+Math.round(d.net*100)+'%')+'</td><td>'+tag(d.lean)+'</td><td>'+fmtN(d.unusual)+'</td><td>'+(d.spot==null?'—':'$'+d.spot.toFixed(2))+'</td>'+
+      '<td>'+(d.ft==null?'<span class="muted">—</span>':Math.round(d.ft*100)+'% <span class="muted">('+d.ftN+' contract'+(d.ftN===1?'':'s')+')</span>')+'</td></tr>';
+  });
+  body.innerHTML=h+'</tbody></table></div><div class="muted" style="font-size:11.5px;padding-top:6px;">Call and put $ are volume × mid × 100 for the whole day. Lean is net $ beyond ±15%. Stayed open is the open interest added overnight as a share of that day\'s unusual volume, so it fills in the next session. A chain shows totals, not who bought or sold.</div>';
+}
+document.addEventListener('DOMContentLoaded',loadHistory);
 </script>
+<script src="js/flow-history.js?v=v248"></script>
 </body>
 </html>
