@@ -13,6 +13,8 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
 <style>
+#optCard td, #optCard th { white-space: normal; padding: 5px 6px; vertical-align: top; border-bottom: 1px solid var(--border); }
+#optCard th { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
 .kbig { padding: 14px 16px; background: var(--bg-elevated); border-radius: 10px; }
 .kbig .lab { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .kbig .val { font-family: var(--font-mono); font-size: 22px; font-weight: 700; margin-top: 4px; }
@@ -81,6 +83,15 @@
     <div data-fix="pass349" style="position:relative;height:220px;"><canvas id="priceChart"></canvas></div>
   </div>
 
+  <!-- Options (12/15): the desk's own snapshot for this name -->
+  <div class="card mb-24" id="optCard">
+    <div class="card-header">
+      <div class="card-title">🎲 Options</div>
+      <div style="font-size:11px;color:var(--text-muted);" id="optAsof">loading…</div>
+    </div>
+    <div id="optBody"><div style="padding:20px;text-align:center;color:var(--text-muted);">Loading the options snapshot…</div></div>
+  </div>
+
   <!-- Company + Fundamentals -->
   <div class="grid grid-12 mb-24">
     <div class="card col-4">
@@ -133,6 +144,8 @@
 <script src="js/app.js?v=v248"></script>
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
+<script src="js/options-snap.js?v=v248"></script>
+<script src="js/ticker-options.js?v=v248"></script>
 <script>
 buildNav('ticker');
 
@@ -462,6 +475,56 @@ function paintLatency() {
   if (dot) { dot.style.animation = crypto || sess === 'open' ? '' : 'none'; dot.style.background = crypto ? 'var(--green)' : sess === 'open' ? 'var(--yellow)' : 'var(--text-muted)'; }
 }
 
+
+// ---- Options card (12/15): built only from the desk's published snapshots (chain, IV history, earnings flow).
+async function loadOptions() {
+  const body = $('optBody'), asof = $('optAsof');
+  if (typeof OptionsSnap === 'undefined' || typeof TickerOptions === 'undefined') { body.innerHTML = ''; return; }
+  const [flow, ivh, ef] = await Promise.all([
+    OptionsSnap.flow(), OptionsSnap.ivHistory(),
+    fetch('data/snap/earnings-flow.json?b=' + Math.floor(Date.now() / 300000)).then(r => r.ok ? r.json() : null).catch(() => null)
+  ]);
+  const v = TickerOptions.build(sym, flow, ivh, ef);
+  const muted = t => '<div style="padding:16px 4px;color:var(--text-muted);font-size:13px;">' + t + '</div>';
+  if (!v.ok) {
+    asof.textContent = '';
+    body.innerHTML = v.reason === 'not-in-basket'
+      ? muted('The desk publishes options data for ' + v.basket.length + ' names: ' + v.basket.map(s => '<a href="ticker.html?sym=' + s + '">' + s + '</a>').join(', ') + '. ' + escapeHtml(sym) + ' is not one of them, so nothing is shown rather than something estimated.')
+      : muted('No options snapshot right now (it is missing or more than 4 days old). Nothing is shown rather than something made up.');
+    return;
+  }
+  asof.textContent = (v.source === 'cboe' ? 'CBOE' : 'Yahoo') + ' chain' + (v.oiSource === 'nasdaq' ? ' + Nasdaq OI' : '') + ' · as of ' + OptionsSnap.asOf(flow) + ' · ~15 min delayed';
+  const money = x => x == null ? "—" : (x < 0 ? "-" : "") + fmtBig(Math.abs(x));
+  const pct1 = x => x == null ? '—' : (x * 100).toFixed(1) + '%';
+  const leanTxt = l => l === 'calls' ? '<span class="green-text">leans calls</span>' : l === 'puts' ? '<span class="red-text">leans puts</span>' : l ? 'balanced' : '—';
+  const kb = (lab, val, sub) => '<div class="kbig"><div class="lab">' + lab + '</div><div class="val mono">' + val + '</div><div class="sub">' + sub + '</div></div>';
+  const m = v.move, iv = v.iv, f = v.flow, L = v.levels;
+  let h = '<div class="grid grid-4 mb-16">';
+  h += kb('Expected move', m ? '±' + fmt$(m.dollars) : '—', m ? (m.pct != null ? m.pct.toFixed(1) + '% · ' : '') + fmt$(m.lo) + ' to ' + fmt$(m.hi) + ' by ' + escapeHtml(m.front) + ' (' + m.dte + 'd)' : 'no front expiry');
+  h += kb('Implied vol (30d)', pct1(iv.iv30), 'front ' + pct1(iv.front) + ' · ' + (iv.rank != null ? 'IV rank ' + Math.round(iv.rank) + (iv.pct != null ? ', pct ' + Math.round(iv.pct) : '') : 'IV rank starts after ' + (iv.minDays || 20) + ' days of history (' + iv.days + ' so far)'));
+  h += kb('Today’s premium', f ? money(f.total) : '—', f ? 'calls ' + money(f.callDollar) + ' · puts ' + money(f.putDollar) + ' · ' + leanTxt(f.lean) : 'no flow row');
+  h += kb('Dealer gamma (estimate)', L.gex != null ? money(L.gex) : '—', L.regime ? (L.regime === 'long' ? 'net long γ: hedging tends to damp moves' : 'net short γ: hedging tends to amplify moves') + (L.flip != null ? ' · flip ' + fmt$(L.flip) : '') : 'not computed');
+  h += '</div>';
+  const lv = (k, x) => '<div class="k">' + k + '</div><div class="v">' + x + '</div>';
+  h += '<div class="grid grid-12 mb-16"><div class="col-5"><div class="metric-grid">'
+    + lv('Spot (chain)', fmt$(v.spot)) + lv('Max pain (' + escapeHtml(m ? m.front : 'front') + ')', fmt$(L.maxPain)) + lv('Call wall', fmt$(L.callWall)) + lv('Put wall', fmt$(L.putWall))
+    + lv('Put/call volume', f && f.pcVol != null ? f.pcVol.toFixed(2) : '—') + lv('Put/call open int.', f && f.pcOI != null ? f.pcOI.toFixed(2) : '—')
+    + lv('Contracts with vol > OI', f ? String(f.unusual) : '—')
+    + (v.earnings ? lv('Earnings', escapeHtml(v.earnings.date) + (v.earnings.timing ? ' ' + escapeHtml(v.earnings.timing) : '') + (v.earnings.impliedPct != null ? ' · implied ±' + v.earnings.impliedPct.toFixed(1) + '%' : '')) : '')
+    + '</div></div><div class="col-7">';
+  if (v.top.length) {
+    h += '<div style="overflow-x:auto;"><table style="width:100%;font-size:12px;border-collapse:collapse;"><thead><tr><th style="text-align:left;">Biggest contracts today</th><th>Volume</th><th>Premium</th><th>vs spot</th></tr></thead><tbody>'
+      + v.top.map(u => '<tr><td style="text-align:left;"><span class="' + (u.t === 'C' ? 'green-text' : 'red-text') + '" style="font-weight:700;">' + (u.t === 'C' ? 'CALL' : 'PUT') + '</span> ' + u.k + ' ' + escapeHtml(u.exp.slice(5)) + ' (' + u.dte + 'd)</td>'
+        + '<td class="mono">' + Number(u.vol).toLocaleString() + '<br><span style="color:var(--text-muted);">' + Number(u.oi).toLocaleString() + ' OI</span></td><td class="mono" style="font-weight:700;">' + money(u.prem) + '</td>'
+        + '<td class="mono">' + (u.otm == null ? '—' : (u.otm > 0 ? u.otm.toFixed(1) + '% OTM' : Math.abs(u.otm).toFixed(1) + '% ITM')) + '</td></tr>').join('')
+      + '</tbody></table></div>';
+  } else h += muted('None of today’s 100 largest contracts across the basket are in ' + escapeHtml(sym) + '.');
+  h += '</div></div>';
+  h += '<div style="font-size:11.5px;color:var(--text-muted);">Gamma levels assume dealers are long calls and short puts, the usual convention but not always true. Informational, not advice. '
+    + '<a href="options-chain.html?sym=' + encodeURIComponent(sym) + '">Full chain →</a> · <a href="gex-pro.html?sym=' + encodeURIComponent(sym) + '">Gamma →</a> · <a href="iv-skew.html?sym=' + encodeURIComponent(sym) + '">IV skew →</a> · <a href="options-flow.html">All flow →</a></div>';
+  body.innerHTML = h;
+}
+
 // Init
 $('symBig').textContent = sym;
 paintLatency();
@@ -474,6 +537,7 @@ loadRecs();
 loadInsider();
 loadNews();
 loadChart();
+loadOptions();
 
 if (typeof Feed !== 'undefined') Feed.subscribe(sym, q => {
   $('kLast').textContent = fmt$(q.last);
