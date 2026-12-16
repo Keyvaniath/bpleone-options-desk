@@ -116,6 +116,15 @@ function bars(canvasId, labels, vals, posVar, negVar, spotIdx, unit) {
   });
 }
 
+// 12/15: the day's change came from QUOTES even when it still held live.js's placeholder seed from May
+// (SPY 619.40 vs 615.12 showed "+0.70% today" on a -1.27% day). A live quote counts only once a real feed
+// has set it; otherwise the desk's quote snapshot (data/snap/quotes.json, same run as the chain) is used.
+function dayChange(live, snap, sym) {
+  if (live && live.priceSource && live.priceSource !== 'stale-seed' && live.prevClose > 0 && isFinite(live.changePct)) return live;
+  const s = snap && snap.quotes && snap.quotes[sym];
+  return s && s.prevClose > 0 && isFinite(s.changePct) ? s : null;
+}
+let QSNAP = null;
 function paint() {
   const sel = document.getElementById('symSel');
   const det = SNAP && SNAP.detail;
@@ -127,7 +136,7 @@ function paint() {
   }
   const d = det[sel.value], g = d.gex;
   setT('gexAsof', (d.source === 'cboe' ? 'CBOE' : 'Yahoo') + ' chain as of ' + OptionsSnap.asOf(SNAP) + ' · ~15 min delayed · estimate');
-  const q = (typeof QUOTES !== 'undefined' && QUOTES[sel.value]) || null;
+  const q = dayChange(typeof QUOTES !== 'undefined' ? QUOTES[sel.value] : null, QSNAP, sel.value);
   setT('kSpot', px(d.spot));
   if (q && isFinite(q.changePct)) setT('kSpotChg', (q.changePct >= 0 ? '+' : '') + (+q.changePct).toFixed(2) + '% today', q.changePct >= 0 ? 'var(--green)' : 'var(--red)');
   else setT('kSpotChg', 'from the chain snapshot');
@@ -154,7 +163,8 @@ function paint() {
 }
 
 async function load() {
-  SNAP = await OptionsSnap.flow();
+  [SNAP, QSNAP] = await Promise.all([OptionsSnap.flow(),
+    fetch('data/snap/quotes.json?b=' + Math.floor(Date.now() / 300000)).then(r => r.ok ? r.json() : null).catch(() => null)]);
   const sel = document.getElementById('symSel');
   const want = new URLSearchParams(location.search).get('sym') || sel.value || 'SPY';
   if (SNAP && SNAP.detail && sel.options.length === 0) Object.keys(SNAP.detail).forEach(s => sel.add(new Option(s, s)));
