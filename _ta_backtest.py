@@ -129,7 +129,8 @@ def simulate(d, rule, stop_atr=STOP_ATR, tgt_atr=TGT_ATR, max_hold=MAX_HOLD):
         exit_px, how, j = None, "time", i + 1
         for k in range(max_hold):
             j = i + 1 + k
-            if j >= len(rows):
+            if j >= len(rows):                 # history ends before the pick does: leave it out
+                exit_px = None
                 break
             b = rows[j]
             hit_stop = (b.Low <= stop) if call else (b.High >= stop)
