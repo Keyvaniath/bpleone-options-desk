@@ -1,4 +1,4 @@
-/* Shared helpers for the two design previews (design-a.html, design-b.html).
+/* Shared helpers for the coach look: the Tracker home (index.html) and the two design previews (design-a.html, design-b.html).
    Reads the same files as the Tracker: data/snap/ta-tracker.json (SPY, QQQ),
    data/snap/ta/SYM.json (watchlist names) and data/snap/quotes.json (today's price). */
 (function () {
@@ -94,5 +94,5 @@
       `<circle cx="${x(n - 1)}" cy="${y(b[n - 1].c)}" r="5" fill="${col}"/>`;
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-  window.Preview = { load, quote, watchlist, money, pct, ago, niceDate, light, chart, esc };
+  window.Coach = window.Preview = { load, quote, watchlist, money, pct, ago, niceDate, light, chart, esc };
 })();

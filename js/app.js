@@ -189,8 +189,14 @@ function updateTickerItem(sym, q) {
   });
 }
 
+// 12/21 (design B): the five Chart Tracker pages get the light "coach" look: a simple header, no ticker tape or
+// status badges, a short footer and the phone tab bar. css/coach.css holds the look; every older page is unchanged.
+const COACH_PAGES = ['tracker', 'chart-screener', 'practice', 'learn', 'ta-pick'];
+function isCoachPage() { try { return document.documentElement.classList.contains('coach'); } catch (e) { return false; } }
+
 function buildNav(activePage) {
   activePage = activePage || '';
+  if (COACH_PAGES.indexOf(activePage) >= 0) return buildCoachNav(activePage);
   const playsGrp = ['totd','options-lab','options-tranches','spy-radar','options-board','play-journal','plays','horizons','broadcast','signals','earnings','earnings-preview','pre-market','zero-dte','setup-wizard','paper-trade','game-plan','hot-movers','squeeze-radar','trade-plan','trade-of-the-day'];
   const tradeGrp = ['flow','chain','ta','momentum','market-internals','smart-money','heatmap','watchlists','vol-surface','tape','sectors','pairs','calendar-analyzer','vol-cone','short-interest','etf-flows','volume-profile','order-flow','ticker','multi-leg-builder','bracket-builder','spread-scanner','wheel','correlation','big-bets','day-trader-pro','flow-replay','gex-pro','iv-crush-tracker','opex-tracker','options-builder','options-pricer','options-skew-radar','orderbook','trade-tape','vol-term'];
   // Daily workflow group — top of funnel
@@ -384,12 +390,34 @@ function buildNav(activePage) {
   }
 }
 
+function buildCoachNav(activePage) {
+  window.__bpActivePage = activePage;
+  document.documentElement.classList.add('coach');
+  if (!document.querySelector('link[href^="css/coach.css"]')) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/coach.css?v=1'; document.head.appendChild(l);
+  }
+  const links = [['tracker', 'index.html', 'Today'], ['chart-screener', 'chart-screener.html', 'Screener'], ['practice', 'practice.html', 'Practice'], ['learn', 'learn.html', 'Learn'], ['ta-pick', 'ta-pick.html', 'Pick']];
+  const slot = document.getElementById('site-nav');
+  if (slot) slot.innerHTML = '<a href="#main-content" class="skip-link">Skip to main content</a>'
+    + '<nav class="coach-nav" aria-label="Primary"><div class="coach-nav-in">'
+    + '<a href="index.html" class="coach-brand"><span class="coach-logo">📈</span>bpleone trade</a>'
+    + '<div class="coach-links">' + links.map(([k, u, t]) => '<a href="' + u + '" class="' + (k === activePage ? 'on' : '') + '">' + t + '</a>').join('') + '</div>'
+    + '</div></nav>';
+  try {
+    if (!document.getElementById('main-content')) {
+      const main = document.querySelector('main, .container');
+      if (main) { main.id = main.id || 'main-content'; main.setAttribute('tabindex', '-1'); }
+    }
+  } catch (e) {}
+  buildMobileTabs(activePage);
+}
+
 function buildMobileTabs(activePage) {
   // Idempotent — if already injected, just update active state
   let bar = document.querySelector('.mobile-tab-bar');
   const tabs = [
     // 12/21 rebuild: the phone tab bar follows the four-item menu.
-    { key: 'tracker',     icon: '📈', label: 'Tracker', url: 'index.html' },
+    { key: 'tracker',     icon: '🏠', label: 'Today', url: 'index.html' },
     { key: 'chart-screener', icon: '🔎', label: 'Screener', url: 'chart-screener.html' },
     { key: 'practice',    icon: '🎮', label: 'Practice', url: 'practice.html' },
     { key: 'learn',       icon: '🎓', label: 'Learn',   url: 'learn.html' },
@@ -524,6 +552,11 @@ function wireDataPill() {
 function buildFooter() {
   const f = document.getElementById('site-footer');
   if (!f) return;
+  if (isCoachPage()) {
+    f.innerHTML = '<div class="coach-foot">Prices are about 15 minutes delayed. Chart signals describe what price has done, not what it will do. '
+      + 'Information only, not investment advice. <a href="about.html#disclosure">Disclosures</a> · <a href="all-tools.html">Older desk pages</a></div>';
+    return;
+  }
   // Compact footer — full all-tools page is one click away.
   // Earlier versions had 120+ links here causing "endless scroll" on
   // narrow viewports. Now: 5 items per column + "View all" link.
