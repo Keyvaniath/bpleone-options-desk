@@ -42,7 +42,7 @@ function indicators(bars) {
   const tr = bars.map((b, i) => (i === 0 ? b.h - b.l : Math.max(b.h - b.l, Math.abs(b.h - bars[i - 1].c), Math.abs(b.l - bars[i - 1].c))));
   const atr = wilder(tr, 14);
   return bars.map((b, i) => ({ d: b.d, o: b.o, h: b.h, l: b.l, c: b.c, ema20: e20[i], sma50: s50[i], sma200: s200[i],
-    macdh: m[i] - sig[i], rsi14: r14[i], rsi2: r2[i], atr14: atr[i] }));
+    macd: m[i], macdSig: sig[i], macdh: m[i] - sig[i], rsi14: r14[i], rsi2: r2[i], atr14: atr[i] }));
 }
 
 // ---------- rules: +1 call, -1 put, 0 no trade, with plain-English reasons ----------
