@@ -40,5 +40,9 @@ ok(!o.names.SPY, 'no read without 200+ sessions');
 o = T.build({ bars: { SPY: mk(i => 100 + i * 0.4), VIX: vol(15) } }, Date.parse(D[D.length - 1] + 'T18:00:00Z'));
 ok(o.names.SPY.read.day === D[D.length - 2], 'today\'s unfinished bar is left out before 16:15 ET');
 
+ok(T.crossWhen(0, '2026-12-18', true) === 'The MACD line crossed above its signal line at this close, a fresh signal.', 'a cross at the last close reads as fresh, not "0 sessions ago"');
+ok(T.crossWhen(1, '2026-12-17', false) === 'The MACD line crossed below its signal line one session ago (2026-12-17).', 'one session ago reads in words');
+ok(/ 5 sessions ago \(2026-12-11\)\.$/.test(T.crossWhen(5, '2026-12-11', true)), 'older crosses give the count and the date');
+ok(!/ 0 sessions/.test(JSON.stringify(up.cards) + JSON.stringify(dn.cards) + JSON.stringify(mx.cards)), 'no card says "0 sessions"');
 console.log('ta tracker: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

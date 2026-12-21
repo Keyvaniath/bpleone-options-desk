@@ -28,6 +28,13 @@ function lastCross(rows, a, b, from) { // index of the latest session where seri
   }
   return -1;
 }
+// "The lines crossed at this close" / "...one session ago" / "...N sessions ago (date)".
+function crossWhen(ago, d, up) {
+  const what = 'The MACD line crossed ' + (up ? 'above' : 'below') + ' its signal line ';
+  if (ago === 0) return what + 'at this close, a fresh signal.';
+  if (ago === 1) return what + 'one session ago (' + d + ').';
+  return what + ago + ' sessions ago (' + d + ').';
+}
 function median(xs) { const s = xs.filter(v => v != null && isFinite(v)).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; }
 
 function analyze(rows, volBars, sym) {
@@ -76,7 +83,7 @@ function analyze(rows, volBars, sym) {
     value: 'MACD ' + r.macd.toFixed(2) + ' vs signal ' + r.macdSig.toFixed(2),
     text: (mUp ? 'The MACD line is above its signal line: short-term momentum is pointing up' : 'The MACD line is below its signal line: short-term momentum is pointing down')
       + '. The MACD line is ' + (r.macd > 0 ? 'above' : 'below') + ' zero, which means the 12-day average is ' + (r.macd > 0 ? 'above' : 'below') + ' the 26-day.',
-    detail: 'The gap (histogram) is ' + (histUp ? 'growing' : 'shrinking') + (mi > 0 ? '. The last cross was on ' + rows[mi].d + ', ' + (n - 1 - mi) + ' sessions ago.' : '.') };
+    detail: 'The gap (histogram) is ' + (histUp ? 'growing' : 'shrinking') + '.' + (mi > 0 ? ' ' + crossWhen(n - 1 - mi, rows[mi].d, mUp) : '') };
 
   // 5. Daily swing (ATR and the volatility index)
   const atrPct = r.atr14 / c * 100;
@@ -136,7 +143,7 @@ function build(file, nowMs) {
   return out;
 }
 
-module.exports = { analyze, build, NAMES };
+module.exports = { analyze, build, NAMES, crossWhen };
 
 if (require.main === module) {
   const barsPath = process.argv[2] || '/tmp/ta-bars.json', outPath = process.argv[3] || 'data/snap/ta-tracker.json';
