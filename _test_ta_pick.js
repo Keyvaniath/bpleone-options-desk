@@ -21,7 +21,8 @@ ok(rows[0].rsi14 === null, 'no RSI on the first bar');
 const up = D.map((d, i) => { const c = 100 + i * 0.3 + Math.sin(i / 2) * 0.6; return { d, o: c - 0.1, h: c + 0.8, l: c - 0.8, c }; });
 const vol = D.map(d => ({ d, o: 15, h: 15, l: 15, c: 15 }));
 rows = P.indicators(up);
-const read = P.readFor(rows, vol, P.CFG);
+const TS = Object.assign({}, P.CFG.SPY, { rule: 'trend_stack', stopAtr: 0.5, targetAtr: 1.0, maxHold: 2 });
+const read = P.readFor(rows, vol, TS);
 ok(read && read.day === D[259], 'reads the last finished session');
 ok(read.reasons.length === 4 && /20-day average/.test(read.reasons[0]), 'reasons in plain words');
 const r = rows[259];
@@ -29,7 +30,7 @@ const want = (r.c > r.ema20 && r.ema20 > r.sma50 && r.macdh > 0 && r.rsi14 >= 50
 ok(read.side === want, 'trend stack side follows the rule (' + read.side + ')');
 // a steady fall -> put or none, never call
 const dn = D.map((d, i) => { const c = 300 - i * 0.3 + Math.sin(i / 2) * 0.6; return { d, o: c + 0.1, h: c + 0.8, l: c - 0.8, c }; });
-ok(P.readFor(P.indicators(dn), vol, P.CFG).side !== 'call', 'no call in a downtrend');
+ok(P.readFor(P.indicators(dn), vol, TS).side !== 'call', 'no call in a downtrend');
 
 // rule checks on hand-made rows
 const base = { c: 110, ema20: 105, sma50: 100, sma200: 90, macdh: 0.5, rsi14: 60, rsi2: 50 };
@@ -42,9 +43,9 @@ ok(P.RULES.rsi2_pullback_calls_only({ c: 80, sma200: 90, rsi2: 95 }).side === 0,
 ok(P.RULES.macd_cross({ c: 110, sma50: 100, macdh: 0.1 }, { macdh: -0.1 }).side === 1, 'MACD cross up above the 50-day = call');
 
 // expiry: about a week after the next session, never a weekend
-ok(P.expiryFor('2025-01-10', P.CFG) === '2025-01-20', 'Friday signal -> Monday entry -> the Monday after');
-ok(P.expiryFor('2025-01-08', P.CFG) === '2025-01-16', 'Wednesday signal -> Thursday entry -> next Thursday');
-ok(P.expiryFor('2025-01-07', P.CFG) === '2025-01-15', 'Tuesday signal -> next Wednesday expiry');
+ok(P.expiryFor('2025-01-10', TS) === '2025-01-20', 'Friday signal -> Monday entry -> the Monday after');
+ok(P.expiryFor('2025-01-08', TS) === '2025-01-16', 'Wednesday signal -> Thursday entry -> next Thursday');
+ok(P.expiryFor('2025-01-07', TS) === '2025-01-15', 'Tuesday signal -> next Wednesday expiry');
 
 // unfinished bar dropped before 16:15 ET
 const bars3 = [{ d: '2025-03-03' }, { d: '2025-03-04' }];
@@ -52,7 +53,7 @@ ok(P.finished(bars3, Date.parse('2025-03-04T20:00:00Z')).length === 1, 'drops to
 ok(P.finished(bars3, Date.parse('2025-03-04T21:30:00Z')).length === 2, 'keeps today after 16:15 ET');
 
 // grading: call that hits its target on the entry day
-const cfg = Object.assign({}, P.CFG);
+const cfg = TS;
 const g = [{ d: '2025-01-06', o: 100, h: 101, l: 99, c: 100 }, { d: '2025-01-07', o: 100, h: 103, l: 99.8, c: 102 }, { d: '2025-01-08', o: 102, h: 102, l: 101, c: 101 }];
 const gv = g.map(b => ({ d: b.d, c: 15 }));
 let pk = { day: '2025-01-06', sym: 'SPY', side: 'call', status: 'open', atr: 2, vol: 15 };
@@ -64,6 +65,10 @@ pk = { day: '2025-01-06', sym: 'QQQ', side: 'put', status: 'open', atr: 8, vol: 
 ok(P.grade(pk, g, gv, cfg) && pk.how === 'time' && pk.exitDay === '2025-01-08' && pk.exit === 101 && !pk.right, 'neither hit: out at the second close');
 pk = { day: '2025-01-06', sym: 'SPY', side: 'call', status: 'open', atr: 4, vol: 15 };
 ok(!P.grade(pk, g.slice(0, 2), gv, cfg) && pk.status === 'open', 'stays open until enough sessions');
+// QQQ's plan has no stop or target: out at the first close, however far it ran
+pk = { day: '2025-01-06', sym: 'QQQ', side: 'call', status: 'open', atr: 0.5, vol: 15 };
+ok(P.grade(pk, g2, gv, P.CFG.QQQ) && pk.how === 'time' && pk.exitDay === '2025-01-07' && pk.exit === 102 && pk.right, 'no-stop plan exits at the first close');
+ok(P.CFG.SPY.rule === 'rsi2_pullback' && P.CFG.QQQ.rule === 'macd_cross', 'rules picked from the 2004-2018 back-test');
 
 // update: one read per day, picks logged and graded across runs
 let st = null, made = 0;
@@ -78,6 +83,7 @@ ok(!P.update(st, { bars: { SPY: up, VIX: vol, QQQ: dn, VXN: vol } }, Date.parse(
 const opens = {}; st.picks.forEach(p => { if (p.status === 'open') opens[p.sym] = (opens[p.sym] || 0) + 1; });
 ok(Object.values(opens).every(n => n === 1), 'at most one open pick per name');
 ok(st.picks.every(p => p.side === 'call' || p.sym !== 'SPY'), 'uptrend only ever gives SPY calls');
+ok(st.plan.SPY.rule === 'rsi2_pullback' && st.plan.QQQ.maxHold === 1, 'each name keeps its own plan');
 ok(st.summary && st.summary.all.n === st.picks.filter(p => p.status === 'done').length, 'summary counts graded picks');
 ok(st.summary.all.status === (st.summary.all.n < 30 ? 'ACCRUING' : 'GRADED'), 'verdict waits for 30 graded picks');
 

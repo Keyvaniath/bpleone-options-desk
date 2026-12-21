@@ -64,7 +64,7 @@
   <div class="card">
     <div class="card-header"><div class="card-title">🧠 The rules</div></div>
     <div style="font-size:13px;color:var(--text-muted);line-height:1.7;" id="rulesText">
-      A pick is worked out from one day's close only and starts at the next day's open. The contract is the strike nearest the money, about a week out. The stop and target sit a set number of ATR(14) points from the open; a day that touches both counts as the stop; if neither is touched the pick ends at the close of its last day. The paper result prices that option with Black-Scholes using VIX (SPY) or VXN (QQQ) as the volatility, less a 3% trading cost, so it is an estimate, not a fill. The verdict waits for 30 graded picks.
+      A pick is worked out from one day's close only and starts at the next day's open. The contract is the strike nearest the money, about a week out. SPY uses an RSI(2) pullback inside the 200-day trend, with a stop 1 ATR(14) and a target 1.5 ATR from the open and three days at most; a day that touches both counts as the stop. QQQ uses a MACD cross with the 50-day average and closes the same day it opens. Each rule was chosen on 2004-2018 data only. The paper result prices that option with Black-Scholes using VIX (SPY) or VXN (QQQ) as the volatility, less a 3% trading cost, so it is an estimate, not a fill. The verdict waits for 30 graded picks.
     </div>
   </div>
 </div>
@@ -95,19 +95,21 @@ async function getJson(path) {
 function paintPick(sym, st) {
   const r = st && st.latest && st.latest[sym];
   if (!r) return set('pick' + sym, NONE);
-  const p = st.plan || {};
+  const p = (st.plan && st.plan[sym]) || {};
   const cls = r.side === 'call' ? 'c-call' : r.side === 'put' ? 'c-put' : 'c-none';
-  let h = '<div class="tp-side ' + cls + '">' + (r.side === 'none' ? 'NO TRADE' : r.side.toUpperCase()) + '</div>'
+  let h = '<div class="tp-sub" style="margin-bottom:4px;">Rule: ' + esc(RULE_NAMES[p.rule] || p.rule || '—') + '</div><div class="tp-side ' + cls + '">' + (r.side === 'none' ? 'NO TRADE' : r.side.toUpperCase()) + '</div>'
     + '<div class="tp-sub">from the ' + esc(day(r.day)) + ' close ' + n2(r.close) + (r.side !== 'none' ? ' · for ' + esc(day(r.entryDay)) : '') + '</div>'
     + '<ul class="tp-why">' + (r.reasons || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
   if (r.side !== 'none') {
     h += '<div class="tp-row"><span>Contract</span><span>' + esc(sym) + ' ' + r.strike + (r.side === 'call' ? 'C' : 'P') + ' ~' + esc(day(r.expiry)) + '</span></div>'
       + '<div class="tp-row"><span>Est. premium</span><span>' + (r.estPremium == null ? '—' : '~$' + n2(r.estPremium) + ' a share') + '</span></div>'
       + '<div class="tp-row"><span>Entry</span><span>at the open</span></div>'
-      + '<div class="tp-row"><span>Stop (' + p.stopAtr + ' ATR)</span><span>' + n2(r.stopFromClose) + ' if it opens flat</span></div>'
-      + '<div class="tp-row"><span>Target (' + p.targetAtr + ' ATR)</span><span>' + n2(r.targetFromClose) + ' if it opens flat</span></div>'
-      + '<div class="tp-row"><span>Time limit</span><span>close of day ' + p.maxHold + '</span></div>'
-      + '<div class="tp-sub" style="margin-top:6px;">Stop and target are measured on ' + esc(sym) + ' itself, ' + p.stopAtr + ' and ' + p.targetAtr + ' × ATR ' + n2(r.atr) + ' from the actual open.</div>';
+      + (p.stopAtr == null
+        ? '<div class="tp-row"><span>Stop / target</span><span>none</span></div>'
+        : '<div class="tp-row"><span>Stop (' + p.stopAtr + ' ATR)</span><span>' + n2(r.stopFromClose) + ' if it opens flat</span></div>'
+          + '<div class="tp-row"><span>Target (' + p.targetAtr + ' ATR)</span><span>' + n2(r.targetFromClose) + ' if it opens flat</span></div>')
+      + '<div class="tp-row"><span>Exit</span><span>' + (p.maxHold === 1 ? 'at the close of the entry day' : 'close of day ' + p.maxHold + ' at the latest') + '</span></div>'
+      + (p.stopAtr == null ? '' : '<div class="tp-sub" style="margin-top:6px;">Stop and target are measured on ' + esc(sym) + ' itself, ' + p.stopAtr + ' and ' + p.targetAtr + ' × ATR ' + n2(r.atr) + ' from the actual open.</div>');
   } else if (r.openPick) {
     h += '<div class="tp-empty">A pick from an earlier day is still open, so no new one is logged.</div>';
   } else {
@@ -133,31 +135,32 @@ function paintRecord(st) {
         : '<td colspan="5" class="tp-sub">open</td>') + '</tr>').join(''));
 }
 
-function paintBacktest(bt, st) {
+function paintBacktest(bt) {
   if (!bt || !bt.daily) return set('btBody', '<div class="tp-empty">The back-test file is not published yet.</div>');
-  const rule = (st && st.plan && st.plan.rule) || 'trend_stack', plan = (bt.chosen && bt.chosen.plan) || 'tight';
-  let h = '<div class="tp-empty">' + esc(bt.note || '') + '</div>';
+  let h = '<div class="tp-warn" style="margin-bottom:8px;"><strong>Verdict: no proven edge.</strong> ' + esc(bt.note || '') + '</div>';
   ['SPY', 'QQQ'].forEach(sym => {
-    const d = bt.daily[sym]; if (!d) return;
-    h += '<div class="tp-sub" style="margin:10px 0 4px;">' + sym + ', ' + esc(d.first) + ' to ' + esc(d.last) + ', exit plan "' + esc(plan) + '" (the one this page uses: ' + esc(RULE_NAMES[rule] || rule) + ')</div>'
+    const d = bt.daily[sym], ch = (bt.chosen || {})[sym] || {}; if (!d) return;
+    const plan = ch.plan || 'tight';
+    h += '<div class="tp-sub" style="margin:12px 0 4px;">' + sym + ', ' + esc(d.first) + ' to ' + esc(d.last) + ' · exit plan: ' + esc((bt.plans || {})[plan] || plan) + ' · bold = the rule this page uses</div>'
       + '<div class="tp-scroll"><table class="tp-table"><tr><th>Rule</th><th>Period</th><th>Picks</th><th>Dir. right</th><th>Option up</th><th>Avg option</th><th>Total</th><th>Worst run</th></tr>';
     Object.keys(RULE_NAMES).forEach(r => {
       const x = d[plan + '/' + r]; if (!x) return;
-      [['train', 'to 2018'], ['test', '2019 on'], ['last_2y', 'last 2 yrs']].forEach(([k, lbl]) => {
+      [['train', '2004-2018'], ['test', '2019 on'], ['last_2y', 'last 2 yrs']].forEach(([k, lbl]) => {
         const s = x[k] || {};
-        h += '<tr' + (r === rule ? ' style="font-weight:800;"' : '') + '><td>' + esc(RULE_NAMES[r]) + '</td><td>' + lbl + '</td><td>' + (s.n || 0) + '</td><td>' + (s.n ? s.dir_hit_pct + '%' : '—') + '</td><td>' + (s.n ? s.opt_win_pct + '%' : '—')
+        h += '<tr' + (r === ch.rule ? ' style="font-weight:800;"' : '') + '><td>' + esc(RULE_NAMES[r]) + '</td><td>' + lbl + '</td><td>' + (s.n || 0) + '</td><td>' + (s.n ? s.dir_hit_pct + '%' : '—') + '</td><td>' + (s.n ? s.opt_win_pct + '%' : '—')
           + '</td><td>' + (s.n ? pct(s.avg_opt_ret_pct) : '—') + '</td><td>' + (s.n ? n2(s.total_units) : '—') + '</td><td>' + (s.n ? n2(s.max_dd_units) : '—') + '</td></tr>';
       });
     });
     h += '</table></div>';
   });
+  h += '<div class="tp-sub" style="margin-top:8px;">"Total" and "worst run" add each pick\'s option result as a share of one premium. Every exit plan and rule is in data/ta-backtest.json; rerun with python -I _ta_backtest.py.</div>';
   set('btBody', h);
 }
 
 async function load() {
   const [st, bt] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/ta-backtest.json')]);
   document.getElementById('tpAsof').textContent = st && st.lastDay ? 'last close read ' + day(st.lastDay) : 'no pick published yet';
-  paintPick('SPY', st); paintPick('QQQ', st); paintRecord(st); paintBacktest(bt, st);
+  paintPick('SPY', st); paintPick('QQQ', st); paintRecord(st); paintBacktest(bt);
 }
 document.getElementById('refreshBtn').addEventListener('click', load);
 load();

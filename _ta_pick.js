@@ -11,10 +11,12 @@
    Usage: node _ta_pick.js [bars=/tmp/ta-bars.json] [state=data/snap/ta-pick.json] */
 const fs = require('fs');
 
+// Rule and exit plan per name, each picked from the back-test's 2004-2018 results only (data/ta-backtest.json);
+// 2019 onward was kept out of the choice so it can show how the pick would have done on years it never saw.
+const BASE = { dteCal: 7, ivMult: 0.9, cost: 0.03 };
 const CFG = {
-  rule: 'trend_stack',      // chosen from the back-test (data/ta-backtest.json)
-  stopAtr: 0.5, targetAtr: 1.0, maxHold: 2,
-  dteCal: 7, ivMult: 0.9, cost: 0.03,
+  SPY: Object.assign({ rule: 'rsi2_pullback', plan: 'wide', stopAtr: 1.0, targetAtr: 1.5, maxHold: 3 }, BASE),
+  QQQ: Object.assign({ rule: 'macd_cross', plan: 'hold1', stopAtr: null, targetAtr: null, maxHold: 1 }, BASE),
 };
 const NAMES = { SPY: 'VIX', QQQ: 'VXN' };
 const KEEP = 2000;
@@ -127,8 +129,8 @@ function readFor(rows, volBars, cfg) {
   if (x.side !== 0) {
     out.strike = Math.round(r.c);
     out.expiry = expiryFor(r.d, cfg);
-    out.stopFromClose = round(call ? r.c - cfg.stopAtr * r.atr14 : r.c + cfg.stopAtr * r.atr14, 2);
-    out.targetFromClose = round(call ? r.c + cfg.targetAtr * r.atr14 : r.c - cfg.targetAtr * r.atr14, 2);
+    out.stopFromClose = cfg.stopAtr == null ? null : round(call ? r.c - cfg.stopAtr * r.atr14 : r.c + cfg.stopAtr * r.atr14, 2);
+    out.targetFromClose = cfg.targetAtr == null ? null : round(call ? r.c + cfg.targetAtr * r.atr14 : r.c - cfg.targetAtr * r.atr14, 2);
     out.estPremium = vol ? round(bs(r.c, out.strike, cfg.dteCal / 365, vol / 100 * cfg.ivMult, call), 2) : null;
     out.entryDay = nextWeekday(r.d);
   }
@@ -141,15 +143,15 @@ function grade(pick, rows, volBars, cfg) {
   const ei = rows.findIndex(b => b.d > pick.day);
   if (ei < 0) return false;
   const call = pick.side === 'call', e = rows[ei], S0 = e.o, K = Math.round(S0), atr = pick.atr;
-  const stop = call ? S0 - cfg.stopAtr * atr : S0 + cfg.stopAtr * atr;
-  const tgt = call ? S0 + cfg.targetAtr * atr : S0 - cfg.targetAtr * atr;
+  const stop = cfg.stopAtr == null ? null : call ? S0 - cfg.stopAtr * atr : S0 + cfg.stopAtr * atr;
+  const tgt = cfg.targetAtr == null ? null : call ? S0 + cfg.targetAtr * atr : S0 - cfg.targetAtr * atr;
   let exit = null, how = 'time', j = ei;
   for (let k = 0; k < cfg.maxHold; k++) {
     j = ei + k;
     if (j >= rows.length) return false;           // not enough sessions yet: still open
     const b = rows[j];
-    if (call ? b.l <= stop : b.h >= stop) { exit = stop; how = 'stop'; break; }
-    if (call ? b.h >= tgt : b.l <= tgt) { exit = tgt; how = 'target'; break; }
+    if (stop != null && (call ? b.l <= stop : b.h >= stop)) { exit = stop; how = 'stop'; break; }
+    if (tgt != null && (call ? b.h >= tgt : b.l <= tgt)) { exit = tgt; how = 'target'; break; }
     exit = b.c;
   }
   const iv0 = (pick.vol || volOn(volBars, pick.day)) / 100 * cfg.ivMult, T0 = cfg.dteCal / 365;
@@ -176,13 +178,16 @@ function summarize(picks) {
 }
 
 // Returns { state, changed }.
-function update(prev, file, nowMs, cfg) {
-  cfg = cfg || CFG;
+// cfgs = { SPY: {...}, QQQ: {...} } (defaults to CFG).
+function update(prev, file, nowMs, cfgs) {
+  cfgs = cfgs || CFG;
   const s = prev ? JSON.parse(JSON.stringify(prev)) : { picks: [], latest: {}, lastDay: null, startedOn: null };
-  s.plan = Object.assign({}, cfg);
+  s.plan = JSON.parse(JSON.stringify(cfgs));
   if (!file || !file.bars) return { state: s, changed: false };
   let changed = false, newest = s.lastDay;
   Object.keys(NAMES).forEach(sym => {
+    const cfg = cfgs[sym];
+    if (!cfg) return;
     const bars = finished(file.bars[sym], nowMs), vol = finished(file.bars[NAMES[sym]] || [], nowMs);
     if (bars.length < 201) return;
     const rows = indicators(bars);
