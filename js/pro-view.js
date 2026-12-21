@@ -135,7 +135,7 @@
       const cell = (o, k, fmt) => o ? fmt(o[k]) : '—';
       html += '<div class="card pv-card"><div class="pv-head"><div class="card-title">Option chain · ' + shortDay(e) + '</div><button class="pv-more" id="pvWide">' + (state.wide ? 'Fewer strikes' : 'More strikes') + '</button></div>'
         + '<div class="pv-sub">Bid, ask, implied volatility, delta, gamma, theta (per day), open interest and today\'s volume. Shaded rows are in the money; the bold strike is nearest the price.</div>'
-        + '<div class="pv-tablewrap"><table class="pv-chain"><thead><tr><th colspan="8">Calls</th><th></th><th colspan="8">Puts</th></tr><tr>'
+        + '<div class="pv-tablewrap"><table class="pv-chain"><thead><tr><th colspan="8" style="text-align:center;color:var(--green)">Calls</th><th></th><th colspan="8" style="text-align:center;color:var(--red)">Puts</th></tr><tr>'
         + ['Bid', 'Ask', 'IV', 'Δ', 'Γ', 'Θ', 'OI', 'Vol'].map(h => '<th>' + h + '</th>').join('') + '<th>Strike</th>' + ['Bid', 'Ask', 'IV', 'Δ', 'Γ', 'Θ', 'OI', 'Vol'].map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>'
         + rows.map(r => {
           const side = (o, itm) => ['bid', 'ask'].map(k => '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, k, f2) + '</td>').join('')
