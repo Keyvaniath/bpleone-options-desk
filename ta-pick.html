@@ -77,6 +77,7 @@
 <script src="js/app.js?v=v248"></script>
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
+<script src="js/pick-open.js?v=1"></script>
 <script>
 buildNav('ta-pick');
 
@@ -120,6 +121,16 @@ function paintPick(sym, st) {
   set('pick' + sym, h);
 }
 
+let OPEN_BARS = {};
+function openNote(p, st) {
+  const o = window.PickOpen ? PickOpen.openStatus(p, OPEN_BARS[p.sym], (st.plan || {})[p.sym]) : null;
+  if (!o) return 'open';
+  if (!o.started) return 'open · starts at the next open';
+  return 'open · in since the ' + esc(o.entryDay) + ' open at ' + n2(o.entry) + ' · day ' + o.day + ' of ' + o.maxHold
+    + ' · last close ' + n2(o.lastClose) + ' (' + pct(o.movePct, 2) + ', ' + (o.right ? 'going its way' : 'going against it') + ')'
+    + (o.stop != null ? ' · stop ' + n2(o.stop) + ', target ' + n2(o.target) : '')
+    + (o.hit ? ' · touched the ' + o.hit + ', so it is graded after this close' : ' · graded on paper when it ends');
+}
 function paintRecord(st) {
   if (!st || !st.summary) { set('recordSum', NONE); set('recordTable', ''); return; }
   const line = (label, s) => '<div class="tp-row"><span>' + label + '</span><span>' + s.n + ' graded' + (s.open ? ', ' + s.open + ' open' : '')
@@ -133,7 +144,7 @@ function paintRecord(st) {
     + rows.map(p => '<tr><td>' + esc(p.day) + '</td><td>' + esc(p.sym) + '</td><td class="' + (p.side === 'call' ? 'c-call' : 'c-put') + '">' + esc(p.side.toUpperCase()) + '</td>'
       + (p.status === 'done'
         ? '<td>' + n2(p.entry) + '</td><td>' + n2(p.exit) + '</td><td>' + esc(p.how) + '</td><td>' + pct(p.underPct, 2) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '">' + pct(p.optPct) + '</td>'
-        : '<td colspan="5" class="tp-sub">open</td>') + '</tr>').join(''));
+        : '<td colspan="5" class="tp-sub">' + openNote(p, st) + '</td>') + '</tr>').join(''));
 }
 
 function paintBacktest(bt) {
@@ -161,6 +172,9 @@ function paintBacktest(bt) {
 async function load() {
   const [st, bt] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/ta-backtest.json')]);
   document.getElementById('tpAsof').textContent = st && st.lastDay ? 'last close read ' + day(st.lastDay) : 'no pick published yet';
+  const openSyms = [...new Set(((st && st.picks) || []).filter(p => p.status === 'open').map(p => p.sym))];
+  const files = await Promise.all(openSyms.map(sy => getJson('data/snap/ta/' + sy + '.json')));
+  OPEN_BARS = {}; openSyms.forEach((sy, i) => { if (files[i] && files[i].bars) OPEN_BARS[sy] = files[i].bars; });
   paintPick('SPY', st); paintPick('QQQ', st); paintRecord(st); paintBacktest(bt);
 }
 document.getElementById('refreshBtn').addEventListener('click', load);
