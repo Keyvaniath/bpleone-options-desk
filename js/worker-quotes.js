@@ -46,6 +46,19 @@
   // The data is ~15-min delayed and the snapshot refreshes ~every 15 min, so a
   // 30-min freshness gate serves current-enough data from the CDN in steady state.
   const SNAP_MAX_AGE_MS = 30 * 60 * 1000;
+  // Dec 21 fix: the snapshot is only republished about every 15 minutes, so a 30-minute gate left quotes
+  // 15-35 minutes old all session and Live Status showed every symbol as STALE. While the market is open,
+  // use the snapshot only when it is under 4 minutes old and otherwise read the live worker (its own quote
+  // cache keeps the load small: one open tab polls about once a minute). Outside the session the snapshot
+  // is as fresh as anything, so the 30-minute gate stays.
+  const SNAP_MAX_AGE_OPEN_MS = 4 * 60 * 1000;
+  function snapMaxAge() {
+    try {
+      const s = (typeof window !== 'undefined' && typeof window.detectSession === 'function') ? window.detectSession() : null;
+      if (s === 'open') return SNAP_MAX_AGE_OPEN_MS;
+    } catch (e) {}
+    return SNAP_MAX_AGE_MS;
+  }
   async function loadSnapshot(file) {
     try {
       const ctrl = new AbortController();
@@ -57,7 +70,7 @@
       if (!r.ok) return null;
       const j = await r.json();
       const upd = j && (j.updatedAt || (j.lastTick && j.lastTick.ts) || 0);
-      if (!upd || (Date.now() - upd) > SNAP_MAX_AGE_MS) return null;  // too stale -> use worker
+      if (!upd || (Date.now() - upd) > snapMaxAge()) return null;  // too stale -> use worker
       return j;
     } catch (e) { return null; }
   }
