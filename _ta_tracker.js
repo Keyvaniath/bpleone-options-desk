@@ -12,6 +12,26 @@ const NAMES = {
   SPY: { name: 'SPDR S&P 500 ETF', tracks: 'the 500 largest US companies', vol: 'VIX' },
   QQQ: { name: 'Invesco QQQ', tracks: 'the 100 largest Nasdaq companies, heavy in tech', vol: 'VXN' },
 };
+// Screener + watchlist names (12/21). Keep in step with SCREEN in _ta_bars_fetch.py.
+const SCREEN = {
+  IWM: ['iShares Russell 2000 ETF', 'about 2,000 small US companies'], DIA: ['SPDR Dow Jones ETF', 'the 30 Dow Jones stocks'],
+  AAPL: ['Apple', 'iPhone, Mac and services'], MSFT: ['Microsoft', 'software and cloud'], NVDA: ['Nvidia', 'AI and graphics chips'],
+  AMZN: ['Amazon', 'online retail and cloud'], GOOGL: ['Alphabet (Google)', 'search, ads and cloud'], META: ['Meta Platforms', 'Facebook, Instagram, WhatsApp'],
+  TSLA: ['Tesla', 'electric cars and energy'], AVGO: ['Broadcom', 'chips and software'], AMD: ['AMD', 'computer and AI chips'],
+  NFLX: ['Netflix', 'streaming'], ORCL: ['Oracle', 'databases and cloud'], CRM: ['Salesforce', 'business software'],
+  MU: ['Micron', 'memory chips'], PLTR: ['Palantir', 'data software'], COIN: ['Coinbase', 'crypto exchange'],
+  JPM: ['JPMorgan Chase', 'the largest US bank'], BAC: ['Bank of America', 'a large US bank'], GS: ['Goldman Sachs', 'investment banking'],
+  XOM: ['ExxonMobil', 'oil and gas'], CVX: ['Chevron', 'oil and gas'], UNH: ['UnitedHealth', 'health insurance'],
+  LLY: ['Eli Lilly', 'drugs, incl. weight-loss'], COST: ['Costco', 'warehouse stores'], WMT: ['Walmart', 'discount stores'],
+  HD: ['Home Depot', 'home improvement stores'], DIS: ['Disney', 'parks, films and streaming'], BA: ['Boeing', 'aircraft'],
+  SMH: ['VanEck Semiconductor ETF', 'about 25 chip makers'],
+};
+Object.keys(SCREEN).forEach(k => { NAMES[k] = { name: SCREEN[k][0], tracks: SCREEN[k][1], vol: 'VIX' }; });
+const ALL = ['SPY', 'QQQ'].concat(Object.keys(SCREEN));
+const SETUPS = {
+  pullback: 'Pullback in an uptrend', breakout: 'Breakout', breakdown: 'Breakdown', overbought: 'Stretched up', oversold: 'Stretched down',
+  macd_up: 'Momentum turned up', macd_down: 'Momentum turned down', golden: 'Golden cross', death: 'Death cross', big_move: 'Big move',
+};
 const KEEP_BARS = 260;
 
 const r2 = x => (x == null || !isFinite(x) ? null : Math.round(x * 100) / 100);
@@ -35,6 +55,31 @@ function crossWhen(ago, d, up) {
   if (ago === 1) return what + 'one session ago (' + d + ').';
   return what + ago + ' sessions ago (' + d + ').';
 }
+// Screener setups (12/21): fixed chart patterns, each with a plain-English "why". Descriptions, not predictions.
+function findSetups(rows, x) {
+  const n = rows.length, r = rows[n - 1], p = rows[n - 2], out = [];
+  const prior = rows.slice(-21, -1), hi = Math.max(...prior.map(b => b.h)), lo = Math.min(...prior.map(b => b.l));
+  const m = v => '$' + v.toFixed(2);
+  if (r.c > r.sma200 && r.sma50 > r.sma200 && r.c < r.ema20 && x.rsi >= 35 && x.rsi <= 50)
+    out.push({ key: 'pullback', why: 'The big trend is up (above the 200-day, 50-day above the 200-day), but price dipped under its 20-day average (' + m(r.ema20) + ') and RSI cooled to ' + x.rsi.toFixed(0) + '. Chart readers watch dips like this in an uptrend (lessons 2 and 3).' });
+  if (r.c > hi) out.push({ key: 'breakout', why: 'Closed at ' + m(r.c) + ', above the highest price of the previous 20 sessions (' + m(hi) + '). A close above a ceiling can start a new leg up, but many breakouts fail (lesson 6).' });
+  if (r.c < lo) out.push({ key: 'breakdown', why: 'Closed at ' + m(r.c) + ', below the lowest price of the previous 20 sessions (' + m(lo) + '). A close below a floor can start a new leg down (lesson 6).' });
+  if (x.rsi >= 70) out.push({ key: 'overbought', why: 'RSI(14) is ' + x.rsi.toFixed(0) + ', above 70: it has risen fast. Not a sell signal by itself; strong trends stay stretched (lesson 3).' });
+  if (x.rsi <= 30) out.push({ key: 'oversold', why: 'RSI(14) is ' + x.rsi.toFixed(0) + ', below 30: it has fallen fast. Not a buy signal by itself; weak names stay stretched (lesson 3).' });
+  if (x.mi >= n - 2) out.push({ key: x.mUp ? 'macd_up' : 'macd_down', why: 'The MACD line crossed ' + (x.mUp ? 'above' : 'below') + ' its signal line ' + (x.mi === n - 1 ? 'at this close' : 'one session ago') + '. Momentum turned ' + (x.mUp ? 'up' : 'down') + '; ' + ((r.c > r.sma200) === x.mUp ? 'it agrees with the 200-day trend.' : 'it fights the 200-day trend, so it is weaker (lesson 4).') });
+  for (let i = n - 1; i >= n - 5; i--) {
+    const a = rows[i], b = rows[i - 1];
+    if (a.sma50 != null && b.sma50 != null && (a.sma50 > a.sma200) !== (b.sma50 > b.sma200)) {
+      const up = a.sma50 > a.sma200;
+      out.push({ key: up ? 'golden' : 'death', why: 'The 50-day average crossed ' + (up ? 'above' : 'below') + ' the 200-day on ' + a.d + '. It confirms a trend change late, never early (lesson 2).' });
+      break;
+    }
+  }
+  const mv = Math.abs(r.c / p.c - 1) * 100;
+  if (x.atrPct && mv > 2 * x.atrPct) out.push({ key: 'big_move', why: 'Moved ' + (r.c > p.c ? '+' : '-') + mv.toFixed(1) + '% at this close, more than two normal days (' + x.atrPct.toFixed(1) + '% each). Big days often come with news (lesson 5).' });
+  return out.map(o => Object.assign({ label: SETUPS[o.key] }, o));
+}
+
 // "What to watch next session": the prices that would change the read, nearest first, plus a normal day's range.
 // Each item: { kind, price, text }. Plain rules only; nothing here predicts which way it goes.
 function watchList(x) {
@@ -124,7 +169,7 @@ function analyze(rows, volBars, sym) {
   const swing = { label: ratio < 0.8 ? 'Calm' : ratio > 1.25 ? 'Wild' : 'Normal', tone: ratio > 1.25 ? 'warn' : 'mixed', lesson: 5,
     value: 'ATR(14) ' + money(r.atr14) + ' (' + atrPct.toFixed(1) + '% a day)',
     text: 'Lately a normal day moves ' + sym + ' about ' + money(r.atr14) + ', or ' + atrPct.toFixed(1) + '%. That is ' + (ratio < 0.8 ? 'quieter than' : ratio > 1.25 ? 'wilder than' : 'about the same as') + ' its usual over the past year (' + (med ? med.toFixed(1) : '—') + '%).',
-    detail: vix == null ? '' : 'The ' + NAMES[sym].vol + ', the market\'s fear gauge for ' + sym + ', is ' + vix.toFixed(1) + ': ' + vixWord + '. Under 15 is calm, 15 to 20 normal, 20 to 30 nervous, above 30 fearful.' };
+    detail: vix == null ? '' : 'The ' + NAMES[sym].vol + ', the market\'s fear gauge ' + (sym === 'SPY' || sym === 'QQQ' ? 'for ' + sym : '(it measures the whole market, not ' + sym + ' alone)') + ', is ' + vix.toFixed(1) + ': ' + vixWord + '. Under 15 is calm, 15 to 20 normal, 20 to 30 nervous, above 30 fearful.' };
 
   // 6. Key levels
   const last20 = rows.slice(-20), last252 = rows.slice(-252);
@@ -150,9 +195,10 @@ function analyze(rows, volBars, sym) {
   ];
   const ticks = boxes.filter(b => b.yes).length;
 
+  const setups = findSetups(rows, { rsi, mUp, mi, atrPct });
   const watch = watchList({ c, ema20: r.ema20, sma50: r.sma50, sma200: r.sma200, atr: r.atr14, rsi, hi20, lo20, hi52, lo52, macdFresh: mi === n - 1, mUp });
 
-  return { day: r.d, close: r2(c), prevClose: r2(p.c), chgPct: r2(pctOf(c, p.c)), vix: r2(vix), watch,
+  return { day: r.d, close: r2(c), prevClose: r2(p.c), chgPct: r2(pctOf(c, p.c)), vix: r2(vix), watch, setups,
     atr: r2(r.atr14), levels: { e20: r2(r.ema20), s50: r2(r.sma50), s200: r2(r.sma200), hi20: r2(hi20), lo20: r2(lo20), hi52: r2(hi52), lo52: r2(lo52) },
     headline: head, tone: trend.tone,
     summary: sym + ' closed at ' + money(c) + ' on ' + r.d + ' (' + pc(pctOf(c, p.c)) + '). ' + head + '. ' + ticks + ' of 4 boxes lean up.',
@@ -160,33 +206,57 @@ function analyze(rows, volBars, sym) {
     checklist: { boxes, ticks, verdict: ticks === 4 ? 'All four lean up: the chart favors buyers.' : ticks === 0 ? 'None lean up: the chart favors sellers.' : ticks >= 3 ? 'Mostly leaning up, with one warning.' : ticks <= 1 ? 'Mostly leaning down.' : 'Split two and two: the chart is undecided.' } };
 }
 
+function entry(sym, rows, read, keep) {
+  return Object.assign({ sym }, NAMES[sym], { read,
+    bars: rows.slice(-keep).map(x => ({ d: x.d, o: r2(x.o), h: r2(x.h), l: r2(x.l), c: r2(x.c), e20: r2(x.ema20), s50: r2(x.sma50), s200: r2(x.sma200),
+      rsi: r2(x.rsi14), macd: r2(x.macd), sig: r2(x.macdSig), hist: r2(x.macdh) })) });
+}
+
+// SPY and QQQ for the Tracker (260 sessions each).
 function build(file, nowMs) {
-  const out = { updatedAt: nowMs, source: (file && file.source) || 'yahoo', names: {} };
-  if (!file || !file.bars) return out;
-  Object.keys(NAMES).forEach(sym => {
-    const bars = P.finished(file.bars[sym], nowMs), vol = P.finished(file.bars[NAMES[sym].vol] || [], nowMs);
+  return buildAll(file, nowMs).tracker;
+}
+
+// Everything: { tracker (SPY, QQQ), names: { SYM: entry with 130 sessions }, screen: one small row per name }.
+function buildAll(file, nowMs) {
+  const tracker = { updatedAt: nowMs, source: (file && file.source) || 'yahoo', names: {} };
+  const names = {}, rowsOut = [];
+  if (!file || !file.bars) return { tracker, names, screen: { updatedAt: nowMs, day: null, rows: [] } };
+  let day = null;
+  ALL.forEach(sym => {
+    const bars = P.finished(file.bars[sym] || [], nowMs), vol = P.finished(file.bars[NAMES[sym].vol] || [], nowMs);
     if (bars.length < 210) return;
     const rows = P.indicators(bars);
     const read = analyze(rows, vol, sym);
     if (!read) return;
-    out.names[sym] = Object.assign({ sym }, NAMES[sym], { read,
-      bars: rows.slice(-KEEP_BARS).map(x => ({ d: x.d, o: r2(x.o), h: r2(x.h), l: r2(x.l), c: r2(x.c), e20: r2(x.ema20), s50: r2(x.sma50), s200: r2(x.sma200),
-        rsi: r2(x.rsi14), macd: r2(x.macd), sig: r2(x.macdSig), hist: r2(x.macdh) })) });
+    if (sym === 'SPY' || sym === 'QQQ') tracker.names[sym] = entry(sym, rows, read, KEEP_BARS);
+    names[sym] = entry(sym, rows, read, 130);
+    if (!day || read.day > day) day = read.day;
+    rowsOut.push({ sym, name: NAMES[sym].name, day: read.day, close: read.close, chgPct: read.chgPct, headline: read.headline, tone: read.tone,
+      ticks: read.checklist.ticks, rsi: r2(rows[rows.length - 1].rsi14), atr: read.atr, levels: read.levels,
+      setups: read.setups.map(x => ({ key: x.key, label: x.label, why: x.why })) });
   });
-  return out;
+  return { tracker, names, screen: { updatedAt: nowMs, day, setupNames: SETUPS, rows: rowsOut } };
 }
 
-module.exports = { analyze, build, NAMES, crossWhen, watchList };
+module.exports = { analyze, build, buildAll, findSetups, NAMES, SCREEN, SETUPS, crossWhen, watchList };
 
 if (require.main === module) {
   const barsPath = process.argv[2] || '/tmp/ta-bars.json', outPath = process.argv[3] || 'data/snap/ta-tracker.json';
+  const dir = require('path').dirname(outPath);
   let file = null;
   try { file = JSON.parse(fs.readFileSync(barsPath, 'utf8')); } catch (e) { console.log('no bars: ' + e.message); process.exit(0); }
-  const out = build(file, Date.now());
+  const all = buildAll(file, Date.now()), out = all.tracker;
   if (!Object.keys(out.names).length) { console.log('no name had enough bars: ' + outPath + ' left as is'); process.exit(0); }
   let prev = null; try { prev = JSON.parse(fs.readFileSync(outPath, 'utf8')); } catch (e) { prev = null; }
-  const same = prev && Object.keys(out.names).every(s => prev.names && prev.names[s] && prev.names[s].read.day === out.names[s].read.day);
+  let prevScreen = null; try { prevScreen = JSON.parse(fs.readFileSync(dir + '/ta-screen.json', 'utf8')); } catch (e) { prevScreen = null; }
+  const same = prev && prevScreen && prevScreen.day === all.screen.day && prevScreen.rows.length === all.screen.rows.length
+    && Object.keys(out.names).every(s => prev.names && prev.names[s] && prev.names[s].read.day === out.names[s].read.day);
   if (same) { console.log('same session: ' + outPath + ' left as is'); process.exit(0); }
   fs.writeFileSync(outPath, JSON.stringify(out));
-  console.log('wrote ' + outPath + ': ' + Object.keys(out.names).map(s => s + ' ' + out.names[s].read.day + ' ' + out.names[s].read.headline).join('; '));
+  fs.mkdirSync(dir + '/ta', { recursive: true });
+  Object.keys(all.names).forEach(s => fs.writeFileSync(dir + '/ta/' + s + '.json', JSON.stringify(all.names[s])));
+  fs.writeFileSync(dir + '/ta-screen.json', JSON.stringify(all.screen));
+  console.log('wrote ' + outPath + ', ' + Object.keys(all.names).length + ' name files, ta-screen.json (' + all.screen.rows.reduce((a, r) => a + r.setups.length, 0) + ' setups): '
+    + Object.keys(out.names).map(s => s + ' ' + out.names[s].read.day + ' ' + out.names[s].read.headline).join('; '));
 }

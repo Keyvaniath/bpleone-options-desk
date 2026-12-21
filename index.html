@@ -23,7 +23,7 @@
   <div class="page-header">
     <div>
       <div class="page-title">📈 Chart Tracker</div>
-      <div class="page-subtitle">SPY and QQQ, read in plain English after every close · <span id="asof">Loading…</span></div>
+      <div class="page-subtitle">SPY, QQQ and your watchlist, read in plain English after every close · <span id="asof">Loading…</span></div>
     </div>
     <div class="tk-tabs" role="tablist" id="tabs"></div>
   </div>
@@ -72,10 +72,13 @@
 <script src="js/ta-live.js?v=v248"></script>
 <script>
 buildNav('tracker');
-const SYMS = ['SPY', 'QQQ'];
-let TK_DATA = null, TK_PICK = null, TK_QUOTES = null;
-let sym = (new URLSearchParams(location.search).get('sym') || localStorage.getItem('tk_sym') || 'SPY').toUpperCase();
-if (SYMS.indexOf(sym) < 0) sym = 'SPY';
+// Tabs: SPY and QQQ, then the watchlist (kept in this browser), then a name opened from the screener.
+const BASE = ['SPY', 'QQQ'];
+let WATCH = JSON.parse(localStorage.getItem('tk_watch') || '[]');
+let TK_DATA = null, TK_PICK = null, TK_QUOTES = null, TK_SCREEN = null;
+const NAME_CACHE = {};
+let sym = (new URLSearchParams(location.search).get('sym') || localStorage.getItem('tk_sym') || 'SPY').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6) || 'SPY';
+const tabs = () => { const t = BASE.concat(WATCH.filter(s => BASE.indexOf(s) < 0)); if (t.indexOf(sym) < 0) t.push(sym); return t; };
 let days = +(localStorage.getItem('tk_days') || 126);
 const show = Object.assign({ e20: true, s50: true, s200: true, levels: true, rsi: true, macd: true }, JSON.parse(localStorage.getItem('tk_show') || '{}'));
 const LESSONS = { 1: 'Reading a price bar', 2: 'Trend and moving averages', 3: 'RSI: momentum', 4: 'MACD: momentum turning', 5: 'How much it swings', 6: 'Support and resistance', 7: 'Putting it together', 8: 'Risk: stops and size' };
@@ -87,9 +90,19 @@ async function getJson(p) { try { const r = await fetch(p + '?b=' + Math.floor(D
 const toneClass = t => 'tk-' + (t || 'mixed');
 
 function paintTabs() {
-  document.getElementById('tabs').innerHTML = SYMS.map(s => '<button class="tk-tab' + (s === sym ? ' on' : '') + '" data-s="' + s + '">' + s + '</button>').join('');
-  document.querySelectorAll('.tk-tab').forEach(b => b.onclick = () => { sym = b.dataset.s; localStorage.setItem('tk_sym', sym); paint(); });
-  document.getElementById('ranges').innerHTML = [[63, '3M'], [126, '6M'], [252, '1Y']].map(([d, l]) => '<button class="tk-chip' + (d === days ? ' on' : '') + '" data-d="' + d + '">' + l + '</button>').join('');
+  const known = TK_SCREEN ? TK_SCREEN.rows.map(r => r.sym).filter(s => tabs().indexOf(s) < 0) : [];
+  document.getElementById('tabs').innerHTML = tabs().map(s => '<button class="tk-tab' + (s === sym ? ' on' : '') + '" data-s="' + s + '">' + s
+      + (BASE.indexOf(s) < 0 && WATCH.indexOf(s) >= 0 ? ' <span class="tk-x" data-x="' + s + '" title="Remove from watchlist">×</span>' : '') + '</button>').join('')
+    + (known.length ? '<select class="tk-add" id="addSel" aria-label="Add to watchlist"><option value="">+ Add</option>' + known.map(s => '<option>' + s + '</option>').join('') + '</select>' : '');
+  document.querySelectorAll('.tk-tab').forEach(b => b.onclick = e => {
+    if (e.target.dataset.x) { WATCH = WATCH.filter(s => s !== e.target.dataset.x); localStorage.setItem('tk_watch', JSON.stringify(WATCH)); if (sym === e.target.dataset.x) sym = 'SPY'; paint(); return; }
+    sym = b.dataset.s; localStorage.setItem('tk_sym', sym); paint();
+  });
+  const sel = document.getElementById('addSel');
+  if (sel) sel.onchange = () => { if (!sel.value) return; WATCH.push(sel.value); localStorage.setItem('tk_watch', JSON.stringify(WATCH)); sym = sel.value; localStorage.setItem('tk_sym', sym); paint(); };
+  const nb = (cur() && cur().bars.length) || 260;
+  if (days > nb) days = 126;
+  document.getElementById('ranges').innerHTML = [[63, '3M'], [126, '6M'], [252, '1Y']].filter(([d]) => d <= nb).map(([d, l]) => '<button class="tk-chip' + (d === days ? ' on' : '') + '" data-d="' + d + '">' + l + '</button>').join('');
   document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { days = +b.dataset.d; localStorage.setItem('tk_days', days); paint(); });
   const T = [['e20', '20-day'], ['s50', '50-day'], ['s200', '200-day'], ['levels', 'Support/resistance'], ['rsi', 'RSI'], ['macd', 'MACD']];
   document.getElementById('toggles').innerHTML = T.map(([k, l]) => '<label class="tk-tog"><input type="checkbox" data-k="' + k + '"' + (show[k] ? ' checked' : '') + '> ' + l + '</label>').join('');
@@ -123,10 +136,13 @@ function paintHero(n) {
   const r = n.read;
   const boxes = r.checklist.boxes.map(b => '<div class="tk-box"><span class="' + (b.yes ? 'tk-up' : 'tk-down') + '">' + (b.yes ? '✓' : '✗') + '</span> ' + esc(b.q) + '</div>').join('');
   document.getElementById('hero').innerHTML =
-    '<div class="tk-sym">' + esc(n.sym) + ' <span class="tk-sub">' + esc(n.name) + ': tracks ' + esc(n.tracks) + '</span></div>'
+    '<div class="tk-sym">' + esc(n.sym) + ' <span class="tk-sub">' + esc(n.name) + ': ' + (BASE.indexOf(n.sym) >= 0 ? 'tracks ' : '') + esc(n.tracks) + '</span>'
+    + (BASE.indexOf(n.sym) < 0 && WATCH.indexOf(n.sym) < 0 ? ' <button class="tk-chip" id="watchBtn">☆ Add to watchlist</button>' : '') + '</div>'
     + '<div class="tk-price">$' + r.close.toFixed(2) + ' <span class="' + (r.chgPct >= 0 ? 'tk-up' : 'tk-down') + '">' + (r.chgPct >= 0 ? '+' : '') + r.chgPct.toFixed(2) + '%</span> <span class="tk-sub">close ' + esc(day(r.day)) + '</span></div>'
     + '<div class="tk-headline ' + toneClass(r.tone) + '">' + esc(r.headline) + '</div>'
     + '<div class="tk-body">' + esc(r.cards.trend.text) + ' ' + esc(r.cards.short.text) + '</div>';
+  const wb = document.getElementById('watchBtn');
+  if (wb) wb.onclick = () => { WATCH.push(n.sym); localStorage.setItem('tk_watch', JSON.stringify(WATCH)); paint(); };
   document.getElementById('check').innerHTML = '<div class="card-title">✅ The four-box check</div>'
     + '<div class="tk-sub" style="margin:4px 0 8px;">The boxes a chart reader wants ticked before thinking about a call (all four ✗ is the mirror case for a put). A reading exercise, not a signal to trade.</div>'
     + boxes + '<div class="tk-verdict">' + r.checklist.ticks + ' of 4 · ' + esc(r.checklist.verdict) + '</div><a class="tk-more" href="learn.html#l7">Lesson 7: putting it together →</a>';
@@ -144,6 +160,7 @@ function paintCards(n) {
 
 function paintPick() {
   const el = document.getElementById('pick');
+  if (BASE.indexOf(sym) < 0) { el.innerHTML = '<div class="card-title">📐 Daily Chart Pick</div><div class="tk-empty">The daily pick covers SPY and QQQ only. For ' + esc(sym) + ', use the cards above and the four-box check.</div><a class="tk-more" href="ta-pick.html">How the pick works →</a>'; return; }
   const r = TK_PICK && TK_PICK.latest && TK_PICK.latest[sym];
   if (!r) { el.innerHTML = '<div class="card-title">📐 Daily Chart Pick</div><div class="tk-empty">No pick published yet. It starts after the first close once this page is live.</div><a class="tk-more" href="ta-pick.html">How the pick works →</a>'; return; }
   const side = r.side === 'none' ? 'NO TRADE' : r.side.toUpperCase();
@@ -154,22 +171,33 @@ function paintPick() {
     + '<a class="tk-more" href="ta-pick.html">Pick, contract and record →</a>';
 }
 
+function cur() { return BASE.indexOf(sym) >= 0 ? (TK_DATA && TK_DATA.names && TK_DATA.names[sym]) : NAME_CACHE[sym]; }
+
 function drawChart() {
-  const n = TK_DATA && TK_DATA.names && TK_DATA.names[sym];
+  const n = cur();
   if (!n) return;
   TAChart.draw(document.getElementById('chart'), n.bars, { days, show, levels: n.read.cards.levels.lines });
 }
 
 function paint() {
   paintTabs();
-  const n = TK_DATA && TK_DATA.names && TK_DATA.names[sym];
-  if (!n) { document.getElementById('hero').innerHTML = '<div class="tk-empty">The chart file is not published yet. It is written after each close; nothing is shown rather than something made up.</div>'; document.getElementById('asof').textContent = 'no data yet'; return; }
+  const n = cur();
+  if (!n && BASE.indexOf(sym) < 0 && NAME_CACHE[sym] === undefined) {
+    NAME_CACHE[sym] = null;
+    getJson('data/snap/ta/' + sym + '.json').then(j => { NAME_CACHE[sym] = j || false; paint(); });
+    document.getElementById('hero').innerHTML = '<div class="tk-empty">Loading ' + esc(sym) + '…</div>';
+    return;
+  }
+  if (!n && NAME_CACHE[sym] === null) return;   // still loading
+  if (!n) {
+    if (BASE.indexOf(sym) < 0) { document.getElementById('hero').innerHTML = '<div class="tk-empty">' + esc(sym) + ' is not one of the names the screener reads yet. Pick one from + Add, or see the <a href="screener.html">Screener</a>.</div>'; return; } document.getElementById('hero').innerHTML = '<div class="tk-empty">The chart file is not published yet. It is written after each close; nothing is shown rather than something made up.</div>'; document.getElementById('asof').textContent = 'no data yet'; return; }
   document.getElementById('asof').textContent = 'last close read ' + day(n.read.day);
   paintHero(n); paintNow(n); paintWatch(n); paintCards(n); paintPick(); drawChart();
 }
 
 async function load() {
-  [TK_DATA, TK_PICK, TK_QUOTES] = await Promise.all([getJson('data/snap/ta-tracker.json'), getJson('data/snap/ta-pick.json'), getJson('data/snap/quotes.json')]);
+  [TK_DATA, TK_PICK, TK_QUOTES, TK_SCREEN] = await Promise.all([getJson('data/snap/ta-tracker.json'), getJson('data/snap/ta-pick.json'), getJson('data/snap/quotes.json'), getJson('data/snap/ta-screen.json')]);
+  Object.keys(NAME_CACHE).forEach(k => { delete NAME_CACHE[k]; });
   paint();
 }
 load();

@@ -261,6 +261,7 @@ function buildNav(activePage) {
     + '<ul class="nav-links">'
     // 12/21 rebuild: a simple chart tracker. Four items; every older page is kept and listed under Old Desk.
     + '<li><a href="index.html" class="' + (activePage==='tracker'?'active':'') + '" style="font-weight:800;">📈 Tracker</a></li>'
+    + '<li><a href="chart-screener.html" class="' + (activePage==='chart-screener'?'active':'') + '" style="font-weight:800;">🔎 Screener</a></li>'
     + '<li><a href="learn.html" class="' + (activePage==='learn'?'active':'') + '" style="font-weight:800;">🎓 Learn</a></li>'
     + '<li><a href="ta-pick.html" class="' + (activePage==='ta-pick'?'active':'') + '" style="font-weight:800;">📐 Pick &amp; Record</a></li>'
     + '<li class="nav-dd"><a href="#" class="' + ((isOptions||isPlays||isBrain||isScan||isMarkets||isTools||isTrade)&&activePage!=='ta-pick'?'active':'') + '">🗄 Old Desk ▾</a><div class="nav-dropdown">'
@@ -388,6 +389,7 @@ function buildMobileTabs(activePage) {
   const tabs = [
     // 12/21 rebuild: the phone tab bar follows the four-item menu.
     { key: 'tracker',     icon: '📈', label: 'Tracker', url: 'index.html' },
+    { key: 'chart-screener', icon: '🔎', label: 'Screener', url: 'chart-screener.html' },
     { key: 'learn',       icon: '🎓', label: 'Learn',   url: 'learn.html' },
     { key: 'ta-pick',     icon: '📐', label: 'Pick',    url: 'ta-pick.html' },
     { key: 'all-tools',   icon: '🗄', label: 'Old Desk', url: 'all-tools.html' }
@@ -531,6 +533,7 @@ function buildFooter() {
     + '<p>A simple daily chart tracker for SPY and QQQ, with lessons for learning to read charts. Free, ~15 minutes delayed. Information only, not investment advice.</p></div>'
     + '<div class="footer-col"><h4>📈 Track</h4><ul>'
     + '<li><a href="index.html">Chart Tracker</a></li>'
+    + '<li><a href="chart-screener.html">Chart Screener</a></li>'
     + '<li><a href="index.html?sym=SPY">SPY</a></li>'
     + '<li><a href="index.html?sym=QQQ">QQQ</a></li>'
     + '<li><a href="ta-pick.html">Pick &amp; Record</a></li>'
@@ -834,7 +837,7 @@ function initBrainStatusBar() {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   if (document.getElementById('brain-status-bar')) return;
   // 12/21: the Chart Tracker pages are about chart reading, not the old ML brain, so they leave the brain bar out.
-  try { if (['tracker', 'learn', 'ta-pick'].indexOf(window.__bpActivePage) >= 0 || /(^\/$|index\.html|learn\.html|ta-pick\.html)/.test(location.pathname)) return; } catch (e) {}
+  try { if (['tracker', 'learn', 'ta-pick', 'chart-screener', 'practice'].indexOf(window.__bpActivePage) >= 0 || /(^\/$|index\.html|learn\.html|ta-pick\.html|chart-screener\.html|practice\.html)/.test(location.pathname)) return; } catch (e) {}
   // Skip if user previously dismissed
   try { if (localStorage.getItem('bpleone_status_bar_dismissed') === '1') return; } catch (e) {}
 
