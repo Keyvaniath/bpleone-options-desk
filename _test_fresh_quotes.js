@@ -18,5 +18,7 @@ const fn = new Function('window', m[0] + '; return snapMaxAge;')(sandbox.window)
 t('open -> 4 min', fn() === 240000);
 sandbox.window.detectSession = () => 'closed';
 t('closed -> 30 min', fn() === 1800000);
+t('quotes poll never replaces a newer quote', /v\.ts < cur\.liveAt\) continue;/.test(wq));
+t('signals poll never replaces a newer quote', /s\.ts < q\.liveAt\) continue;/.test(wq));
 console.log(`fresh quotes: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
