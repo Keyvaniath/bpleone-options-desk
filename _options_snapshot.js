@@ -27,7 +27,8 @@ const fs = require('fs');
 const path = require('path');
 
 const BASKET = ['SPY', 'QQQ', 'IWM', 'NVDA', 'TSLA', 'AAPL', 'META', 'AMZN', 'AMD', 'MSFT', 'GOOGL', 'PLTR', 'COIN', 'NFLX', 'AVGO',
-  'MU', 'VST', 'BE', 'ASML', 'SMCI', 'MSTR', 'HOOD', 'SOFI', 'ORCL', 'TSM', 'ARM', 'INTC', 'JPM', 'UBER', 'BABA'];
+  'MU', 'VST', 'BE', 'ASML', 'SMCI', 'MSTR', 'HOOD', 'SOFI', 'ORCL', 'TSM', 'ARM', 'INTC', 'JPM', 'UBER', 'BABA',
+    'DIA', 'SMH', 'CRM', 'BAC', 'GS', 'XOM', 'CVX', 'UNH', 'LLY', 'COST', 'WMT', 'HD', 'DIS', 'BA'];
 const RATE = 0.04;              // risk-free rate for Black-Scholes greeks (estimate)
 const MAX_DTE = 60;             // expiries used for analytics
 const UNUSUAL_MIN_VOL = 100;

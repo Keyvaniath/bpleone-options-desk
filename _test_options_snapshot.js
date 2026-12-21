@@ -90,13 +90,18 @@ ok(ex && ex.via === 'snapshot' && ex.contracts.length === 2, 'expandChain gives 
 const pc = ex.contracts.find(c => c.type === 'put');
 ok(pc.strike === 95 && pc.expiration === exp && Math.abs(pc.mid - 0.55) < 1e-9 && pc.oi === 20 && pc.volume === 7 && pc.delta < 0, 'expanded put has mid, OI, volume, delta');
 
-// one basket everywhere: the fetcher, the publisher and the pages' reader list the same 30 names
+// one basket everywhere: the fetcher, the publisher and the pages' reader list the same 44 names
 const pyList = (require('fs').readFileSync(__dirname + '/_options_fetch.py', 'utf8').match(/BASKET = \[([\s\S]*?)\]/) || [])[1] || '';
 const pyBasket = (pyList.match(/"([A-Z.]+)"/g) || []).map(x => x.replace(/"/g, ''));
 const jsBasket = Array.from(ctx.window.OptionsSnap.BASKET || []);
-ok(pyBasket.length === 30 && new Set(pyBasket).size === 30, 'fetcher tracks 30 distinct names');
+ok(pyBasket.length === 44 && new Set(pyBasket).size === 44, 'fetcher tracks 44 distinct names');
 ok(JSON.stringify(pyBasket) === JSON.stringify(S.BASKET) && JSON.stringify(pyBasket) === JSON.stringify(jsBasket), 'fetcher, publisher and page reader list the same basket');
 ok(['VST', 'MU', 'NVDA', 'BE', 'GOOGL', 'ASML'].every(x => pyBasket.includes(x)), 'basket includes the coverage names');
+const scr = require('./data/snap/ta-screen.json');
+ok(scr.rows.every(r => pyBasket.includes(r.sym)), 'every Chart Screener name has an options chain');
+const pyTxt = require('fs').readFileSync(__dirname + '/_options_fetch.py', 'utf8');
+ok(/NASDAQ_TIMEOUT = 8/.test(pyTxt) && /timeout=NASDAQ_TIMEOUT/.test(pyTxt) && /if gate\.open:/.test(pyTxt) && /gate\.miss\(\)/.test(pyTxt), 'a Nasdaq outage no longer eats the time budget');
+ok(/pick = near\[:expiry_cap\(sym\)\]/.test(pyTxt) && /MAX_EXPIRIES_ADDED = 6/.test(pyTxt), 'the added Screener names take fewer expiries');
 
 // iv30 falls back to the nearest strikes with a real IV when the at-the-money strike has none
 {
