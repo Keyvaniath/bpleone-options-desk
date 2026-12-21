@@ -30,11 +30,14 @@
       const m = et.getHours() * 60 + et.getMinutes(), wd = et.getDay() >= 1 && et.getDay() <= 5;
       if (wd && m >= 570 && m < 960) {
         const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 6000);
-        const r = await fetch(WORKER + '/brain/quotes?syms=' + encodeURIComponent(sym), { cache: 'no-store', signal: ctrl.signal });
+        const get = u => fetch(u, { cache: 'no-store', signal: ctrl.signal }).then(r => r.ok ? r.json() : null).catch(() => null);
+        const [sg, qs] = await Promise.all([get(WORKER + '/brain/signals'), get(WORKER + '/brain/quotes?syms=' + encodeURIComponent(sym))]);
         clearTimeout(to);
-        const j = r.ok ? await r.json() : null;
-        const v = j && j.quotes && j.quotes[sym];
-        if (v && v.last > 0) return { last: v.last, at: v.ts || Date.now() };
+        // Take whichever of the two worker feeds holds the newer quote for this name.
+        const a = sg && Array.isArray(sg.signals) ? sg.signals.find(x => x.sym === sym) : null;
+        const b = qs && qs.quotes && qs.quotes[sym];
+        const best = [a, b].filter(v => v && v.last > 0).sort((x, y) => (y.ts || 0) - (x.ts || 0))[0];
+        if (best) return { last: best.last, at: best.ts || Date.now() };
       }
     } catch (e) {}
     if (!quotes) quotes = await getJson('data/snap/quotes.json');

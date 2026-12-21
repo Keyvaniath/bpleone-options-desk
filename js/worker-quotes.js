@@ -96,6 +96,7 @@
       if (!s || !s.sym || typeof s.last !== 'number' || !(s.last > 0)) continue;
       const q = QUOTES[s.sym];
       if (!q) continue;
+      if (q.priceSource === 'worker-yahoo' && q.liveAt && s.ts && s.ts < q.liveAt) continue;   // keep the newer quote
       // Derive prevClose from the worker's changePct so change math is consistent.
       const chgPct = typeof s.changePct === 'number' ? s.changePct : 0;
       const prevClose = chgPct !== 0 ? s.last / (1 + chgPct / 100) : (q.prevClose || s.last);
@@ -176,6 +177,9 @@
       const v = qm[sym];
       const cur = QUOTES[sym];
       if (!cur || !v || typeof v.last !== 'number' || !(v.last > 0)) continue;
+      // Dec 21: /brain/signals (refreshed by the worker's cron) is often newer than the /brain/quotes cache, and
+      // whichever poll landed last won, so a fresh SPY could be replaced by a 30-minute-old one. Keep the newer quote.
+      if (cur.priceSource === 'worker-yahoo' && cur.liveAt && v.ts && v.ts < cur.liveAt) continue;
       // Never clobber a FRESHER real-time WS price (Finnhub/Coinbase) with the
       // delayed worker price.
       if ((cur.priceSource === 'finnhub' || cur.priceSource === 'coinbase' || cur.priceSource === 'coinbase-ws')
