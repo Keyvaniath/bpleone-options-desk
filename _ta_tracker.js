@@ -35,6 +35,36 @@ function crossWhen(ago, d, up) {
   if (ago === 1) return what + 'one session ago (' + d + ').';
   return what + ago + ' sessions ago (' + d + ').';
 }
+// "What to watch next session": the prices that would change the read, nearest first, plus a normal day's range.
+// Each item: { kind, price, text }. Plain rules only; nothing here predicts which way it goes.
+function watchList(x) {
+  const out = [], c = x.c;
+  const lv = [
+    { k: 'hi20', p: x.hi20, above: 'A close above $P (the 20-day high) would be a breakout to a new one-month high.' },
+    { k: 'lo20', p: x.lo20, below: 'A close below $P (the 20-day low) would be a breakdown to a new one-month low.' },
+    { k: 'e20', p: x.ema20, above: 'A close back above $P (the 20-day average) would turn the short-term read to buyers.', below: 'A close below $P (the 20-day average) would turn the short-term read to sellers.' },
+    { k: 's50', p: x.sma50, above: 'A close above $P (the 50-day average) would put the medium-term trend back with buyers.', below: 'A close below $P (the 50-day average) would hand the medium-term trend to sellers.' },
+    { k: 's200', p: x.sma200, above: 'A close back above $P (the 200-day average) would put the big trend back with buyers.', below: 'A close below $P (the 200-day average) would put the big trend in doubt.' },
+    { k: 'hi52', p: x.hi52, above: 'A close above $P would be a new 52-week high.' },
+  ];
+  lv.forEach(l => {
+    if (!(l.p > 0)) return;
+    const dir = l.p > c ? 'above' : 'below', t = l[dir];
+    if (!t) return;
+    const distPct = Math.abs(l.p / c - 1) * 100;
+    if (distPct > 6) return;                       // only levels a normal few days could reach
+    out.push({ kind: l.k, price: Math.round(l.p * 100) / 100, distPct: Math.round(distPct * 10) / 10, text: t.replace('$P', '$' + l.p.toFixed(2)) + ' It is ' + distPct.toFixed(1) + '% ' + (dir === 'above' ? 'above' : 'below') + ' the close.' });
+  });
+  out.sort((a, b) => a.distPct - b.distPct);
+  const keep = out.slice(0, 4);
+  if (x.rsi >= 64 && x.rsi < 70) keep.push({ kind: 'rsi', text: 'RSI is ' + x.rsi.toFixed(1) + ', close to 70: a strong day would make it "stretched" (lesson 3).' });
+  if (x.rsi > 30 && x.rsi <= 36) keep.push({ kind: 'rsi', text: 'RSI is ' + x.rsi.toFixed(1) + ', close to 30: a weak day would make it "stretched" to the downside (lesson 3).' });
+  if (x.macdFresh) keep.push({ kind: 'macd', text: 'MACD just crossed ' + (x.mUp ? 'up' : 'down') + ' at this close. Fresh crosses often reverse in choppy markets, so watch whether it holds for a few days (lesson 4).' });
+  keep.push({ kind: 'range', lo: Math.round((c - x.atr) * 100) / 100, hi: Math.round((c + x.atr) * 100) / 100,
+    text: 'A normal day (one ATR) would end between $' + (c - x.atr).toFixed(2) + ' and $' + (c + x.atr).toFixed(2) + '. Moves inside that range are ordinary noise (lesson 5).' });
+  return keep;
+}
+
 function median(xs) { const s = xs.filter(v => v != null && isFinite(v)).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; }
 
 function analyze(rows, volBars, sym) {
@@ -120,7 +150,10 @@ function analyze(rows, volBars, sym) {
   ];
   const ticks = boxes.filter(b => b.yes).length;
 
-  return { day: r.d, close: r2(c), prevClose: r2(p.c), chgPct: r2(pctOf(c, p.c)), vix: r2(vix),
+  const watch = watchList({ c, ema20: r.ema20, sma50: r.sma50, sma200: r.sma200, atr: r.atr14, rsi, hi20, lo20, hi52, lo52, macdFresh: mi === n - 1, mUp });
+
+  return { day: r.d, close: r2(c), prevClose: r2(p.c), chgPct: r2(pctOf(c, p.c)), vix: r2(vix), watch,
+    atr: r2(r.atr14), levels: { e20: r2(r.ema20), s50: r2(r.sma50), s200: r2(r.sma200), hi20: r2(hi20), lo20: r2(lo20), hi52: r2(hi52), lo52: r2(lo52) },
     headline: head, tone: trend.tone,
     summary: sym + ' closed at ' + money(c) + ' on ' + r.d + ' (' + pc(pctOf(c, p.c)) + '). ' + head + '. ' + ticks + ' of 4 boxes lean up.',
     cards: { trend, short, rsi: rsiCard, macd: macdCard, swing, levels },
@@ -143,7 +176,7 @@ function build(file, nowMs) {
   return out;
 }
 
-module.exports = { analyze, build, NAMES, crossWhen };
+module.exports = { analyze, build, NAMES, crossWhen, watchList };
 
 if (require.main === module) {
   const barsPath = process.argv[2] || '/tmp/ta-bars.json', outPath = process.argv[3] || 'data/snap/ta-tracker.json';
