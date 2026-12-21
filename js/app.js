@@ -262,6 +262,7 @@ function buildNav(activePage) {
     // 12/21 rebuild: a simple chart tracker. Four items; every older page is kept and listed under Old Desk.
     + '<li><a href="index.html" class="' + (activePage==='tracker'?'active':'') + '" style="font-weight:800;">📈 Tracker</a></li>'
     + '<li><a href="chart-screener.html" class="' + (activePage==='chart-screener'?'active':'') + '" style="font-weight:800;">🔎 Screener</a></li>'
+    + '<li><a href="practice.html" class="' + (activePage==='practice'?'active':'') + '" style="font-weight:800;">🎮 Practice</a></li>'
     + '<li><a href="learn.html" class="' + (activePage==='learn'?'active':'') + '" style="font-weight:800;">🎓 Learn</a></li>'
     + '<li><a href="ta-pick.html" class="' + (activePage==='ta-pick'?'active':'') + '" style="font-weight:800;">📐 Pick &amp; Record</a></li>'
     + '<li class="nav-dd"><a href="#" class="' + ((isOptions||isPlays||isBrain||isScan||isMarkets||isTools||isTrade)&&activePage!=='ta-pick'?'active':'') + '">🗄 Old Desk ▾</a><div class="nav-dropdown">'
@@ -390,9 +391,9 @@ function buildMobileTabs(activePage) {
     // 12/21 rebuild: the phone tab bar follows the four-item menu.
     { key: 'tracker',     icon: '📈', label: 'Tracker', url: 'index.html' },
     { key: 'chart-screener', icon: '🔎', label: 'Screener', url: 'chart-screener.html' },
+    { key: 'practice',    icon: '🎮', label: 'Practice', url: 'practice.html' },
     { key: 'learn',       icon: '🎓', label: 'Learn',   url: 'learn.html' },
-    { key: 'ta-pick',     icon: '📐', label: 'Pick',    url: 'ta-pick.html' },
-    { key: 'all-tools',   icon: '🗄', label: 'Old Desk', url: 'all-tools.html' }
+    { key: 'ta-pick',     icon: '📐', label: 'Pick',    url: 'ta-pick.html' }
   ];
   if (!bar) {
     bar = document.createElement('nav');
@@ -534,6 +535,7 @@ function buildFooter() {
     + '<div class="footer-col"><h4>📈 Track</h4><ul>'
     + '<li><a href="index.html">Chart Tracker</a></li>'
     + '<li><a href="chart-screener.html">Chart Screener</a></li>'
+    + '<li><a href="practice.html">Practice Trading</a></li>'
     + '<li><a href="index.html?sym=SPY">SPY</a></li>'
     + '<li><a href="index.html?sym=QQQ">QQQ</a></li>'
     + '<li><a href="ta-pick.html">Pick &amp; Record</a></li>'

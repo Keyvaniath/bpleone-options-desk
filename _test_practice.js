@@ -1,0 +1,45 @@
+// node _test_practice.js - practice trading: plans, sizing, marking, stops, targets, option expiry, stats.
+const P = require('./js/practice.js');
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
+const t0 = Date.parse('2026-12-21T15:00:00Z'), DAY = 864e5;
+let s = P.newState(10000);
+ok(s.cash === 10000 && P.equity(s) === 10000, 'starts with $10,000 practice money');
+const plan = P.planDefaults(100, 2, true);
+ok(plan.stop === 98 && plan.target === 103, 'default plan: stop 1 ATR below, target 1.5 ATR above');
+ok(P.sizeShares(10000, 1, 100, 98) === 50, '1% of $10,000 with a $2 stop = 50 shares');
+ok(!P.open(s, { sym: 'SPY', kind: 'shares', dir: 'long', qty: 10, price: 100, stop: 0, target: 103, nowMs: t0 }).ok, 'no trade without a stop');
+ok(/below the price/.test(P.open(s, { sym: 'SPY', kind: 'shares', dir: 'long', qty: 10, price: 100, stop: 101, target: 103, nowMs: t0 }).error), 'a long needs its stop below the price');
+ok(/Not enough/.test(P.open(s, { sym: 'SPY', kind: 'shares', dir: 'long', qty: 1000, price: 100, stop: 98, target: 103, nowMs: t0 }).error), 'cannot spend more than the cash');
+let r = P.open(s, { sym: 'SPY', kind: 'shares', dir: 'long', qty: 50, price: 100, stop: 98, target: 103, reason: 'pullback', nowMs: t0 });
+ok(r.ok && s.cash === 5000 && P.equity(s) === 10000, 'buying 50 shares at $100 moves $5,000 into the trade');
+P.mark(s, { SPY: 101 }, t0 + 3600e3);
+ok(s.open[0].value === 5050 && P.equity(s) === 10050, 'marked to $101: +$50');
+let done = P.mark(s, { SPY: 103.5 }, t0 + 7200e3);
+ok(done.length === 1 && done[0].why === 'target reached' && done[0].under1 === 103 && done[0].pnl === 150 && s.cash === 10150, 'target reached: closed at the target, +$150');
+// short: profit when it falls, loss when it rises past the stop
+r = P.open(s, { sym: 'QQQ', kind: 'shares', dir: 'short', qty: 10, price: 200, stop: 204, target: 194, nowMs: t0 });
+ok(r.ok && s.cash === 8150, 'a short sets the same cash aside');
+P.mark(s, { QQQ: 198 }, t0 + 1);
+ok(s.open[0].value === 2020, 'short marked: price down $2 = +$20');
+done = P.mark(s, { QQQ: 205 }, t0 + 2);
+ok(done[0].why === 'stop reached' && done[0].pnl === -40 && s.cash === 10110, 'stop reached: closed at $204, -$40');
+// option: call priced with Black-Scholes, expires after 7 days
+const iv = P.volFor('SPY', { vix: 20 });
+ok(Math.abs(iv - 0.18) < 1e-9 && P.volFor('AAPL', { atr: 6, price: 300 }) > 0.2, 'VIX for SPY; the stock\'s own swing for single names');
+ok(P.strikeFor(727.39) === 725 && P.strikeFor(98.6) === 99 && P.strikeFor(23.3) === 23.5, 'strikes round to the usual steps');
+r = P.open(s, { sym: 'SPY', kind: 'call', qty: 1, price: 700, stop: 690, target: 715, iv, nowMs: t0 });
+ok(r.ok && r.trade.strike === 700 && r.trade.prem0 > 5 && r.trade.prem0 < 12 && r.trade.cost === r.trade.prem0 * 100, 'an at-the-money week-out call costs a few dollars a share, x100 per contract');
+P.mark(s, { SPY: 705 }, t0 + DAY);
+ok(s.open[0].value > r.trade.cost, 'the call gains when SPY rises');
+done = P.mark(s, { SPY: 701 }, t0 + 8 * DAY);
+ok(done[0].why === 'option expired' && done[0].value === 100, 'at expiry the call is worth what it is in the money ($1 x 100)');
+r = P.open(s, { sym: 'SPY', kind: 'put', qty: 1, price: 700, stop: 710, target: 690, iv, nowMs: t0 });
+ok(r.ok, 'a put needs its stop above the price');
+const c = P.close(s, r.trade.id, 700, t0 + 3 * DAY, 'closed by you');
+ok(c.pnl < 0 && c.why === 'closed by you', 'a flat put loses time value');
+const st = P.stats(s);
+ok(st.n === 4 && st.wins === 1 && st.byWhy.target === 1 && st.byWhy.stop === 1 && st.byWhy.expired === 1 && st.byWhy.you === 1, 'stats count wins and how each trade ended');
+ok(Math.abs(st.equity - s.cash) < 1e-6 && st.returnPct === Math.round((s.cash / 10000 - 1) * 10000) / 100, 'equity and return add up');
+console.log('practice: ' + pass + ' passed, ' + fail + ' failed');
+if (fail) process.exit(1);

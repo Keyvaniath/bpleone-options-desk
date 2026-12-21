@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practice Trading — paper money, real plans · bpleone / trade</title>
+<meta name="description" content="Practice trading with $10,000 of paper money on SPY, QQQ and 30 big names: shares or at-the-money calls and puts, with a stop, a target and a reason for every trade. Kept in your browser; no real orders.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=v248">
+<link rel="stylesheet" href="css/tracker.css?v=v248">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<link rel="canonical" href="https://options.bpleone.com/practice.html">
+<style>
+.pr-form { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-top:8px; }
+.pr-form label { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.4px; display:flex; flex-direction:column; gap:4px; }
+.pr-form input, .pr-form select, .pr-form textarea { background:var(--bg-elevated); border:1px solid var(--border); border-radius:6px; color:var(--text-primary); padding:8px; font:13px var(--font-mono); }
+.pr-form textarea { font-family:inherit; min-height:54px; }
+.pr-wide { grid-column:1 / -1; }
+.pr-btn { padding:10px 16px; border-radius:8px; border:1px solid var(--accent); background:rgba(0,212,255,0.1); color:var(--accent); font-weight:800; cursor:pointer; }
+.pr-small { padding:4px 10px; border-radius:6px; border:1px solid var(--border); background:transparent; color:var(--text-secondary); cursor:pointer; font-size:12px; }
+.pr-stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; }
+.pr-stat { background:var(--bg-elevated); border-radius:8px; padding:10px; }
+.pr-stat b { display:block; font:800 18px var(--font-mono); }
+.pr-table { width:100%; border-collapse:collapse; font:12px var(--font-mono); }
+.pr-table th, .pr-table td { padding:6px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; }
+.pr-table th:first-child, .pr-table td:first-child { text-align:left; }
+.pr-msg { margin-top:8px; font-size:13px; }
+</style>
+</head>
+<body>
+<div id="site-nav"></div>
+<!-- Practice (12/21): paper trades in localStorage (key pr_state_v1) using js/practice.js. Prices: data/snap/quotes.json
+     (~15 min delayed), else the last close from data/snap/ta-screen.json. No real orders, no broker, no account. -->
+<div class="container" id="main-content">
+  <div class="page-header">
+    <div>
+      <div class="page-title">🎮 Practice Trading</div>
+      <div class="page-subtitle">Paper money, real plans · kept in this browser only · <span id="asof">Loading…</span></div>
+    </div>
+  </div>
+
+  <div class="tk-new mb-16">Practice money only: nothing here places a real order. Prices are ~15 minutes delayed and fills are estimates (options use a Black-Scholes price), so real trades would cost more. Every trade needs a stop, a target and a reason, because that habit matters more than any single pick (<a href="learn.html#l8">lesson 8</a>).</div>
+
+  <div class="card mb-16">
+    <div class="card-title">Your practice account</div>
+    <div class="pr-stats" id="stats" style="margin-top:8px;"></div>
+    <div style="margin-top:10px;"><button class="pr-small" id="resetBtn">Start over with $10,000</button></div>
+  </div>
+
+  <div class="card mb-16">
+    <div class="card-title">New practice trade</div>
+    <div class="pr-form">
+      <label>Name<select id="fSym"></select></label>
+      <label>Type<select id="fKind"><option value="shares">Shares</option><option value="call">Call option (bet on a rise)</option><option value="put">Put option (bet on a fall)</option></select></label>
+      <label id="dirWrap">Direction<select id="fDir"><option value="long">Buy (bet on a rise)</option><option value="short">Short (bet on a fall)</option></select></label>
+      <label>Risk per trade (% of account)<input id="fRisk" type="number" min="0.25" max="5" step="0.25" value="1"></label>
+      <label>Stop (price of the name)<input id="fStop" type="number" step="0.01"></label>
+      <label>Target (price of the name)<input id="fTarget" type="number" step="0.01"></label>
+      <label id="qtyLabel">Shares<input id="fQty" type="number" min="1" step="1" value="1"></label>
+      <label class="pr-wide">Why are you taking it? (for example: "pullback in an uptrend, 3 of 4 boxes")<textarea id="fReason" maxlength="200"></textarea></label>
+    </div>
+    <div class="tk-body" id="preview" style="margin-top:10px;"></div>
+    <div style="margin-top:10px;"><button class="pr-btn" id="placeBtn">Place practice trade</button></div>
+    <div class="pr-msg" id="msg"></div>
+  </div>
+
+  <div class="card mb-16">
+    <div class="card-title">Open trades</div>
+    <div style="overflow-x:auto;"><table class="pr-table" id="openT"></table></div>
+  </div>
+
+  <div class="card mb-16">
+    <div class="card-title">Closed trades</div>
+    <div style="overflow-x:auto;"><table class="pr-table" id="closedT"></table></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">How to use it</div>
+    <div class="tk-body">Pick a name the <a href="chart-screener.html">Screener</a> flagged, read its chart on the <a href="index.html">Tracker</a>, and write down why in one line. The stop and target start at one ATR against you and one and a half ATRs in your favor. Shares are sized so that hitting the stop costs about your risk percentage. A trade closes by itself when the delayed price reaches its stop or target (checked whenever this page is open and refreshes), or when an option expires after a week. Then look back at the closed trades: did you follow your plan, and which reasons worked?</div>
+  </div>
+</div>
+<div id="site-footer"></div>
+
+<script src="js/data-provider.js?v=v248"></script>
+<script src="js/ai-client.js?v=v248"></script>
+<script src="js/app.js?v=v248"></script>
+<script src="js/notify.js?v=v248"></script>
+<script src="js/live.js?v=v248"></script>
+<script src="js/practice.js?v=v248"></script>
+<script>
+buildNav('practice');
+const PR_KEY = 'pr_state_v1';
+let PS = JSON.parse(localStorage.getItem(PR_KEY) || 'null') || Practice.newState(10000);
+let PR_SCREEN = null, PR_Q = null, PR_TRACK = null;
+const G = id => document.getElementById(id);
+const money = x => (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+async function getJson(p) { try { const r = await fetch(p + '?b=' + Math.floor(Date.now() / 300000)); return r.ok ? await r.json() : null; } catch (e) { return null; } }
+function save() { localStorage.setItem(PR_KEY, JSON.stringify(PS)); }
+function row(sym) { return PR_SCREEN && PR_SCREEN.rows.find(r => r.sym === sym); }
+function priceOf(sym) {
+  const q = PR_Q && PR_Q.quotes && PR_Q.quotes[sym];
+  if (q && q.last > 0 && PR_Q.updatedAt && Date.now() - PR_Q.updatedAt < 36 * 3600e3) return { p: q.last, src: '~15 min delayed' };
+  const r = row(sym); return r ? { p: r.close, src: 'last close (no live quote)' } : null;
+}
+function vols() { const t = PR_TRACK && PR_TRACK.names; return { vix: t && t.SPY && t.SPY.read.vix, vxn: t && t.QQQ && t.QQQ.read.vix }; }
+
+function names() {
+  const watch = JSON.parse(localStorage.getItem('tk_watch') || '[]');
+  const all = PR_SCREEN ? PR_SCREEN.rows.map(r => r.sym) : ['SPY', 'QQQ'];
+  const first = ['SPY', 'QQQ'].concat(watch.filter(s => all.indexOf(s) >= 0 && s !== 'SPY' && s !== 'QQQ'));
+  return first.concat(all.filter(s => first.indexOf(s) < 0));
+}
+function fillDefaults() {
+  const sym = G('fSym').value, kind = G('fKind').value, pr = priceOf(sym), r = row(sym);
+  G('dirWrap').style.display = kind === 'shares' ? '' : 'none';
+  G('qtyLabel').firstChild.textContent = kind === 'shares' ? 'Shares' : 'Contracts (100 shares each)';
+  if (!pr || !r) return preview();
+  const up = kind === 'call' || (kind === 'shares' && G('fDir').value === 'long');
+  const plan = Practice.planDefaults(pr.p, r.atr || pr.p * 0.015, up);
+  G('fStop').value = plan.stop; G('fTarget').value = plan.target;
+  G('fQty').value = kind === 'shares' ? Math.max(1, Practice.sizeShares(Practice.equity(PS), +G('fRisk').value || 1, pr.p, plan.stop)) : 1;
+  preview();
+}
+function order() {
+  const sym = G('fSym').value, kind = G('fKind').value, pr = priceOf(sym), r = row(sym) || {};
+  const iv = pr ? Practice.volFor(sym, Object.assign({ atr: r.atr, price: pr.p }, vols())) : null;
+  return { sym, kind, dir: G('fDir').value, qty: Math.floor(+G('fQty').value), price: pr && pr.p, src: pr && pr.src, stop: +G('fStop').value, target: +G('fTarget').value, reason: G('fReason').value.trim(), iv, nowMs: Date.now() };
+}
+function preview() {
+  const o = order(), r = row(o.sym), eq = Practice.equity(PS);
+  if (!o.price) { G('preview').innerHTML = 'No price for this name yet.'; return; }
+  let h = '<b>' + esc(o.sym) + '</b> ' + money(o.price) + ' <span class="tk-sub">(' + esc(o.src) + ')</span>' + (r ? ' · <span class="tk-' + (r.tone || 'mixed') + '">' + esc(r.headline) + '</span> · ' + r.ticks + ' of 4 boxes up' + (r.setups.length ? ' · ' + esc(r.setups.map(x => x.label).join(', ')) : '') : '') + '<br>';
+  if (o.kind === 'shares') {
+    const risk = Math.abs(o.price - o.stop) * o.qty, reward = Math.abs(o.target - o.price) * o.qty;
+    h += 'Costs ' + money(o.price * o.qty) + '. If the stop is hit you lose about ' + money(risk) + ' (' + (risk / eq * 100).toFixed(1) + '% of your account); at the target you make about ' + money(reward) + (risk ? ' (' + (reward / risk).toFixed(1) + ' times the risk)' : '') + '.';
+  } else {
+    const K = Practice.strikeFor(o.price), prem = Practice.bs(o.price, K, 7 / 365, o.iv, o.kind === 'call'), cost = prem * 100 * o.qty;
+    h += 'One ' + esc(o.sym) + ' ' + K + (o.kind === 'call' ? ' call' : ' put') + ' about a week out ≈ ' + money(prem) + ' a share, ' + money(prem * 100) + ' a contract. ' + o.qty + ' contract' + (o.qty > 1 ? 's cost ' : ' costs ') + money(cost) + ' (' + (cost / eq * 100).toFixed(1) + '% of your account), and you can lose all of it.'
+      + (cost / eq * 100 > (+G('fRisk').value || 1) ? ' <span class="tk-warn">That is more than your ' + (+G('fRisk').value || 1) + '% risk limit.</span>' : '');
+  }
+  G('preview').innerHTML = h;
+}
+
+function paint() {
+  const st = Practice.stats(PS);
+  G('stats').innerHTML = [['Account value', money(st.equity)], ['Cash', money(PS.cash)], ['Return', (st.returnPct >= 0 ? '+' : '') + st.returnPct.toFixed(2) + '%'],
+    ['Closed trades', st.n + (st.n ? ' · ' + Math.round(st.winRate * 100) + '% won' : '')], ['Avg win / loss', st.n ? (st.avgWin == null ? '—' : money(st.avgWin)) + ' / ' + (st.avgLoss == null ? '—' : money(st.avgLoss)) : '—'],
+    ['How they ended', st.n ? st.byWhy.target + ' target · ' + st.byWhy.stop + ' stop · ' + st.byWhy.you + ' you · ' + st.byWhy.expired + ' expired' : '—']]
+    .map(([k, v]) => '<div class="pr-stat"><span class="tk-sub">' + k + '</span><b>' + v + '</b></div>').join('');
+  const kindTxt = t => t.kind === 'shares' ? (t.dir === 'long' ? 'Bought' : 'Shorted') + ' ' + t.qty : t.qty + '× ' + t.strike + (t.kind === 'call' ? 'C' : 'P');
+  G('openT').innerHTML = PS.open.length ? '<tr><th>Name</th><th>Trade</th><th>Entry</th><th>Now</th><th>Stop</th><th>Target</th><th>P&amp;L</th><th></th></tr>' + PS.open.map(t => {
+    const pnl = (t.value || t.cost) - t.cost;
+    return '<tr><td><a href="index.html?sym=' + t.sym + '" style="color:var(--accent);font-weight:800;text-decoration:none;">' + t.sym + '</a></td><td>' + kindTxt(t) + '</td><td>' + t.under0.toFixed(2) + '</td><td>' + (t.last ? t.last.toFixed(2) : '—') + '</td><td>' + t.stop + '</td><td>' + t.target + '</td><td class="' + (pnl >= 0 ? 'tk-up' : 'tk-down') + '">' + money(pnl) + '</td><td><button class="pr-small" data-c="' + t.id + '">Close</button></td></tr>';
+  }).join('') : '<tr><td class="tk-empty">No open practice trades.</td></tr>';
+  document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+    const t = PS.open.find(x => x.id === +b.dataset.c), pr = t && priceOf(t.sym);
+    if (!pr) return; Practice.close(PS, t.id, pr.p, Date.now(), 'closed by you'); save(); paint();
+  });
+  const cl = PS.closed.slice(-20).reverse();
+  G('closedT').innerHTML = cl.length ? '<tr><th>Name</th><th>Trade</th><th>Entry → exit</th><th>Ended</th><th>P&amp;L</th><th style="text-align:left;">Why you took it</th></tr>' + cl.map(t =>
+    '<tr><td>' + t.sym + '</td><td>' + kindTxt(t) + '</td><td>' + t.under0.toFixed(2) + ' → ' + t.under1.toFixed(2) + '</td><td>' + esc(t.why) + '</td><td class="' + (t.pnl >= 0 ? 'tk-up' : 'tk-down') + '">' + money(t.pnl) + ' (' + (t.pnlPct >= 0 ? '+' : '') + t.pnlPct.toFixed(0) + '%)</td><td style="text-align:left;white-space:normal;min-width:180px;">' + esc(t.reason || '—') + '</td></tr>').join('') : '<tr><td class="tk-empty">None yet.</td></tr>';
+}
+
+G('placeBtn').onclick = () => {
+  const o = order(); const r = Practice.open(PS, o);
+  G('msg').innerHTML = r.ok ? '<span class="tk-up">Placed (practice): ' + esc(o.sym) + ' ' + (o.kind === 'shares' ? o.qty + ' shares' : o.qty + ' ' + o.kind + (o.qty > 1 ? 's' : '')) + ' at ' + money(o.price) + '.</span>' : '<span class="tk-down">' + esc(r.error) + '</span>';
+  if (r.ok) { save(); G('fReason').value = ''; paint(); preview(); }
+};
+let resetArmed = false;
+G('resetBtn').onclick = () => {
+  if (!resetArmed) { resetArmed = true; G('resetBtn').textContent = 'Tap again to erase all practice trades'; setTimeout(() => { resetArmed = false; G('resetBtn').textContent = 'Start over with $10,000'; }, 4000); return; }
+  PS = Practice.newState(10000); save(); resetArmed = false; G('resetBtn').textContent = 'Start over with $10,000'; paint(); fillDefaults();
+};
+['fSym', 'fKind', 'fDir', 'fRisk'].forEach(id => G(id).onchange = fillDefaults);
+['fStop', 'fTarget', 'fQty'].forEach(id => G(id).oninput = preview);
+
+async function load() {
+  [PR_SCREEN, PR_Q, PR_TRACK] = await Promise.all([getJson('data/snap/ta-screen.json'), getJson('data/snap/quotes.json'), getJson('data/snap/ta-tracker.json')]);
+  const prev = G('fSym').value || new URLSearchParams(location.search).get('sym') || 'SPY';
+  G('fSym').innerHTML = names().map(s => '<option' + (s === prev ? ' selected' : '') + '>' + s + '</option>').join('');
+  const prices = {}; names().forEach(s => { const p = priceOf(s); if (p) prices[s] = p.p; });
+  const done = Practice.mark(PS, prices, Date.now()); if (done.length || PS.open.length) save();
+  if (done.length) G('msg').innerHTML = done.map(t => esc(t.sym) + ': ' + esc(t.why) + ', ' + money(t.pnl)).join(' · ');
+  G('asof').textContent = PR_Q && PR_Q.updatedAt ? 'prices as of ' + new Date(PR_Q.updatedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET' : 'prices loading';
+  paint(); if (!G('fStop').value) fillDefaults(); else preview();
+}
+load();
+setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
+</script>
+</body>
+</html>
