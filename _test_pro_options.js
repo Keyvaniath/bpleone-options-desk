@@ -55,5 +55,23 @@ t('the Pro view says the data is delayed and greeks are estimates', /~15 min del
 const idx = fs.readFileSync(__dirname + '/index.html', 'utf8');
 t('Today has a Simple / Pro switch that remembers the choice', /data-m="simple"/.test(idx) && /data-m="pro"/.test(idx) && /tk_mode/.test(idx));
 t('Today loads the Pro scripts', ['js/options-snap.js', 'js/pro-options.js', 'js/pro-view.js'].every(f => idx.indexOf(f) >= 0));
+// Screener Pro layer
+const bd = P.board(flow, ivh);
+t('the board has one row per covered name', bd.length === Object.keys(flow.detail).length && bd.every(r => flow.detail[r.sym]));
+t('board premium is calls plus puts from the flow row', (() => { const r = bd.find(x => x.sym === sym); const f = flow.flows.find(x => x.sym === sym); return !f || r.prem === f.callDollar + f.putDollar; })());
+const fake = [{ sym: 'A', prem: 5, net: 0.3, movePct: 1, iv30: 0.2, unusual: 3, gex: 10, spot: 1 }, { sym: 'B', prem: 9, net: -0.4, movePct: 3, iv30: 0.5, unusual: 1, gex: -20, spot: 1 }, { sym: 'C', prem: null, net: null, movePct: null, iv30: null, unusual: 0, gex: null, spot: 1 }];
+t('sorting puts the biggest first and missing values last', P.sortBoard(fake, 'prem').map(r => r.sym).join() === 'B,A,C' && P.sortBoard(fake, 'calls').map(r => r.sym).join() === 'A,B,C');
+t('the puts and gamma sorts flip the sign', P.sortBoard(fake, 'puts')[0].sym === 'B' && P.sortBoard(fake, 'gamma')[0].sym === 'B');
+t('an unknown sort falls back to premium', P.sortBoard(fake, 'nope')[0].sym === 'B');
+t('top unusual is every name, biggest premium first', (() => { const u = P.topUnusual(flow, 15); return u.length === Math.min(15, flow.unusualContracts.length) && u.every((x, i) => !i || u[i - 1].prem >= x.prem); })());
+const crush = { rows: [{ sym: 'OLD', date: '2026-12-01', impliedPct: 5, pastMoves: [] }, { sym: 'LATE', date: '2027-01-20', timing: 'amc', impliedPct: 6, pastMoves: [{ move: 4 }, { move: -8 }] }, { sym: 'SOON', date: '2026-12-22', timing: 'bmo', impliedPct: 3.5 }] };
+const ea = P.earningsAhead(crush, Date.UTC(2026, 11, 21, 18), 12);
+t('earnings ahead drops past reports and sorts soonest first', ea.map(e => e.sym).join() === 'SOON,LATE');
+t('earnings ahead averages the size of past report moves', ea[1].avgPastPct === 6 && ea[1].pastN === 2 && ea[0].avgPastPct === null);
+const scr = fs.readFileSync(__dirname + '/chart-screener.html', 'utf8');
+const ps = fs.readFileSync(__dirname + '/js/pro-screen.js', 'utf8');
+t('the Screener has the same Simple / Pro switch', /data-m="pro"/.test(scr) && /tk_mode/.test(scr) && scr.indexOf('js/pro-screen.js') >= 0 && scr.indexOf('js/pro-options.js') >= 0);
+t('the Screener Pro layer says delayed, estimated and no buy/sell side', /~15 min delayed/.test(ps) && /estimate/.test(ps) && /cannot tell buyers from sellers/.test(ps));
+t('gamma wording matches the calc (dealers own calls, short puts)', /own the calls and are short the puts/.test(view) && !/sold the calls/.test(view));
 console.log(`pro options: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
