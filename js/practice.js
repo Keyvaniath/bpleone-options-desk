@@ -35,7 +35,7 @@
   function open(s, o) {
     const err = check(s, o); if (err) return { ok: false, error: err };
     const t = { id: s.nextId++, sym: o.sym, kind: o.kind, dir: o.kind === 'shares' ? o.dir : 'long', qty: o.qty, entryAt: o.nowMs,
-      under0: r2(o.price), stop: o.stop, target: o.target, reason: (o.reason || '').slice(0, 200) };
+      under0: r2(o.price), last: r2(o.price), stop: o.stop, target: o.target, reason: (o.reason || '').slice(0, 200) };
     if (o.kind === 'shares') { t.cost = r2(o.price * o.qty); t.value = t.cost; }
     else { t.strike = strikeFor(o.price); t.expiry = o.nowMs + 7 * DAY; t.iv = o.iv; t.prem0 = r2(bs(o.price, t.strike, 7 / 365, o.iv, o.kind === 'call')); t.cost = r2(t.prem0 * 100 * o.qty); t.value = t.cost; }
     s.cash = r2(s.cash - t.cost);       // a short sale sets the same cash aside, so losses come out of it
