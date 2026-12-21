@@ -1,4 +1,5 @@
-// node _test_nav_menu.js - the menu leads with the options pages that run on real data and leaves out the ones that don't.
+// node _test_nav_menu.js - the menu (12/21 rebuild): Tracker, Learn, Pick & Record, then Old Desk with the real-data options pages;
+// every other page stays on disk and in All Tools.
 const fs = require('fs');
 const app = fs.readFileSync(__dirname + '/js/app.js', 'utf8');
 const nav = app.slice(app.indexOf('function buildNav'), app.indexOf("+ '</ul>'", app.indexOf('function buildNav')));
@@ -6,10 +7,12 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 const hrefs = [...nav.matchAll(/href="([^"#]+\.html)"/g)].map(m => m[1]);
 const OPTIONS = ['options-today.html', 'options-flow.html', 'big-bets.html', 'smart-money.html', 'earnings-iv-scanner.html', 'iv-skew.html', 'gex-pro.html', 'options-chain.html', 'strike-chaser.html'];
-const optStart = nav.indexOf('📡 Options ▾'), dailyStart = nav.indexOf('Daily ▾');
-ok(optStart > 0 && optStart < dailyStart, 'Options menu comes before the Daily menu');
+const optStart = nav.indexOf('🗄 Old Desk ▾');
+const top = ['index.html', 'learn.html', 'ta-pick.html'];
+ok(top.every((f, i) => nav.indexOf('href="' + f + '"') > 0 && nav.indexOf('href="' + f + '"') < optStart && (i === 0 || nav.indexOf('href="' + f + '"') > nav.indexOf('href="' + top[i - 1] + '"'))), 'Tracker, Learn, Pick & Record lead the menu in that order');
+ok(optStart > 0 && (nav.match(/class="nav-dd"/g) || []).length === 1, 'one dropdown only: Old Desk');
 const optBlock = nav.slice(optStart, nav.indexOf("'</div></li>'", optStart));
-OPTIONS.forEach(f => ok(optBlock.indexOf('href="' + f + '"') >= 0, 'Options menu links ' + f));
+OPTIONS.forEach(f => ok(optBlock.indexOf('href="' + f + '"') >= 0, 'Old Desk links ' + f));
 OPTIONS.forEach(f => ok(fs.existsSync(__dirname + '/' + f), f + ' exists'));
 hrefs.forEach(f => ok(fs.existsSync(__dirname + '/' + f), 'menu link points at a real page: ' + f));
 // Pages still on sample or stalled data stay off the menu (kept on disk and in All Tools).
@@ -18,8 +21,8 @@ hrefs.forEach(f => ok(fs.existsSync(__dirname + '/' + f), 'menu link points at a
   ok(fs.existsSync(__dirname + '/' + f), f + ' is kept, not deleted');
   ok(fs.readFileSync(__dirname + '/all-tools.html', 'utf8').indexOf(f) >= 0, f + ' is still in All Tools');
 });
-const dup = hrefs.filter((f, i) => f !== 'all-tools.html' && hrefs.indexOf(f) !== i);
-ok(!dup.length, 'no page is listed twice in the menu' + (dup.length ? ' (' + dup.join(', ') + ')' : ''));
+const dup = hrefs.filter((f, i) => f !== 'all-tools.html' && f !== 'index.html' && hrefs.indexOf(f) !== i);   // index.html: the logo and Tracker
+ok(!dup.length && hrefs.indexOf('old-home.html') >= 0 && hrefs.indexOf('all-tools.html') >= 0, 'no page is listed twice; the old home and the full catalog are in Old Desk' + (dup.length ? ' (' + dup.join(', ') + ')' : ''));
 // Each options page highlights the Options menu
 const ids = (app.match(/const optionsGrp = \[([^\]]*)\]/) || [])[1] || '';
 [['options-today.html', 'options-today'], ['options-flow.html', 'flow'], ['big-bets.html', 'big-bets'], ['smart-money.html', 'smart-money'], ['earnings-iv-scanner.html', 'earnings-iv-scanner'], ['iv-skew.html', 'vol-surface'], ['gex-pro.html', 'gex-pro'], ['options-chain.html', 'chain']].forEach(([f, id]) => {

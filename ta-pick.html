@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pick &amp; Record — Daily Chart Pick for SPY and QQQ · bpleone / trade</title>
+<meta name="description" content="One call, put or no-trade read a day for SPY and QQQ from chart signals only, with the back-test and a paper record that grades every pick. Information only, not advice.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=v248">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<style>
+.tp-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; }
+.tp-side { font-family:var(--font-mono); font-size:28px; font-weight:800; }
+.tp-sub { font-size:11px; color:var(--text-muted); font-family:var(--font-mono); }
+.tp-row { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid var(--border); font-family:var(--font-mono); font-size:12px; }
+.tp-row:last-child { border-bottom:none; }
+.tp-empty { padding:10px 0; font-size:12px; color:var(--text-muted); line-height:1.6; }
+.tp-why { margin:8px 0 4px; padding-left:18px; font-size:12px; line-height:1.7; color:var(--text-muted); }
+.tp-warn { padding:10px 12px; border:1px solid rgba(245,158,11,0.4); background:rgba(245,158,11,0.08); border-radius:6px; font-size:12px; line-height:1.6; }
+.tp-table { width:100%; border-collapse:collapse; font-family:var(--font-mono); font-size:11px; }
+.tp-table th, .tp-table td { padding:6px 6px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; }
+.tp-table th:first-child, .tp-table td:first-child { text-align:left; }
+.tp-scroll { overflow-x:auto; }
+.c-call { color:var(--green); } .c-put { color:var(--red); } .c-none { color:#9ca3af; }
+@media (max-width: 480px) { .tp-side { font-size:22px; } }
+</style>
+  <link rel="canonical" href="https://options.bpleone.com/ta-pick.html">
+</head>
+<body>
+<div id="site-nav"></div>
+<!-- Daily Chart Pick 12/21: reads data/snap/ta-pick.json (written by _ta_pick.js after each close) and data/ta-backtest.json
+     (written by _ta_backtest.py). Missing data shows as "not available", never as a made-up figure. -->
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">📐 Pick &amp; Record</div>
+      <div class="page-subtitle">SPY and QQQ · call, put or no trade from chart signals only · <span id="tpAsof">Loading…</span></div>
+    </div>
+    <div class="flex gap-8"><button class="btn btn-secondary" id="refreshBtn">↻ Refresh</button></div>
+  </div>
+
+  <div class="tp-warn mb-16">Information only, not advice. This page never places a trade. Picks are worked out after each close from daily bars, ~15 minutes delayed, and graded on paper with an estimated option price. Short-dated options can lose most of their value in a day.</div>
+
+  <div class="tp-grid mb-24">
+    <div class="card"><div class="card-header"><div class="card-title">SPY</div></div><div id="pickSPY"><div class="tp-empty">Loading…</div></div></div>
+    <div class="card"><div class="card-header"><div class="card-title">QQQ</div></div><div id="pickQQQ"><div class="tp-empty">Loading…</div></div></div>
+  </div>
+
+  <div class="card mb-24">
+    <div class="card-header"><div class="card-title">🧾 Paper record</div></div>
+    <div id="recordSum"><div class="tp-empty">Loading…</div></div>
+    <div class="tp-scroll"><table class="tp-table" id="recordTable"></table></div>
+  </div>
+
+  <div class="card mb-24">
+    <div class="card-header"><div class="card-title">🔬 Back-test</div></div>
+    <div id="btBody"><div class="tp-empty">Loading…</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">🧠 The rules</div></div>
+    <div style="font-size:13px;color:var(--text-muted);line-height:1.7;" id="rulesText">
+      A pick is worked out from one day's close only and starts at the next day's open. The contract is the strike nearest the money, about a week out. SPY uses an RSI(2) pullback inside the 200-day trend, with a stop 1 ATR(14) and a target 1.5 ATR from the open and three days at most; a day that touches both counts as the stop. QQQ uses a MACD cross with the 50-day average and closes the same day it opens. Each rule was chosen on 2004-2018 data only. The paper result prices that option with Black-Scholes using VIX (SPY) or VXN (QQQ) as the volatility, less a 3% trading cost, so it is an estimate, not a fill. The verdict waits for 30 graded picks.
+    </div>
+  </div>
+</div>
+
+<div id="site-footer"></div>
+
+<script src="js/data-provider.js?v=v248"></script>
+<script src="js/ai-client.js?v=v248"></script>
+<script src="js/app.js?v=v248"></script>
+<script src="js/notify.js?v=v248"></script>
+<script src="js/live.js?v=v248"></script>
+<script>
+buildNav('ta-pick');
+
+function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function set(id, html) { document.getElementById(id).innerHTML = html; }
+function n2(x) { return x == null || !isFinite(x) ? '—' : Number(x).toFixed(2); }
+function pct(x, d) { return x == null || !isFinite(x) ? '—' : (x > 0 ? '+' : '') + Number(x).toFixed(d == null ? 1 : d) + '%'; }
+function day(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
+const RULE_NAMES = { trend_stack: 'Trend stack (20/50-day averages, MACD, RSI 14)', rsi2_pullback: 'RSI(2) pullback with the 200-day trend',
+  rsi2_pullback_calls_only: 'RSI(2) pullback, calls only', macd_cross: 'MACD cross with the 50-day', baseline_call_every_day: 'Buy a call every day (baseline)' };
+const NONE = '<div class="tp-empty">Not available right now: the published file is missing. Nothing is shown rather than something made up.</div>';
+
+async function getJson(path) {
+  try { const r = await fetch(path + '?b=' + Math.floor(Date.now() / 300000)); return r.ok ? await r.json() : null; } catch (e) { return null; }
+}
+
+function paintPick(sym, st) {
+  const r = st && st.latest && st.latest[sym];
+  if (!r) return set('pick' + sym, NONE);
+  const p = (st.plan && st.plan[sym]) || {};
+  const cls = r.side === 'call' ? 'c-call' : r.side === 'put' ? 'c-put' : 'c-none';
+  let h = '<div class="tp-sub" style="margin-bottom:4px;">Rule: ' + esc(RULE_NAMES[p.rule] || p.rule || '—') + '</div><div class="tp-side ' + cls + '">' + (r.side === 'none' ? 'NO TRADE' : r.side.toUpperCase()) + '</div>'
+    + '<div class="tp-sub">from the ' + esc(day(r.day)) + ' close ' + n2(r.close) + (r.side !== 'none' ? ' · for ' + esc(day(r.entryDay)) : '') + '</div>'
+    + '<ul class="tp-why">' + (r.reasons || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+  if (r.side !== 'none') {
+    h += '<div class="tp-row"><span>Contract</span><span>' + esc(sym) + ' ' + r.strike + (r.side === 'call' ? 'C' : 'P') + ' ~' + esc(day(r.expiry)) + '</span></div>'
+      + '<div class="tp-row"><span>Est. premium</span><span>' + (r.estPremium == null ? '—' : '~$' + n2(r.estPremium) + ' a share') + '</span></div>'
+      + '<div class="tp-row"><span>Entry</span><span>at the open</span></div>'
+      + (p.stopAtr == null
+        ? '<div class="tp-row"><span>Stop / target</span><span>none</span></div>'
+        : '<div class="tp-row"><span>Stop (' + p.stopAtr + ' ATR)</span><span>' + n2(r.stopFromClose) + ' if it opens flat</span></div>'
+          + '<div class="tp-row"><span>Target (' + p.targetAtr + ' ATR)</span><span>' + n2(r.targetFromClose) + ' if it opens flat</span></div>')
+      + '<div class="tp-row"><span>Exit</span><span>' + (p.maxHold === 1 ? 'at the close of the entry day' : 'close of day ' + p.maxHold + ' at the latest') + '</span></div>'
+      + (p.stopAtr == null ? '' : '<div class="tp-sub" style="margin-top:6px;">Stop and target are measured on ' + esc(sym) + ' itself, ' + p.stopAtr + ' and ' + p.targetAtr + ' × ATR ' + n2(r.atr) + ' from the actual open.</div>');
+  } else if (r.openPick) {
+    h += '<div class="tp-empty">A pick from an earlier day is still open, so no new one is logged.</div>';
+  } else {
+    h += '<div class="tp-empty">The signals do not line up, so the rule sits out.</div>';
+  }
+  if (r.side !== 'none' && r.openPick) h += '<div class="tp-empty">An earlier pick is still open, so this one is shown but not added to the record.</div>';
+  set('pick' + sym, h);
+}
+
+function paintRecord(st) {
+  if (!st || !st.summary) { set('recordSum', NONE); set('recordTable', ''); return; }
+  const line = (label, s) => '<div class="tp-row"><span>' + label + '</span><span>' + s.n + ' graded' + (s.open ? ', ' + s.open + ' open' : '')
+    + (s.n ? ' · direction right ' + Math.round(s.hitRate * 100) + '% · option up ' + Math.round(s.optWinRate * 100) + '% · avg ' + pct(s.avgOptPct) + ' · total ' + n2(s.totalUnits) + ' premiums · worst run ' + n2(s.maxDrawdownUnits) : '') + '</span></div>';
+  const a = st.summary.all;
+  set('recordSum', '<div class="tp-sub" style="margin-bottom:6px;">' + (a.status === 'ACCRUING' ? 'STILL COUNTING: the verdict waits for 30 graded picks.' : 'GRADED') + ' Started ' + esc(st.startedOn || '—') + '. "Total" adds each pick\'s option result as a share of one premium.</div>'
+    + line('All', a) + line('SPY', st.summary.SPY) + line('QQQ', st.summary.QQQ));
+  const rows = (st.picks || []).slice(-30).reverse();
+  if (!rows.length) { set('recordTable', '<tr><td class="tp-empty">No picks yet.</td></tr>'); return; }
+  set('recordTable', '<tr><th>Signal day</th><th>Name</th><th>Side</th><th>Entry</th><th>Exit</th><th>How</th><th>Move</th><th>Option est.</th></tr>'
+    + rows.map(p => '<tr><td>' + esc(p.day) + '</td><td>' + esc(p.sym) + '</td><td class="' + (p.side === 'call' ? 'c-call' : 'c-put') + '">' + esc(p.side.toUpperCase()) + '</td>'
+      + (p.status === 'done'
+        ? '<td>' + n2(p.entry) + '</td><td>' + n2(p.exit) + '</td><td>' + esc(p.how) + '</td><td>' + pct(p.underPct, 2) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '">' + pct(p.optPct) + '</td>'
+        : '<td colspan="5" class="tp-sub">open</td>') + '</tr>').join(''));
+}
+
+function paintBacktest(bt) {
+  if (!bt || !bt.daily) return set('btBody', '<div class="tp-empty">The back-test file is not published yet.</div>');
+  let h = '<div class="tp-warn" style="margin-bottom:8px;"><strong>Verdict: no proven edge.</strong> ' + esc(bt.note || '') + '</div>';
+  ['SPY', 'QQQ'].forEach(sym => {
+    const d = bt.daily[sym], ch = (bt.chosen || {})[sym] || {}; if (!d) return;
+    const plan = ch.plan || 'tight';
+    h += '<div class="tp-sub" style="margin:12px 0 4px;">' + sym + ', ' + esc(d.first) + ' to ' + esc(d.last) + ' · exit plan: ' + esc((bt.plans || {})[plan] || plan) + ' · bold = the rule this page uses</div>'
+      + '<div class="tp-scroll"><table class="tp-table"><tr><th>Rule</th><th>Period</th><th>Picks</th><th>Dir. right</th><th>Option up</th><th>Avg option</th><th>Total</th><th>Worst run</th></tr>';
+    Object.keys(RULE_NAMES).forEach(r => {
+      const x = d[plan + '/' + r]; if (!x) return;
+      [['train', '2004-2018'], ['test', '2019 on'], ['last_2y', 'last 2 yrs']].forEach(([k, lbl]) => {
+        const s = x[k] || {};
+        h += '<tr' + (r === ch.rule ? ' style="font-weight:800;"' : '') + '><td>' + esc(RULE_NAMES[r]) + '</td><td>' + lbl + '</td><td>' + (s.n || 0) + '</td><td>' + (s.n ? s.dir_hit_pct + '%' : '—') + '</td><td>' + (s.n ? s.opt_win_pct + '%' : '—')
+          + '</td><td>' + (s.n ? pct(s.avg_opt_ret_pct) : '—') + '</td><td>' + (s.n ? n2(s.total_units) : '—') + '</td><td>' + (s.n ? n2(s.max_dd_units) : '—') + '</td></tr>';
+      });
+    });
+    h += '</table></div>';
+  });
+  h += '<div class="tp-sub" style="margin-top:8px;">"Total" and "worst run" add each pick\'s option result as a share of one premium. Every exit plan and rule is in data/ta-backtest.json; rerun with python -I _ta_backtest.py.</div>';
+  set('btBody', h);
+}
+
+async function load() {
+  const [st, bt] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/ta-backtest.json')]);
+  document.getElementById('tpAsof').textContent = st && st.lastDay ? 'last close read ' + day(st.lastDay) : 'no pick published yet';
+  paintPick('SPY', st); paintPick('QQQ', st); paintRecord(st); paintBacktest(bt);
+}
+document.getElementById('refreshBtn').addEventListener('click', load);
+load();
+setInterval(() => { if (!document.hidden) load(); }, 10 * 60 * 1000);
+</script>
+</body>
+</html>
