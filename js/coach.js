@@ -61,11 +61,12 @@
     const [y, m, dd] = d.split('-').map(Number);
     return new Date(y, m - 1, dd).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   }
-  // Light: green = leaning up, red = leaning down, amber = mixed.
+  // Light: green only when the checks and the trend agree on up, red when they agree on down, amber otherwise
+  // (an uptrend with 1 of 4 checks up is a dip, not "buyers in charge").
   function light(read) {
     const t = read.checklist && read.checklist.ticks;
-    if (read.tone === 'up' || t === 4) return 'green';
-    if (read.tone === 'down' || t === 0) return 'red';
+    if (t === 4 || (t === 3 && read.tone === 'up')) return 'green';
+    if (t === 0 || (t === 1 && read.tone === 'down')) return 'red';
     return 'amber';
   }
   // Simple smooth price chart: closing-price area plus the 50- and 200-day lines.
