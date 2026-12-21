@@ -8,8 +8,8 @@ const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); }
 const hrefs = [...nav.matchAll(/href="([^"#]+\.html)"/g)].map(m => m[1]);
 const OPTIONS = ['options-today.html', 'options-flow.html', 'big-bets.html', 'smart-money.html', 'earnings-iv-scanner.html', 'iv-skew.html', 'gex-pro.html', 'options-chain.html', 'strike-chaser.html'];
 const optStart = nav.indexOf('🗄 Old Desk ▾');
-const top = ['index.html', 'chart-screener.html', 'learn.html', 'ta-pick.html'];
-ok(top.every((f, i) => nav.indexOf('href="' + f + '"') > 0 && nav.indexOf('href="' + f + '"') < optStart && (i === 0 || nav.indexOf('href="' + f + '"') > nav.indexOf('href="' + top[i - 1] + '"'))), 'Tracker, Screener, Learn, Pick & Record lead the menu in that order');
+const top = ['index.html', 'chart-screener.html', 'practice.html', 'learn.html', 'ta-pick.html'];
+ok(top.every((f, i) => nav.indexOf('href="' + f + '"') > 0 && nav.indexOf('href="' + f + '"') < optStart && (i === 0 || nav.indexOf('href="' + f + '"') > nav.indexOf('href="' + top[i - 1] + '"'))), 'Tracker, Screener, Practice, Learn, Pick & Record lead the menu in that order');
 ok(optStart > 0 && (nav.match(/class="nav-dd"/g) || []).length === 1, 'one dropdown only: Old Desk');
 const optBlock = nav.slice(optStart, nav.indexOf("'</div></li>'", optStart));
 OPTIONS.forEach(f => ok(optBlock.indexOf('href="' + f + '"') >= 0, 'Old Desk links ' + f));
