@@ -1,4 +1,4 @@
-/* Shared helpers for the two design previews (design-a.html, design-b.html).
+/* Shared helpers for the coach look: the Tracker home (index.html) and the two design previews (design-a.html, design-b.html).
    Reads the same files as the Tracker: data/snap/ta-tracker.json (SPY, QQQ),
    data/snap/ta/SYM.json (watchlist names) and data/snap/quotes.json (today's price). */
 (function () {
@@ -61,11 +61,12 @@
     const [y, m, dd] = d.split('-').map(Number);
     return new Date(y, m - 1, dd).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   }
-  // Light: green = leaning up, red = leaning down, amber = mixed.
+  // Light: green only when the checks and the trend agree on up, red when they agree on down, amber otherwise
+  // (an uptrend with 1 of 4 checks up is a dip, not "buyers in charge").
   function light(read) {
     const t = read.checklist && read.checklist.ticks;
-    if (read.tone === 'up' || t === 4) return 'green';
-    if (read.tone === 'down' || t === 0) return 'red';
+    if (t === 4 || (t === 3 && read.tone === 'up')) return 'green';
+    if (t === 0 || (t === 1 && read.tone === 'down')) return 'red';
     return 'amber';
   }
   // Simple smooth price chart: closing-price area plus the 50- and 200-day lines.
@@ -94,5 +95,5 @@
       `<circle cx="${x(n - 1)}" cy="${y(b[n - 1].c)}" r="5" fill="${col}"/>`;
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-  window.Preview = { load, quote, watchlist, money, pct, ago, niceDate, light, chart, esc };
+  window.Coach = window.Preview = { load, quote, watchlist, money, pct, ago, niceDate, light, chart, esc };
 })();
