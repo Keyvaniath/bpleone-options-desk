@@ -1,0 +1,153 @@
+/* Pro options view (12/21): the numbers an options trader looks at for one name, worked out from the desk's own
+   free snapshots. Inputs are data/snap/options-flow.json (per-name detail: spot, expected move, IV, max pain,
+   put/call OI, GEX and walls; flows; unusual contracts), data/snap/iv-history.json (IV rank once 20 days exist)
+   and the per-name chain (OptionsSnap.chain: ~15-min delayed Yahoo chain with Black-Scholes greeks).
+   Nothing here is fetched or guessed: every function is plain arithmetic on those files, and returns null
+   when the file does not have what it needs. Works in the browser (window.ProOptions) and in Node for tests. */
+(function () {
+  function num(x) { return typeof x === 'number' && isFinite(x) ? x : null; }
+  function r2(x) { return x == null ? null : Math.round(x * 100) / 100; }
+  var LEAN = 0.15;   // same +/-15% net-premium line the flow pages use
+  function leanOf(net) { return net == null ? null : net >= LEAN ? 'calls' : net <= -LEAN ? 'puts' : 'balanced'; }
+  function dayMs(d) { var p = String(d).split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2], 21); }   // 4 PM ET close, roughly
+  function dteOf(exp, nowMs) { return Math.max(0, Math.round((dayMs(exp) - (nowMs || Date.now())) / 864e5)); }
+
+  // One name's headline options numbers.
+  function snapshot(sym, flow, ivh) {
+    sym = String(sym || '').toUpperCase();
+    var det = flow && flow.detail ? flow.detail[sym] : null;
+    if (!det) return { sym: sym, ok: false, covered: flow && flow.detail ? Object.keys(flow.detail).sort() : [] };
+    var fl = (flow.flows || []).filter(function (f) { return f.sym === sym; })[0] || null;
+    var rk = ivh && ivh.ranks ? ivh.ranks[sym] : null;
+    var spot = num(det.spot);
+    var v = { sym: sym, ok: true, updatedAt: flow.updatedAt, source: det.source, oiSource: det.oiSource, spot: spot,
+      iv30: num(det.iv30), frontIV: num(det.frontIV),
+      ivRank: rk && rk.ready ? num(rk.rank) : null, ivPct: rk && rk.ready ? num(rk.pct) : null, ivDays: rk ? rk.days || 0 : 0,
+      maxPain: num(det.maxPain), pcOI: num(det.pcOI), contracts: det.contracts || 0 };
+    v.move = det.expMove != null ? { front: det.front, dte: det.frontDte, dollars: num(det.expMove), pct: num(det.expMovePct),
+      lo: spot != null ? r2(spot - det.expMove) : null, hi: spot != null ? r2(spot + det.expMove) : null } : null;
+    if (fl) {
+      v.flow = { callVol: fl.callVol, putVol: fl.putVol, pcVol: num(fl.pcVol), callDollar: fl.callDollar, putDollar: fl.putDollar,
+        net: num(fl.netDollarPct), lean: leanOf(num(fl.netDollarPct)), coreNet: num(fl.coreNetDollarPct), coreLean: leanOf(num(fl.coreNetDollarPct)),
+        unusual: fl.unusual || 0, callOI: fl.callOI, putOI: fl.putOI };
+    }
+    var g = det.gex;
+    if (g) v.gex = { total: num(g.total), vanna: num(g.vanna), charm: num(g.charm), callWall: num(g.callWall), putWall: num(g.putWall),
+      flip: num(g.flip), byStrike: Array.isArray(g.byStrike) ? g.byStrike : [] };
+    v.lines = lines(v);
+    return v;
+  }
+
+  function money(n) { var a = Math.abs(n); return (n < 0 ? '-$' : '$') + (a >= 1e9 ? (a / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'K' : a.toFixed(0)); }
+
+  // Plain-English one-liners for the read at the top of the Pro view.
+  function lines(v) {
+    var out = [];
+    if (v.move && v.move.dollars != null) out.push('Options price a move of about ±$' + v.move.dollars.toFixed(2) + ' (±' + v.move.pct.toFixed(2) + '%) by ' + v.move.front + ', so roughly $' + v.move.lo.toFixed(2) + ' to $' + v.move.hi.toFixed(2) + '.');
+    if (v.iv30 != null) out.push('30-day implied volatility is ' + (v.iv30 * 100).toFixed(1) + '%' + (v.ivRank != null ? ', IV rank ' + Math.round(v.ivRank) + ' (where 0 is the lowest and 100 the highest of the past year).' : '. IV rank starts once 20 days of history exist (' + v.ivDays + ' so far).'));
+    if (v.gex && v.gex.total != null) {
+      out.push(v.gex.total >= 0
+        ? 'Dealer gamma is positive (' + money(v.gex.total) + ' per 1% move, estimated): hedging tends to damp moves.'
+        : 'Dealer gamma is negative (' + money(v.gex.total) + ' per 1% move, estimated): hedging tends to add to moves.');
+      if (v.gex.callWall != null && v.gex.putWall != null) out.push('Biggest call gamma at $' + v.gex.callWall + ', biggest put gamma at $' + v.gex.putWall + (v.gex.flip != null ? ', gamma flips sign near $' + v.gex.flip.toFixed(2) : '') + '.');
+    }
+    if (v.flow && v.flow.net != null) out.push('Today ' + money(v.flow.callDollar) + ' traded in calls and ' + money(v.flow.putDollar) + ' in puts: ' + (v.flow.lean === 'balanced' ? 'balanced' : 'leaning ' + v.flow.lean) + ' (' + (v.flow.net >= 0 ? '+' : '') + Math.round(v.flow.net * 100) + '% net).');
+    if (v.maxPain != null) out.push('Max pain for the front expiry is $' + v.maxPain + (v.spot != null ? ' (' + ((v.maxPain / v.spot - 1) * 100).toFixed(1) + '% from here)' : '') + '.');
+    return out;
+  }
+
+  function unusualFor(flow, sym, n) {
+    sym = String(sym || '').toUpperCase();
+    return ((flow && flow.unusualContracts) || []).filter(function (u) { return u.sym === sym; })
+      .sort(function (a, b) { return (b.prem || 0) - (a.prem || 0); }).slice(0, n || 8);
+  }
+
+  function expiries(ch, nowMs) {
+    if (!ch || !Array.isArray(ch.contracts)) return [];
+    var now = nowMs || Date.now();
+    return (ch.expirations || []).filter(function (e) { return dayMs(e) > now; });
+  }
+
+  // Open interest and volume by strike within band of spot, for one expiry or (exp null) all expiries.
+  function oiByStrike(ch, exp, spot, band) {
+    if (!ch || !Array.isArray(ch.contracts) || !(spot > 0)) return [];
+    band = band || 0.08;
+    var m = {};
+    ch.contracts.forEach(function (c) {
+      if (exp && c.expiration !== exp) return;
+      if (Math.abs(c.strike - spot) > band * spot) return;
+      var r = m[c.strike] || (m[c.strike] = { k: c.strike, callOI: 0, putOI: 0, callVol: 0, putVol: 0 });
+      if (c.type === 'call') { r.callOI += c.oi || 0; r.callVol += c.volume || 0; } else { r.putOI += c.oi || 0; r.putVol += c.volume || 0; }
+    });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.k - b.k; });
+  }
+
+  // Max pain for one expiry: the strike where option holders' total payout at expiry is smallest.
+  function maxPain(ch, exp) {
+    if (!ch || !Array.isArray(ch.contracts)) return null;
+    var cs = ch.contracts.filter(function (c) { return c.expiration === exp && (c.oi || 0) > 0; });
+    if (!cs.length) return null;
+    var ks = cs.map(function (c) { return c.strike; }).filter(function (k, i, a) { return a.indexOf(k) === i; });
+    var best = null, bestPay = Infinity;
+    ks.forEach(function (s) {
+      var pay = 0;
+      cs.forEach(function (c) { pay += (c.type === 'call' ? Math.max(0, s - c.strike) : Math.max(0, c.strike - s)) * c.oi; });
+      if (pay < bestPay) { bestPay = pay; best = s; }
+    });
+    return best;
+  }
+
+  function ivOk(x) { return typeof x === 'number' && x > 0.01 && x < 3; }
+
+  // Skew for one expiry: out-of-the-money IV by strike (puts below spot, calls at or above).
+  function skew(ch, exp, spot, band) {
+    if (!ch || !Array.isArray(ch.contracts) || !(spot > 0)) return [];
+    band = band || 0.1;
+    return ch.contracts.filter(function (c) {
+      return c.expiration === exp && Math.abs(c.strike - spot) <= band * spot && ivOk(c.iv)
+        && ((c.type === 'put' && c.strike < spot) || (c.type === 'call' && c.strike >= spot));
+    }).map(function (c) { return { k: c.strike, iv: c.iv, type: c.type }; }).sort(function (a, b) { return a.k - b.k; });
+  }
+
+  // Term structure: at-the-money IV (average of the call and put nearest spot) per expiry.
+  function term(ch, spot, nowMs) {
+    if (!ch || !Array.isArray(ch.contracts) || !(spot > 0)) return [];
+    return expiries(ch, nowMs).filter(function (e) { return dteOf(e, nowMs) >= 1; }).map(function (e) {   // same-day IV is noise
+      var cs = ch.contracts.filter(function (c) { return c.expiration === e && ivOk(c.iv); });
+      if (!cs.length) return null;
+      var k = cs.reduce(function (b, c) { return Math.abs(c.strike - spot) < Math.abs(b - spot) ? c.strike : b; }, cs[0].strike);
+      var at = cs.filter(function (c) { return c.strike === k; });
+      return { exp: e, dte: dteOf(e, nowMs), iv: at.reduce(function (s, c) { return s + c.iv; }, 0) / at.length };
+    }).filter(Boolean);
+  }
+
+  // Chain rows for one expiry: n strikes either side of spot, calls and puts side by side.
+  function chainRows(ch, exp, spot, n) {
+    if (!ch || !Array.isArray(ch.contracts) || !(spot > 0)) return [];
+    n = n == null ? 8 : n;
+    var by = {};
+    ch.contracts.forEach(function (c) {
+      if (c.expiration !== exp) return;
+      var r = by[c.strike] || (by[c.strike] = { k: c.strike });
+      r[c.type] = { bid: c.bid, ask: c.ask, mid: c.mid, iv: c.iv, delta: c.delta, gamma: c.gamma, theta: c.theta, oi: c.oi || 0, vol: c.volume || 0 };
+    });
+    var ks = Object.keys(by).map(Number).sort(function (a, b) { return a - b; });
+    if (!ks.length) return [];
+    var i0 = 0; ks.forEach(function (k, i) { if (Math.abs(k - spot) < Math.abs(ks[i0] - spot)) i0 = i; });
+    return ks.slice(Math.max(0, i0 - n), i0 + n + 1).map(function (k) { var r = by[k]; r.atm = k === ks[i0]; r.itmCall = k < spot; return r; });
+  }
+
+  // Expected move for any expiry: the at-the-money straddle mid.
+  function straddle(ch, exp, spot) {
+    var rows = chainRows(ch, exp, spot, 0);
+    var r = rows[0];
+    if (!r || !r.call || !r.put || r.call.mid == null || r.put.mid == null) return null;
+    var d = r.call.mid + r.put.mid;
+    return { k: r.k, dollars: r2(d), pct: r2(d / spot * 100), lo: r2(spot - d), hi: r2(spot + d) };
+  }
+
+  var api = { snapshot: snapshot, lines: lines, unusualFor: unusualFor, expiries: expiries, oiByStrike: oiByStrike, maxPain: maxPain,
+    skew: skew, term: term, chainRows: chainRows, straddle: straddle, money: money, dteOf: dteOf, leanOf: leanOf };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.ProOptions = api;
+})();
