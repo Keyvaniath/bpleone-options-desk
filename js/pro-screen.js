@@ -19,10 +19,10 @@
 
   async function load() {
     if (F && Date.now() - at < 5 * 60e3) return F;
-    const [flow, ivh, crush, screen] = await Promise.all([getJson('data/snap/options-flow.json'), getJson('data/snap/iv-history.json'), getJson('data/iv-crush.json'), getJson('data/snap/ta-screen.json')]);
+    const [flow, ivh, crush, screen, em] = await Promise.all([getJson('data/snap/options-flow.json'), getJson('data/snap/iv-history.json'), getJson('data/iv-crush.json'), getJson('data/snap/ta-screen.json'), getJson('data/snap/em-grade.json')]);
     const rv = {};
     ((screen && screen.rows) || []).forEach(r => { if (r.rv20 > 0) rv[r.sym] = r.rv20; });
-    F = { flow, ivh, crush, rv }; at = Date.now();
+    F = { flow, ivh, crush, rv, em }; at = Date.now();
     return F;
   }
 
@@ -35,7 +35,7 @@
   function paint() {
     const flow = F && F.flow;
     if (!flow || !flow.detail || !Object.keys(flow.detail).length) { HOST.innerHTML = '<div class="card pv-card"><div class="tk-empty">The options snapshot is not published yet. It updates about every 15 minutes in market hours.</div></div>'; return; }
-    const rows = P.sortBoard(P.board(flow, F.ivh, F.rv), sortKey);
+    const rows = P.sortBoard(P.board(flow, F.ivh, F.rv, F.em && F.em.summary), sortKey);
     const net = flow.agg_net_dollar_pct;
     const lean = P.leanOf(net);
     let html = '<div class="card pv-card"><div class="pv-head"><div class="card-title">Options across the desk</div><span class="pv-src">' + esc('As of ' + asOf(flow.updatedAt) + ' · ~15 min delayed. Dealer gamma is an estimate.') + '</span></div>'
@@ -43,7 +43,7 @@
       + (lean === 'balanced' ? 'balanced' : 'leaning ' + lean) + ' (' + signed(net) + ' net).</li>'
       + '<li>' + int(flow.agg_unusual) + ' contracts traded more than their open interest. That is a daily total from the chain, not a trade tape, so it cannot tell buyers from sellers.</li></ul>'
       + '<div class="pv-exps" style="margin-top:14px;">' + Object.keys(SORT_NAMES).map(k => '<button class="pv-exp' + (k === sortKey ? ' on' : '') + '" data-ps="' + k + '">' + SORT_NAMES[k] + '</button>').join('') + '</div>'
-      + '<div class="pv-tablewrap" style="margin-top:10px;"><table class="pv-chain ps-table"><thead><tr><th>Name</th><th>Price</th><th>Exp. move</th><th>IV 30d</th><th>IV ÷ real</th><th>IV rank</th><th>P/C OI</th><th>Premium</th><th>Net lean</th><th>Dealer gamma</th><th>Unusual</th></tr></thead><tbody>'
+      + '<div class="pv-tablewrap" style="margin-top:10px;"><table class="pv-chain ps-table"><thead><tr><th>Name</th><th>Price</th><th>Exp. move</th><th>IV 30d</th><th>IV ÷ real</th><th>IV rank</th><th>P/C OI</th><th>Premium</th><th>Net lean</th><th>Dealer gamma</th><th>Unusual</th><th>Move held</th></tr></thead><tbody>'
       + rows.map(r => '<tr><td class="ps-sym"><a href="index.html?sym=' + encodeURIComponent(r.sym) + '">' + esc(r.sym) + '</a></td>'
         + '<td>' + f2(r.spot) + '</td>'
         + '<td>' + (r.movePct == null ? '—' : '±' + f2(r.movePct) + '%') + '</td>'
@@ -54,9 +54,10 @@
         + '<td>' + (r.prem == null ? '—' : P.money(r.prem)) + '</td>'
         + leanCell(r)
         + '<td class="' + (r.gex == null ? '' : r.gex >= 0 ? 'tk-up' : 'tk-down') + '">' + (r.gex == null ? '—' : P.money(r.gex)) + '</td>'
-        + '<td>' + int(r.unusual) + '</td></tr>').join('')
+        + '<td>' + int(r.unusual) + '</td>'
+        + '<td class="pv-dim">' + P.emText(r.em, F.em && F.em.minN) + '</td></tr>').join('')
       + '</tbody></table></div>'
-      + '<div class="pv-sub" style="margin-top:10px;">Exp. move is the front-expiry straddle. IV ÷ real is 30-day implied volatility over the actual moves of the last 20 days: above 1.25 options price bigger swings than recent ones (red), below 0.85 smaller (green); it fills in for the chart-read names after each close. IV rank needs 20 days of history. Premium is volume × mid × 100. Dealer gamma is $ per 1% move: green tends to damp moves, red tends to add to them. Tap a name for its chain, skew and gamma levels.</div></div>';
+      + '<div class="pv-sub" style="margin-top:10px;">Exp. move is the front-expiry straddle. IV ÷ real is 30-day implied volatility over the actual moves of the last 20 days: above 1.25 options price bigger swings than recent ones (red), below 0.85 smaller (green); it fills in for the chart-read names after each close. IV rank needs 20 days of history. Premium is volume × mid × 100. Dealer gamma is $ per 1% move: green tends to damp moves, red tends to add to them. Move held counts how often the close stayed inside the range the straddle priced, saved before the sessions it covers; it shows a count until there are 20, then a rate. Tap a name for its chain, skew and gamma levels.</div></div>';
 
     const un = P.topUnusual(flow, 15);
     html += '<div class="card pv-card"><div class="card-title">Biggest unusual contracts today</div><div class="pv-sub">Every covered name, volume above open interest, biggest premium first. Same-day expiries often top this list; their IV is left out because it is noise on the last day.</div>'

@@ -168,7 +168,7 @@
   }
 
   // One row per covered name for the Screener's Pro table. rvMap (optional) = { SYM: 20-day realized vol }.
-  function board(flow, ivh, rvMap) {
+  function board(flow, ivh, rvMap, emMap) {
     if (!flow || !flow.detail) return [];
     return Object.keys(flow.detail).sort().map(function (s) {
       var v = snapshot(s, flow, ivh);
@@ -178,7 +178,8 @@
         net: v.flow ? v.flow.net : null, lean: v.flow ? v.flow.lean : null, unusual: v.flow ? v.flow.unusual : 0,
         gex: v.gex ? v.gex.total : null, flip: v.gex ? v.gex.flip : null,
         rv20: rvMap && rvMap[s] != null ? rvMap[s] : null,
-        ivRv: rvMap && rvMap[s] && v.iv30 != null ? Math.round(v.iv30 / rvMap[s] * 100) / 100 : null };
+        ivRv: rvMap && rvMap[s] && v.iv30 != null ? Math.round(v.iv30 / rvMap[s] * 100) / 100 : null,
+        em: emMap && emMap[s] ? emMap[s] : null };
     });
   }
 
@@ -216,9 +217,23 @@
     }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.sym < b.sym ? -1 : 1; }).slice(0, n || 12);
   }
 
+  // Expected-move record for one name from data/snap/em-grade.json: the open range(s), the summary and the newest graded rows.
+  function emFor(em, sym, n) {
+    if (!em) return null;
+    var done = (em.done && em.done[sym]) || [];
+    var sum = (em.summary && em.summary[sym]) || { n: 0, inside: 0, rate: null, avgUsed: null, ready: false };
+    return { sym: sym, open: (em.pending || []).filter(function (p) { return p.sym === sym; }), summary: sum, minN: em.minN || 20,
+      startedOn: em.startedOn || null, recent: done.slice(-(n || 5)).reverse() };
+  }
+  // "7 of 12" while the count is small, "64% of 30" once it is not.
+  function emText(sum, minN) {
+    if (!sum || !sum.n) return 'none graded yet';
+    return sum.ready && sum.rate != null ? Math.round(sum.rate * 100) + '% of ' + sum.n : sum.inside + ' of ' + sum.n;
+  }
+
   var api = { snapshot: snapshot, lines: lines, unusualFor: unusualFor, expiries: expiries, oiByStrike: oiByStrike, maxPain: maxPain,
     skew: skew, term: term, chainRows: chainRows, straddle: straddle, money: money, dteOf: dteOf, leanOf: leanOf,
-    board: board, sortBoard: sortBoard, realizedVol: realizedVol, volRead: volRead, topUnusual: topUnusual, earningsAhead: earningsAhead };
+    emFor: emFor, emText: emText, board: board, sortBoard: sortBoard, realizedVol: realizedVol, volRead: volRead, topUnusual: topUnusual, earningsAhead: earningsAhead };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ProOptions = api;
 })();
