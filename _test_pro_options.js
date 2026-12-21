@@ -87,5 +87,6 @@ const TT = require('./_ta_tracker.js');
 t('the screen file gets the same 20-day realized vol', TT.rv20(alt.map(c => ({ c }))) === P.realizedVol(alt, 20));
 t('Today and the Screener show IV against real moves', /IV vs real moves/.test(view) && /IV ÷ real/.test(ps) && /rv20/.test(ps));
 t('the Pro scripts parse', ['js/pro-view.js', 'js/pro-screen.js', 'js/pro-options.js'].every(f => { try { new Function(fs.readFileSync(__dirname + '/' + f, 'utf8')); return true; } catch (e) { return false; } }));
+t('the premium-by-day card carries the lean streak and overnight follow-through (from PR 27)', /FlowHistory\.summarize\(F\.fh, sym, 5\)/.test(view) && /days in a row leaned/.test(view) && /new open interest the next morning/.test(view) && idx.indexOf('js/flow-history.js') >= 0 && idx.indexOf('js/flow-history.js') < idx.indexOf('js/pro-view.js'));
 console.log(`pro options: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
