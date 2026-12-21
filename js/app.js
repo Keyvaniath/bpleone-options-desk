@@ -386,11 +386,11 @@ function buildMobileTabs(activePage) {
   // Idempotent — if already injected, just update active state
   let bar = document.querySelector('.mobile-tab-bar');
   const tabs = [
-    { key: 'game-plan',   icon: '📋', label: 'Plan',    url: 'game-plan.html' },
-    { key: 'hot-movers',  icon: '🔥', label: 'Movers',  url: 'hot-movers.html' },
-    { key: 'plays',       icon: '⭐', label: 'Plays',   url: 'plays.html' },
-    { key: 'ticker',      icon: '🔍', label: 'Ticker',  url: 'ticker.html' },
-    { key: 'assistant',   icon: '🤖', label: 'AI',      url: 'assistant.html' }
+    // 12/21 rebuild: the phone tab bar follows the four-item menu.
+    { key: 'tracker',     icon: '📈', label: 'Tracker', url: 'index.html' },
+    { key: 'learn',       icon: '🎓', label: 'Learn',   url: 'learn.html' },
+    { key: 'ta-pick',     icon: '📐', label: 'Pick',    url: 'ta-pick.html' },
+    { key: 'all-tools',   icon: '🗄', label: 'Old Desk', url: 'all-tools.html' }
   ];
   if (!bar) {
     bar = document.createElement('nav');
@@ -839,6 +839,8 @@ if (typeof window !== 'undefined') window.wfRead = wfRead;
 function initBrainStatusBar() {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   if (document.getElementById('brain-status-bar')) return;
+  // 12/21: the Chart Tracker pages are about chart reading, not the old ML brain, so they leave the brain bar out.
+  try { if (['tracker', 'learn', 'ta-pick'].indexOf(window.__bpActivePage) >= 0 || /(^\/$|index\.html|learn\.html|ta-pick\.html)/.test(location.pathname)) return; } catch (e) {}
   // Skip if user previously dismissed
   try { if (localStorage.getItem('bpleone_status_bar_dismissed') === '1') return; } catch (e) {}
 
