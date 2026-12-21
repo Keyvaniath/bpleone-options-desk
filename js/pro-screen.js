@@ -56,7 +56,7 @@
         + '<td class="' + (r.gex == null ? '' : r.gex >= 0 ? 'tk-up' : 'tk-down') + '">' + (r.gex == null ? '—' : P.money(r.gex)) + '</td>'
         + '<td>' + int(r.unusual) + '</td></tr>').join('')
       + '</tbody></table></div>'
-      + '<div class="pv-sub" style="margin-top:10px;">Exp. move is the front-expiry straddle. IV ÷ real is 30-day implied volatility over the last 20 days' actual moves: above 1.25 options price bigger swings than recent ones (red), below 0.85 smaller (green); it fills in for the chart-read names after each close. IV rank needs 20 days of history. Premium is volume × mid × 100. Dealer gamma is $ per 1% move: green tends to damp moves, red tends to add to them. Tap a name for its chain, skew and gamma levels.</div></div>';
+      + '<div class="pv-sub" style="margin-top:10px;">Exp. move is the front-expiry straddle. IV ÷ real is 30-day implied volatility over the actual moves of the last 20 days: above 1.25 options price bigger swings than recent ones (red), below 0.85 smaller (green); it fills in for the chart-read names after each close. IV rank needs 20 days of history. Premium is volume × mid × 100. Dealer gamma is $ per 1% move: green tends to damp moves, red tends to add to them. Tap a name for its chain, skew and gamma levels.</div></div>';
 
     const un = P.topUnusual(flow, 15);
     html += '<div class="card pv-card"><div class="card-title">Biggest unusual contracts today</div><div class="pv-sub">Every covered name, volume above open interest, biggest premium first. Same-day expiries often top this list; their IV is left out because it is noise on the last day.</div>'
