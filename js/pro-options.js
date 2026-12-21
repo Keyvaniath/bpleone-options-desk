@@ -146,8 +146,55 @@
     return { k: r.k, dollars: r2(d), pct: r2(d / spot * 100), lo: r2(spot - d), hi: r2(spot + d) };
   }
 
+  // One row per covered name for the Screener's Pro table.
+  function board(flow, ivh) {
+    if (!flow || !flow.detail) return [];
+    return Object.keys(flow.detail).sort().map(function (s) {
+      var v = snapshot(s, flow, ivh);
+      return { sym: s, spot: v.spot, movePct: v.move ? v.move.pct : null, moveExp: v.move ? v.move.front : null,
+        iv30: v.iv30, ivRank: v.ivRank, ivDays: v.ivDays, pcOI: v.pcOI, maxPain: v.maxPain,
+        prem: v.flow ? (v.flow.callDollar || 0) + (v.flow.putDollar || 0) : null,
+        net: v.flow ? v.flow.net : null, lean: v.flow ? v.flow.lean : null, unusual: v.flow ? v.flow.unusual : 0,
+        gex: v.gex ? v.gex.total : null, flip: v.gex ? v.gex.flip : null };
+    });
+  }
+
+  var SORTS = {
+    prem: function (r) { return r.prem; }, calls: function (r) { return r.net; }, puts: function (r) { return r.net == null ? null : -r.net; },
+    move: function (r) { return r.movePct; }, iv: function (r) { return r.iv30; }, unusual: function (r) { return r.unusual; },
+    gamma: function (r) { return r.gex == null || r.spot == null ? null : -r.gex; }
+  };
+  // Biggest first; rows missing the value sink to the bottom.
+  function sortBoard(rows, key) {
+    var f = SORTS[key] || SORTS.prem;
+    return rows.slice().sort(function (a, b) {
+      var x = f(a), y = f(b);
+      if (x == null && y == null) return a.sym < b.sym ? -1 : 1;
+      if (x == null) return 1; if (y == null) return -1;
+      return y - x;
+    });
+  }
+
+  // Unusual contracts across every name, biggest premium first.
+  function topUnusual(flow, n) {
+    return ((flow && flow.unusualContracts) || []).slice().sort(function (a, b) { return (b.prem || 0) - (a.prem || 0); }).slice(0, n || 15);
+  }
+
+  // Reports from today on, soonest first, with the average size of past report-day moves.
+  function earningsAhead(crush, nowMs, n) {
+    var rows = crush && Array.isArray(crush.rows) ? crush.rows : [];
+    var now = nowMs || Date.now();
+    var today = new Date(now - 5 * 3600e3).toISOString().slice(0, 10);   // US Eastern date, roughly
+    return rows.filter(function (r) { return r.date && r.date >= today; }).map(function (r) {
+      var pm = (r.pastMoves || []).map(function (m) { return Math.abs(m.move); }).filter(function (x) { return isFinite(x); });
+      return { sym: r.sym, date: r.date, timing: r.timing || '', impliedPct: num(r.impliedPct),
+        avgPastPct: pm.length ? r2(pm.reduce(function (s, x) { return s + x; }, 0) / pm.length) : null, pastN: pm.length };
+    }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.sym < b.sym ? -1 : 1; }).slice(0, n || 12);
+  }
+
   var api = { snapshot: snapshot, lines: lines, unusualFor: unusualFor, expiries: expiries, oiByStrike: oiByStrike, maxPain: maxPain,
-    skew: skew, term: term, chainRows: chainRows, straddle: straddle, money: money, dteOf: dteOf, leanOf: leanOf };
+    skew: skew, term: term, chainRows: chainRows, straddle: straddle, money: money, dteOf: dteOf, leanOf: leanOf,
+    board: board, sortBoard: sortBoard, topUnusual: topUnusual, earningsAhead: earningsAhead };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ProOptions = api;
 })();

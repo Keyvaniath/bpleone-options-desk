@@ -110,7 +110,7 @@
       ['Unusual contracts', v.flow ? int(v.flow.unusual) : '—', 'volume above open interest']
     ];
     const er = F.crush && Array.isArray(F.crush.rows) ? F.crush.rows.filter(r => r.sym === sym)[0] : null;
-    const src = (ch ? OptionsSnap.sourceText(ch) : 'Yahoo chain snapshot · as of ' + asOf(v.updatedAt)) + ' · ~15 min delayed. Greeks and gamma are Black-Scholes estimates; gamma assumes dealers sold the calls and bought the puts.';
+    const src = (ch ? OptionsSnap.sourceText(ch) : 'Yahoo chain snapshot · as of ' + asOf(v.updatedAt)) + ' · ~15 min delayed. Greeks and gamma are Black-Scholes estimates; gamma uses the usual convention that dealers own the calls and are short the puts.';
     let html = '<div class="card pv-card"><div class="pv-head"><div class="card-title">Pro options view</div><span class="pv-src">' + esc(src) + '</span></div>'
       + '<ul class="pv-lines">' + v.lines.map(l => '<li>' + esc(l) + '</li>').join('') + (er ? '<li>Earnings ' + esc(er.date) + ' (' + esc(er.timing || '') + '): options price about a ±' + f2(er.impliedPct) + '% move for the report.</li>' : '') + '</ul>'
       + '<div class="pv-tiles">' + tiles.map(t => '<div class="pv-tile"><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div></div>';
