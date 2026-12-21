@@ -46,6 +46,11 @@
   <div class="tk-grid mb-16" id="cards"></div>
 
   <div class="tk-grid mb-16">
+    <div class="card" id="nowCard"></div>
+    <div class="card" id="watchCard"></div>
+  </div>
+
+  <div class="tk-grid mb-16">
     <div class="card" id="check"></div>
     <div class="card" id="pick"><div class="card-title">📐 Daily Chart Pick</div><div class="tk-empty">Loading…</div></div>
   </div>
@@ -63,6 +68,7 @@
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/ta-chart.js?v=v248"></script>
+<script src="js/ta-live.js?v=v248"></script>
 <script>
 buildNav('tracker');
 const SYMS = ['SPY', 'QQQ'];
@@ -90,12 +96,26 @@ function paintTabs() {
   document.getElementById('legend').innerHTML = TAChart.legend;
 }
 
-function liveLine() {
+function paintNow(n) {
   const q = TK_QUOTES && TK_QUOTES.quotes && TK_QUOTES.quotes[sym];
-  const price = q && (q.price || q.last), prev = q && (q.prevClose || q.pc);
-  if (!price || !TK_QUOTES.updatedAt || Date.now() - TK_QUOTES.updatedAt > 36 * 3600e3) return '';
-  const ch = prev ? (price / prev - 1) * 100 : null;
-  return '<div class="tk-sub">Now ~' + Number(price).toFixed(2) + (ch == null ? '' : ' (' + (ch >= 0 ? '+' : '') + ch.toFixed(2) + '% today)') + ', ~15 min delayed. The read below uses the last close and updates after 4:15 PM ET.</div>';
+  const fresh = TK_QUOTES && TK_QUOTES.updatedAt && Date.now() - TK_QUOTES.updatedAt < 36 * 3600e3;
+  const L = fresh ? TALive.read(n.read, q, Date.now()) : null;
+  const el = document.getElementById('nowCard');
+  if (!L) { el.innerHTML = '<div class="card-title">⏱ Right now</div><div class="tk-empty">No recent delayed quote. The read above is from the last close.</div>'; return; }
+  const when = { open: 'Market open', pre: 'Before the open', after: 'After the close', closed: 'Market closed' }[L.session];
+  el.innerHTML = '<div class="card-title">⏱ Right now <span class="tk-sub">' + when + ' · ~15 min delayed</span></div>'
+    + '<div class="tk-price">$' + L.price.toFixed(2) + ' <span class="' + (L.fromClosePct >= 0 ? 'tk-up' : 'tk-down') + '">' + (L.fromClosePct >= 0 ? '+' : '') + L.fromClosePct.toFixed(2) + '%</span> <span class="tk-sub">from the ' + esc(day(n.read.day)) + ' close</span></div>'
+    + L.lines.map(x => '<div class="tk-body">' + esc(x) + '</div>').join('')
+    + (L.flips.length ? L.flips.map(f => '<div class="tk-box"><span class="' + (f.up ? 'tk-up' : 'tk-down') + '">' + (f.up ? '▲' : '▼') + '</span> ' + esc(f.text) + '</div>').join('') : '<div class="tk-sub" style="margin-top:6px;">No key level crossed since the close, so the read would stay the same if it closed here.</div>')
+    + '<div class="tk-sub" style="margin-top:6px;">Indicators are only worked out on closes; this box just compares the live price with yesterday\'s levels.</div>';
+}
+
+function paintWatch(n) {
+  const w = n.read.watch || [];
+  document.getElementById('watchCard').innerHTML = '<div class="card-title">👀 What to watch next</div>'
+    + '<div class="tk-sub" style="margin:4px 0 8px;">The prices that would change the read, nearest first. These are things to notice, not predictions.</div>'
+    + (w.length ? w.map(x => '<div class="tk-box">' + (x.price ? '<b>$' + x.price.toFixed(2) + '</b> · ' : '') + esc(x.text) + '</div>').join('') : '<div class="tk-empty">Appears after the next close.</div>')
+    + '<a class="tk-more" href="learn.html#l6">Lesson 6: support and resistance →</a>';
 }
 
 function paintHero(n) {
@@ -104,7 +124,6 @@ function paintHero(n) {
   document.getElementById('hero').innerHTML =
     '<div class="tk-sym">' + esc(n.sym) + ' <span class="tk-sub">' + esc(n.name) + ': tracks ' + esc(n.tracks) + '</span></div>'
     + '<div class="tk-price">$' + r.close.toFixed(2) + ' <span class="' + (r.chgPct >= 0 ? 'tk-up' : 'tk-down') + '">' + (r.chgPct >= 0 ? '+' : '') + r.chgPct.toFixed(2) + '%</span> <span class="tk-sub">close ' + esc(day(r.day)) + '</span></div>'
-    + liveLine()
     + '<div class="tk-headline ' + toneClass(r.tone) + '">' + esc(r.headline) + '</div>'
     + '<div class="tk-body">' + esc(r.cards.trend.text) + ' ' + esc(r.cards.short.text) + '</div>';
   document.getElementById('check').innerHTML = '<div class="card-title">✅ The four-box check</div>'
@@ -145,7 +164,7 @@ function paint() {
   const n = TK_DATA && TK_DATA.names && TK_DATA.names[sym];
   if (!n) { document.getElementById('hero').innerHTML = '<div class="tk-empty">The chart file is not published yet. It is written after each close; nothing is shown rather than something made up.</div>'; document.getElementById('asof').textContent = 'no data yet'; return; }
   document.getElementById('asof').textContent = 'last close read ' + day(n.read.day);
-  paintHero(n); paintCards(n); paintPick(); drawChart();
+  paintHero(n); paintNow(n); paintWatch(n); paintCards(n); paintPick(); drawChart();
 }
 
 async function load() {
@@ -154,7 +173,7 @@ async function load() {
 }
 load();
 let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(drawChart, 200); });
-setInterval(() => { if (!document.hidden) load(); }, 10 * 60 * 1000);
+setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
 </script>
 </body>
 </html>

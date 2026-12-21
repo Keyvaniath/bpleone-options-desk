@@ -1,0 +1,27 @@
+name: probe chart tracker (temporary)
+on:
+  push:
+    branches: [feat/watch-live, feat/screener, feat/practice]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q yfinance
+      - run: |
+          python -I _ta_bars_fetch.py /tmp/ta-bars.json
+          node _ta_pick.js /tmp/ta-bars.json data/snap/ta-pick.json
+          rm -f data/snap/ta-tracker.json; node _ta_tracker.js /tmp/ta-bars.json data/snap/ta-tracker.json
+      - run: |
+          mkdir -p /tmp/pw /tmp/shots && cd /tmp/pw && npm init -y >/dev/null && npm i -q playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+      - run: |
+          python -m http.server 8080 >/dev/null 2>&1 &
+          sleep 2
+          PAGES=index.html,index.html?sym=QQQ node _probe_shots.js
+      - run: |
+          for f in data/snap/ta-pick.json data/snap/ta-tracker.json /tmp/shots/*.jpg; do echo "=====FILE $(basename $f)"; gzip -c "$f" | base64 -w0; echo; done
