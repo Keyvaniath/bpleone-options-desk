@@ -74,5 +74,18 @@ t('the Screener has the same Simple / Pro switch', /data-m="pro"/.test(scr) && /
 t('the Screener Pro layer says delayed, estimated and no buy/sell side', /~15 min delayed/.test(ps) && /estimate/.test(ps) && /cannot tell buyers from sellers/.test(ps));
 t('gamma wording matches the calc (dealers own calls, short puts)', /own the calls and are short the puts/.test(view) && !/sold the calls/.test(view));
 t('a name with options but no chart read still shows its Pro view', /paintMode\(\);\s*\/\/ a name with an option chain/.test(idx));
+// Implied vs realized
+const flat = Array.from({ length: 21 }, () => 100);
+t('realized vol is 0 for a flat line and null without enough closes', P.realizedVol(flat, 20) === 0 && P.realizedVol([1, 2, 3], 20) === null);
+const alt = [100]; for (let i = 1; i <= 21; i++) alt.push(alt[i - 1] * (i % 2 ? 1.01 : 1 / 1.01));
+t('realized vol matches the textbook number for +/-1% days', Math.abs(P.realizedVol(alt, 20) - 0.01 * Math.sqrt(252) * Math.sqrt(20 / 19)) < 0.002);
+t('vol read calls 1.25x and up rich, 0.85x and under cheap', P.volRead(0.3, 0.2).word === 'rich' && P.volRead(0.15, 0.2).word === 'cheap' && P.volRead(0.2, 0.2).word === 'in line' && P.volRead(0.2, null) === null);
+const bd2 = P.board(flow, ivh, { [sym]: 0.1 });
+t('the board carries IV over realized when it has the 20-day number', (() => { const r = bd2.find(x => x.sym === sym); return r.rv20 === 0.1 && r.ivRv === Math.round(r.iv30 / 0.1 * 100) / 100; })());
+t('the rich and cheap sorts use IV over realized', P.sortBoard([{ sym: 'A', ivRv: 1.5 }, { sym: 'B', ivRv: 0.7 }], 'rich')[0].sym === 'A' && P.sortBoard([{ sym: 'A', ivRv: 1.5 }, { sym: 'B', ivRv: 0.7 }], 'cheap')[0].sym === 'B');
+const TT = require('./_ta_tracker.js');
+t('the screen file gets the same 20-day realized vol', TT.rv20(alt.map(c => ({ c }))) === P.realizedVol(alt, 20));
+t('Today and the Screener show IV against real moves', /IV vs real moves/.test(view) && /IV ÷ real/.test(ps) && /rv20/.test(ps));
+t('the Pro scripts parse', ['js/pro-view.js', 'js/pro-screen.js', 'js/pro-options.js'].every(f => { try { new Function(fs.readFileSync(__dirname + '/' + f, 'utf8')); return true; } catch (e) { return false; } }));
 console.log(`pro options: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

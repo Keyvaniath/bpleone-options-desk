@@ -91,13 +91,16 @@
         + '</div></div>';
       return;
     }
-    const ch = await chain(sym);
+    const [ch, ta] = await Promise.all([chain(sym), getJson('data/snap/ta/' + encodeURIComponent(sym) + '.json')]);
+    const rv = ta && Array.isArray(ta.bars) ? P.realizedVol(ta.bars.map(b => b.c), 20) : null;
+    const vr = P.volRead(v.iv30, rv);
     const exps = P.expiries(ch);
     if (!state.exp || exps.indexOf(state.exp) < 0) state.exp = (v.move && exps.indexOf(v.move.front) >= 0) ? v.move.front : exps[0] || null;
     const spot = (ch && ch.spot) || v.spot;
     const tiles = [
       ['Expected move', v.move ? '±' + v.move.pct.toFixed(2) + '%' : '—', v.move ? '±$' + f2(v.move.dollars) + ' by ' + shortDay(v.move.front) : ''],
       ['IV (30-day)', pct(v.iv30), 'front expiry ' + pct(v.frontIV)],
+      ['IV vs real moves', vr ? vr.ratio.toFixed(2) + '×' : '—', vr ? 'IV ' + pct(v.iv30) + ' vs 20-day ' + pct(rv) + ': ' + vr.word : 'needs the chart read'],
       ['IV rank', v.ivRank != null ? Math.round(v.ivRank) : 'building', v.ivRank != null ? 'percentile ' + Math.round(v.ivPct) : v.ivDays + ' of 20 days'],
       ['Max pain', v.maxPain != null ? '$' + v.maxPain : '—', 'front expiry'],
       ['Put/call OI', f2(v.pcOI), 'open interest'],
@@ -112,7 +115,7 @@
     const er = F.crush && Array.isArray(F.crush.rows) ? F.crush.rows.filter(r => r.sym === sym)[0] : null;
     const src = (ch ? OptionsSnap.sourceText(ch) : 'Yahoo chain snapshot · as of ' + asOf(v.updatedAt)) + ' · ~15 min delayed. Greeks and gamma are Black-Scholes estimates; gamma uses the usual convention that dealers own the calls and are short the puts.';
     let html = '<div class="card pv-card"><div class="pv-head"><div class="card-title">Pro options view</div><span class="pv-src">' + esc(src) + '</span></div>'
-      + '<ul class="pv-lines">' + v.lines.map(l => '<li>' + esc(l) + '</li>').join('') + (er ? '<li>Earnings ' + esc(er.date) + ' (' + esc(er.timing || '') + '): options price about a ±' + f2(er.impliedPct) + '% move for the report.</li>' : '') + '</ul>'
+      + '<ul class="pv-lines">' + v.lines.map(l => '<li>' + esc(l) + '</li>').join('') + (vr ? '<li>' + esc('Implied volatility is ' + vr.ratio.toFixed(2) + '× the last 20 days\' actual moves (' + pct(rv) + '): ' + vr.text + '.') + '</li>' : '') + (er ? '<li>Earnings ' + esc(er.date) + ' (' + esc(er.timing || '') + '): options price about a ±' + f2(er.impliedPct) + '% move for the report.</li>' : '') + '</ul>'
       + '<div class="pv-tiles">' + tiles.map(t => '<div class="pv-tile"><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div></div>';
 
     if (ch && exps.length) {

@@ -217,6 +217,16 @@ function build(file, nowMs) {
   return buildAll(file, nowMs).tracker;
 }
 
+// 20-day realized volatility (annualized), for the Screener's implied-vs-realized column.
+function rv20(rows) {
+  if (!rows || rows.length < 21) return null;
+  const r = [];
+  for (let i = rows.length - 20; i < rows.length; i++) r.push(Math.log(rows[i].c / rows[i - 1].c));
+  const m = r.reduce((a, x) => a + x, 0) / r.length;
+  const v = r.reduce((a, x) => a + (x - m) * (x - m), 0) / (r.length - 1);
+  return Math.round(Math.sqrt(v * 252) * 10000) / 10000;
+}
+
 // Everything: { tracker (SPY, QQQ), names: { SYM: entry with 130 sessions }, screen: one small row per name }.
 function buildAll(file, nowMs) {
   const tracker = { updatedAt: nowMs, source: (file && file.source) || 'yahoo', names: {} };
@@ -233,13 +243,13 @@ function buildAll(file, nowMs) {
     names[sym] = entry(sym, rows, read, 130);
     if (!day || read.day > day) day = read.day;
     rowsOut.push({ sym, name: NAMES[sym].name, day: read.day, close: read.close, chgPct: read.chgPct, headline: read.headline, tone: read.tone,
-      ticks: read.checklist.ticks, rsi: r2(rows[rows.length - 1].rsi14), atr: read.atr, levels: read.levels,
+      ticks: read.checklist.ticks, rsi: r2(rows[rows.length - 1].rsi14), atr: read.atr, levels: read.levels, rv20: rv20(rows),
       setups: read.setups.map(x => ({ key: x.key, label: x.label, why: x.why })) });
   });
   return { tracker, names, screen: { updatedAt: nowMs, day, setupNames: SETUPS, rows: rowsOut } };
 }
 
-module.exports = { analyze, build, buildAll, findSetups, NAMES, SCREEN, SETUPS, crossWhen, watchList };
+module.exports = { rv20, analyze, build, buildAll, findSetups, NAMES, SCREEN, SETUPS, crossWhen, watchList };
 
 if (require.main === module) {
   const barsPath = process.argv[2] || '/tmp/ta-bars.json', outPath = process.argv[3] || 'data/snap/ta-tracker.json';

@@ -146,8 +146,29 @@
     return { k: r.k, dollars: r2(d), pct: r2(d / spot * 100), lo: r2(spot - d), hi: r2(spot + d) };
   }
 
-  // One row per covered name for the Screener's Pro table.
-  function board(flow, ivh) {
+  // Realized (historical) volatility: standard deviation of daily log returns over the last n closes, annualized.
+  function realizedVol(closes, n) {
+    n = n || 20;
+    var c = (closes || []).filter(function (x) { return typeof x === 'number' && x > 0; });
+    if (c.length < n + 1) return null;
+    var r = [];
+    for (var i = c.length - n; i < c.length; i++) r.push(Math.log(c[i] / c[i - 1]));
+    var m = r.reduce(function (a, x) { return a + x; }, 0) / r.length;
+    var v = r.reduce(function (a, x) { return a + (x - m) * (x - m); }, 0) / (r.length - 1);
+    return Math.round(Math.sqrt(v * 252) * 10000) / 10000;
+  }
+  // Implied vs realized: how big a move options price compared with the moves the stock actually made.
+  function volRead(iv, rv) {
+    if (iv == null || rv == null || !(rv > 0)) return null;
+    var ratio = Math.round(iv / rv * 100) / 100;
+    var word = ratio >= 1.25 ? 'rich' : ratio <= 0.85 ? 'cheap' : 'in line';
+    var text = word === 'rich' ? 'options price bigger swings than the last 20 days had'
+      : word === 'cheap' ? 'options price smaller swings than the last 20 days had' : 'options price about the swings of the last 20 days';
+    return { ratio: ratio, word: word, text: text };
+  }
+
+  // One row per covered name for the Screener's Pro table. rvMap (optional) = { SYM: 20-day realized vol }.
+  function board(flow, ivh, rvMap) {
     if (!flow || !flow.detail) return [];
     return Object.keys(flow.detail).sort().map(function (s) {
       var v = snapshot(s, flow, ivh);
@@ -155,14 +176,17 @@
         iv30: v.iv30, ivRank: v.ivRank, ivDays: v.ivDays, pcOI: v.pcOI, maxPain: v.maxPain,
         prem: v.flow ? (v.flow.callDollar || 0) + (v.flow.putDollar || 0) : null,
         net: v.flow ? v.flow.net : null, lean: v.flow ? v.flow.lean : null, unusual: v.flow ? v.flow.unusual : 0,
-        gex: v.gex ? v.gex.total : null, flip: v.gex ? v.gex.flip : null };
+        gex: v.gex ? v.gex.total : null, flip: v.gex ? v.gex.flip : null,
+        rv20: rvMap && rvMap[s] != null ? rvMap[s] : null,
+        ivRv: rvMap && rvMap[s] && v.iv30 != null ? Math.round(v.iv30 / rvMap[s] * 100) / 100 : null };
     });
   }
 
   var SORTS = {
     prem: function (r) { return r.prem; }, calls: function (r) { return r.net; }, puts: function (r) { return r.net == null ? null : -r.net; },
     move: function (r) { return r.movePct; }, iv: function (r) { return r.iv30; }, unusual: function (r) { return r.unusual; },
-    gamma: function (r) { return r.gex == null || r.spot == null ? null : -r.gex; }
+    gamma: function (r) { return r.gex == null || r.spot == null ? null : -r.gex; },
+    rich: function (r) { return r.ivRv; }, cheap: function (r) { return r.ivRv == null ? null : -r.ivRv; }
   };
   // Biggest first; rows missing the value sink to the bottom.
   function sortBoard(rows, key) {
@@ -194,7 +218,7 @@
 
   var api = { snapshot: snapshot, lines: lines, unusualFor: unusualFor, expiries: expiries, oiByStrike: oiByStrike, maxPain: maxPain,
     skew: skew, term: term, chainRows: chainRows, straddle: straddle, money: money, dteOf: dteOf, leanOf: leanOf,
-    board: board, sortBoard: sortBoard, topUnusual: topUnusual, earningsAhead: earningsAhead };
+    board: board, sortBoard: sortBoard, realizedVol: realizedVol, volRead: volRead, topUnusual: topUnusual, earningsAhead: earningsAhead };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ProOptions = api;
 })();
