@@ -1,0 +1,24 @@
+name: probe wider options (temporary)
+on:
+  push:
+    branches: [probe/wider-options]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q yfinance
+      - run: |
+          T0=$(date +%s)
+          python -I _options_fetch.py /tmp/chains.json | grep -v "Nasdaq open interest"
+          echo "FETCH_SECONDS $(( $(date +%s) - T0 ))"
+          mkdir -p /tmp/out && cp data/snap/options-flow.json /tmp/out/ 2>/dev/null || true
+          node _options_snapshot.js /tmp/out --from /tmp/chains.json --chain-dir /tmp/out/chain
+          node -e 'const f=require("/tmp/out/options-flow.json");console.log("NAMES",Object.keys(f.detail).length,Object.keys(f.detail).join(","));console.log("SIZE",require("fs").statSync("/tmp/out/options-flow.json").size)'
+          du -sh /tmp/out/chain
