@@ -11,10 +11,19 @@ import json, math, re, sys, time, urllib.request
 BASKET = ["SPY", "QQQ", "IWM", "NVDA", "TSLA", "AAPL", "META", "AMZN", "AMD",
           "MSFT", "GOOGL", "PLTR", "COIN", "NFLX", "AVGO",
           "MU", "VST", "BE", "ASML",
-          "SMCI", "MSTR", "HOOD", "SOFI", "ORCL", "TSM", "ARM", "INTC", "JPM", "UBER", "BABA"]
+          "SMCI", "MSTR", "HOOD", "SOFI", "ORCL", "TSM", "ARM", "INTC", "JPM", "UBER", "BABA",
+          "DIA", "SMH", "CRM", "BAC", "GS", "XOM", "CVX", "UNH", "LLY", "COST", "WMT", "HD", "DIS", "BA"]
+# 12/21: the last 14 are the Chart Screener names that had no chain. They take fewer expiries (the front weeks
+# plus the one nearest 30 days) to keep the run's Yahoo requests modest.
+SCREENER_ADDED = {"DIA", "SMH", "CRM", "BAC", "GS", "XOM", "CVX", "UNH", "LLY", "COST", "WMT", "HD", "DIS", "BA"}
 MAX_DTE = 60
 MAX_EXPIRIES = 10
+MAX_EXPIRIES_ADDED = 6
 BUDGET_SEC = 360  # stay well inside the 15-minute chain
+# 12/21: Nasdaq's chain stopped answering the runners and every call waited out its timeout (20 s a name), which
+# used the whole time budget after 17 names. Shorter timeout, and two misses in a row skip Nasdaq for the run.
+NASDAQ_TIMEOUT = 8
+NASDAQ_MAX_MISSES = 2
 EARNINGS_FILE = "data/iv-crush.json"  # the earnings scanner's list (iv-crush.yml)
 MAX_EARNINGS_EXTRA = 8   # names reporting soon that are not in BASKET, fetched after it
 EARNINGS_MAX_DAYS = 10
@@ -28,7 +37,7 @@ def num(x):
         return None
 
 
-ETFS = {"SPY", "QQQ", "IWM"}
+ETFS = {"SPY", "QQQ", "IWM", "DIA", "SMH"}
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 OCC_TAIL = re.compile(r"(\d{6})([cp])(\d{8})$")
 
@@ -60,7 +69,7 @@ def nasdaq_oi(sym, first_exp, last_exp):
     url = ("https://api.nasdaq.com/api/quote/%s/option-chain?assetclass=%s&limit=6000&fromdate=%s&todate=%s"
            "&excode=oprac&callput=callput&money=all&type=all") % (sym, "etf" if sym in ETFS else "stocks", first_exp, last_exp)
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with urllib.request.urlopen(req, timeout=NASDAQ_TIMEOUT) as r:
         j = json.load(r)
     return parse_nasdaq_oi((((j or {}).get("data") or {}).get("table") or {}).get("rows"))
 
@@ -106,11 +115,32 @@ def read_earnings_names(path=EARNINGS_FILE):
         return []
 
 
+class NasdaqGate:
+    """Stops asking Nasdaq for open interest after NASDAQ_MAX_MISSES failures in a row (it times out when it blocks us)."""
+    def __init__(self, max_misses=NASDAQ_MAX_MISSES):
+        self.max_misses, self.misses = max_misses, 0
+
+    @property
+    def open(self):
+        return self.misses < self.max_misses
+
+    def hit(self):
+        self.misses = 0
+
+    def miss(self):
+        self.misses += 1
+
+
+def expiry_cap(sym):
+    return MAX_EXPIRIES_ADDED if sym in SCREENER_ADDED else MAX_EXPIRIES
+
+
 def main(out):
     import yfinance as yf  # imported here so the file can be read without it
     t0 = time.time()
     now = time.time()
     chains = []
+    gate = NasdaqGate()
     extra = read_earnings_names()
     if extra:
         print(f"[options-fetch] earnings names added: {' '.join(extra)}")
@@ -124,7 +154,7 @@ def main(out):
             def days(e):
                 return (time.mktime(time.strptime(e, "%Y-%m-%d")) - now) / 86400 + 1
             near = [e for e in exps if days(e) <= MAX_DTE]
-            pick = near[:MAX_EXPIRIES]
+            pick = near[:expiry_cap(sym)]
             if near:
                 e30 = min(near, key=lambda e: abs(days(e) - 30))
                 if e30 not in pick:
@@ -149,13 +179,17 @@ def main(out):
                 time.sleep(0.1)
             oi_src = "yahoo"
             if spot and contracts:
-                try:
-                    hit = overlay_oi(contracts, nasdaq_oi(sym, min(pick), max(pick)))
-                    if hit >= len(contracts) * 0.5:
-                        oi_src = "nasdaq"
-                    print(f"[options-fetch] {sym}: Nasdaq open interest for {hit}/{len(contracts)} contracts")
-                except Exception as err:  # Yahoo's OI stays if Nasdaq is down
-                    print(f"[options-fetch] {sym}: Nasdaq OI skipped ({err})")
+                if gate.open:
+                    try:
+                        hit = overlay_oi(contracts, nasdaq_oi(sym, min(pick), max(pick)))
+                        gate.hit()
+                        if hit >= len(contracts) * 0.5:
+                            oi_src = "nasdaq"
+                        print(f"[options-fetch] {sym}: Nasdaq open interest for {hit}/{len(contracts)} contracts")
+                    except Exception as err:  # Yahoo's OI stays if Nasdaq is down
+                        gate.miss()
+                        print(f"[options-fetch] {sym}: Nasdaq OI skipped ({err})"
+                              + ("" if gate.open else "; skipping Nasdaq for the rest of this run"))
                 chains.append({"sym": sym, "spot": spot, "contracts": contracts, "source": "yahoo", "oiSource": oi_src,
                                "earningsOnly": sym not in BASKET})
                 print(f"[options-fetch] {sym}: {len(contracts)} contracts, {len(pick)} expiries, spot {spot}")

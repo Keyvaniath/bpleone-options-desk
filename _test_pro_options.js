@@ -73,5 +73,6 @@ const ps = fs.readFileSync(__dirname + '/js/pro-screen.js', 'utf8');
 t('the Screener has the same Simple / Pro switch', /data-m="pro"/.test(scr) && /tk_mode/.test(scr) && scr.indexOf('js/pro-screen.js') >= 0 && scr.indexOf('js/pro-options.js') >= 0);
 t('the Screener Pro layer says delayed, estimated and no buy/sell side', /~15 min delayed/.test(ps) && /estimate/.test(ps) && /cannot tell buyers from sellers/.test(ps));
 t('gamma wording matches the calc (dealers own calls, short puts)', /own the calls and are short the puts/.test(view) && !/sold the calls/.test(view));
+t('a name with options but no chart read still shows its Pro view', /paintMode\(\);\s*\/\/ a name with an option chain/.test(idx));
 console.log(`pro options: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

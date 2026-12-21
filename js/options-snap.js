@@ -60,7 +60,8 @@
   // raw.githubusercontent.com (CORS open, ~5 min cache). /data/snap/chain/ is the local fallback for tests.
   // Names whose chains snapshots.yml publishes. Keep in step with _options_fetch.py / _options_snapshot.js (a test checks).
   var BASKET = ['SPY', 'QQQ', 'IWM', 'NVDA', 'TSLA', 'AAPL', 'META', 'AMZN', 'AMD', 'MSFT', 'GOOGL', 'PLTR', 'COIN', 'NFLX', 'AVGO',
-    'MU', 'VST', 'BE', 'ASML', 'SMCI', 'MSTR', 'HOOD', 'SOFI', 'ORCL', 'TSM', 'ARM', 'INTC', 'JPM', 'UBER', 'BABA'];
+    'MU', 'VST', 'BE', 'ASML', 'SMCI', 'MSTR', 'HOOD', 'SOFI', 'ORCL', 'TSM', 'ARM', 'INTC', 'JPM', 'UBER', 'BABA',
+    'DIA', 'SMH', 'CRM', 'BAC', 'GS', 'XOM', 'CVX', 'UNH', 'LLY', 'COST', 'WMT', 'HD', 'DIS', 'BA'];
   var CHAIN_BASE = 'https://raw.githubusercontent.com/Keyvaniath/bpleone-options-desk/snap-data/chain/';
   async function chain(sym) {
     if (!/^[A-Z]{1,6}$/.test(String(sym || ''))) return null;
