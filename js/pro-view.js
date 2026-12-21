@@ -165,7 +165,13 @@
     if (hist && hist.length) {
       const cols = F.fh.cols, ix = {}; cols.forEach((c, i) => ix[c] = i);
       const max = Math.max(1, ...hist.map(r => Math.max(r[ix.callK] || 0, r[ix.putK] || 0)));
-      html += '<div class="card pv-card"><div class="card-title">Call vs put premium by day</div><div class="pv-sub">Premium traded each day (volume × mid × 100), from the desk\'s own record since ' + esc(F.fh.startedOn) + '.</div><div class="pv-days">'
+      const fs_ = window.FlowHistory ? FlowHistory.summarize(F.fh, sym, 5) : null;
+      const leanLine = fs_ && fs_.days ? 'Over ' + fs_.days + ' day' + (fs_.days === 1 ? '' : 's') + ' it leaned calls ' + fs_.count.calls + ', puts ' + fs_.count.puts + ' and mixed ' + fs_.count.mixed + ' time' + (fs_.count.mixed === 1 ? '' : 's')
+        + (fs_.streak && fs_.streak.days >= 2 ? ', and the last ' + fs_.streak.days + ' days in a row leaned ' + fs_.streak.lean : '') + '.' : '';
+      const ftLine = fs_ && fs_.ftAvg != null ? 'Of the unusual volume, ' + Math.round(fs_.ftAvg * 100) + '% on average showed up as new open interest the next morning (' + fs_.ftDays + ' day' + (fs_.ftDays === 1 ? '' : 's') + ' measured), a sign the trades were opened and held rather than closed the same day.' : '';
+      html += '<div class="card pv-card"><div class="card-title">Call vs put premium by day</div><div class="pv-sub">Premium traded each day (volume × mid × 100), from the desk\'s own record since ' + esc(F.fh.startedOn) + '. A day leans calls or puts when calls minus puts is more than 15% of that day\'s premium, either way.</div>'
+        + (leanLine || ftLine ? '<ul class="pv-lines" style="margin:0 0 10px;">' + (leanLine ? '<li>' + esc(leanLine) + '</li>' : '') + (ftLine ? '<li>' + esc(ftLine) + '</li>' : '') + '</ul>' : '')
+        + '<div class="pv-days">'
         + hist.map(r => '<div class="pv-day"><div class="pv-bars"><div style="height:' + Math.round((r[ix.callK] || 0) / max * 90) + 'px;background:var(--up)" title="Calls $' + int((r[ix.callK] || 0) * 1000) + '"></div><div style="height:' + Math.round((r[ix.putK] || 0) / max * 90) + 'px;background:var(--down)" title="Puts $' + int((r[ix.putK] || 0) * 1000) + '"></div></div><div class="pv-dim">' + shortDay(r[ix.day]) + '</div></div>').join('')
         + '</div></div>';
     }

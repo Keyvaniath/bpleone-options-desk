@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const PAGES = [['spy-pro', 'index.html?sym=SPY', 'pro'], ['scr-pro', 'chart-screener.html', 'pro']];
+const PAGES = [['nvda-pro', 'index.html?sym=NVDA', 'pro']];
 (async () => {
   const b = await chromium.launch();
   for (const [name, url, mode] of PAGES) for (const [w, h] of [[1280, 900], [390, 844]]) {
