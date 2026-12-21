@@ -16,8 +16,8 @@
   let FILES = null, filesAt = 0;
   async function files() {
     if (FILES && Date.now() - filesAt < 5 * 60e3) return FILES;
-    const [flow, ivh, fh, crush] = await Promise.all([getJson('data/snap/options-flow.json'), getJson('data/snap/iv-history.json'), getJson('data/snap/flow-history.json'), getJson('data/iv-crush.json')]);
-    FILES = { flow, ivh, fh, crush }; filesAt = Date.now();
+    const [flow, ivh, fh, crush, em] = await Promise.all([getJson('data/snap/options-flow.json'), getJson('data/snap/iv-history.json'), getJson('data/snap/flow-history.json'), getJson('data/iv-crush.json'), getJson('data/snap/em-grade.json')]);
+    FILES = { flow, ivh, fh, crush, em }; filesAt = Date.now();
     return FILES;
   }
   const CHAINS = {};
@@ -168,6 +168,18 @@
       html += '<div class="card pv-card"><div class="card-title">Call vs put premium by day</div><div class="pv-sub">Premium traded each day (volume × mid × 100), from the desk\'s own record since ' + esc(F.fh.startedOn) + '.</div><div class="pv-days">'
         + hist.map(r => '<div class="pv-day"><div class="pv-bars"><div style="height:' + Math.round((r[ix.callK] || 0) / max * 90) + 'px;background:var(--up)" title="Calls $' + int((r[ix.callK] || 0) * 1000) + '"></div><div style="height:' + Math.round((r[ix.putK] || 0) / max * 90) + 'px;background:var(--down)" title="Puts $' + int((r[ix.putK] || 0) * 1000) + '"></div></div><div class="pv-dim">' + shortDay(r[ix.day]) + '</div></div>').join('')
         + '</div></div>';
+    }
+    const em = P.emFor(F.em, sym, 5);
+    if (em) {
+      const sm = em.summary;
+      html += '<div class="card pv-card"><div class="card-title">Did the priced move hold?</div><div class="pv-sub">Each day after the close the desk saves the range the front-expiry straddle prices, then checks the close on that expiry. '
+        + 'The range is saved before the sessions it covers. If options were priced fairly, a straddle range holds a bit more than half the time (about 58%).</div>'
+        + '<ul class="pv-lines">'
+        + '<li>' + (sm.n ? esc('Graded ' + sm.n + ' time' + (sm.n === 1 ? '' : 's') + ' since ' + em.startedOn + ': the close stayed inside ' + sm.inside + ' time' + (sm.inside === 1 ? '' : 's') + (sm.avgUsed != null ? ', and moved ' + Math.round(sm.avgUsed * 100) + '% of the priced move on average' : '') + '.') + (sm.ready ? '' : ' ' + esc('That is too few to judge; a rate shows once there are ' + em.minN + '.')) : 'Nothing graded yet. The first ranges are graded on their expiry day.') + '</li>'
+        + em.open.map(o => '<li>' + esc('Open: priced ±$' + f2(o.move) + ' from $' + f2(o.spot) + ' to the ' + shortDay(o.exp) + ' close, so $' + f2(o.lo) + ' to $' + f2(o.hi) + '.') + '</li>').join('')
+        + '</ul>'
+        + (em.recent.length ? '<div class="pv-list" style="margin-top:10px;">' + em.recent.map(g => '<div class="pv-row"><span class="pv-tag ' + (g.inside ? 'c' : 'p') + '">' + (g.inside ? 'Held' : 'Broke') + '</span>' + esc(shortDay(g.exp)) + ' <span class="pv-dim">range $' + f2(g.lo) + '–$' + f2(g.hi) + '</span><span class="pv-right">close <b>$' + f2(g.close) + '</b> <span class="pv-dim">' + (g.used != null ? Math.round(g.used * 100) + '% of the move' : '') + '</span></span></div>').join('') + '</div>' : '')
+        + '</div>';
     }
     host.innerHTML = html;
     host.querySelectorAll('.pv-exp').forEach(b => b.onclick = () => { state.exp = b.dataset.e; render(host, sym); });
