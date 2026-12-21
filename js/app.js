@@ -394,7 +394,7 @@ function buildCoachNav(activePage) {
   window.__bpActivePage = activePage;
   document.documentElement.classList.add('coach');
   if (!document.querySelector('link[href^="css/coach.css"]')) {
-    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/coach.css?v=2'; document.head.appendChild(l);
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/coach.css?v=3'; document.head.appendChild(l);
   }
   const links = [['tracker', 'index.html', 'Today'], ['chart-screener', 'chart-screener.html', 'Screener'], ['practice', 'practice.html', 'Practice'], ['learn', 'learn.html', 'Learn'], ['ta-pick', 'ta-pick.html', 'Pick']];
   const slot = document.getElementById('site-nav');

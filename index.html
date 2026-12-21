@@ -7,7 +7,7 @@
 <meta name="description" content="A simple daily chart tracker for SPY and QQQ: trend, moving averages, RSI, MACD, daily swing and key levels, each explained in plain English, with lessons to learn chart reading from zero.">
 <link rel="stylesheet" href="css/style.css?v=v248">
 <link rel="stylesheet" href="css/tracker.css?v=v248">
-<link rel="stylesheet" href="css/coach.css?v=2">
+<link rel="stylesheet" href="css/coach.css?v=3">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
 <link rel="canonical" href="https://options.bpleone.com/">
@@ -72,9 +72,10 @@
 <div class="container" id="main-content">
   <div class="cb-hello" id="hello"></div>
   <div class="cb-pick"><h1>Here's how</h1><select id="sym" aria-label="Pick a name"></select><h1>looks</h1></div>
-  <div class="cb-wl" id="wl"></div>
+  <div class="cb-wl"><span id="wl" class="cb-wl" style="margin:0"></span><div class="cb-mode" role="tablist" aria-label="View"><button data-m="simple">Simple read</button><button data-m="pro">Pro options</button></div></div>
 
   <div id="answer"><div class="card" style="margin-top:18px">Loading…</div></div>
+  <div id="pro" hidden></div>
 
   <div class="cb-grid">
     <div class="cb-col">
@@ -116,6 +117,9 @@
 <script src="js/ta-chart.js?v=v248"></script>
 <script src="js/ta-live.js?v=v248"></script>
 <script src="js/coach.js?v=2"></script>
+<script src="js/options-snap.js?v=v248"></script>
+<script src="js/pro-options.js?v=1"></script>
+<script src="js/pro-view.js?v=2"></script>
 <script>
 buildNav('tracker');
 const C = window.Coach;
@@ -145,7 +149,7 @@ function paintPicker() {
   const sel = document.getElementById('sym');
   sel.innerHTML = tabs().map(s => '<option' + (s === sym ? ' selected' : '') + '>' + s + '</option>').join('');
   sel.onchange = () => { sym = sel.value; localStorage.setItem('tk_sym', sym); paint(); };
-  const known = TK_SCREEN && TK_SCREEN.rows ? TK_SCREEN.rows.map(r => r.sym).filter(s => tabs().indexOf(s) < 0) : [];
+  const known = (TK_SCREEN && TK_SCREEN.rows ? TK_SCREEN.rows.map(r => r.sym) : []).filter(s => tabs().indexOf(s) < 0);
   const inWatch = WATCH.indexOf(sym) >= 0, base = BASE.indexOf(sym) >= 0;
   document.getElementById('wl').innerHTML =
     (!base && !inWatch ? '<button id="wlAdd">☆ Add ' + esc(sym) + ' to my watchlist</button>' : '')
@@ -229,6 +233,16 @@ function paintChartControls(n) {
   document.getElementById('legend').innerHTML = TAChart.legend;
 }
 
+// Simple read for everyone; Pro options adds the options desk's numbers under the plain answer.
+let MODE = localStorage.getItem('tk_mode') === 'pro' ? 'pro' : 'simple';
+function paintMode() {
+  document.querySelectorAll('.cb-mode button').forEach(b => b.classList.toggle('on', b.dataset.m === MODE));
+  const pro = document.getElementById('pro');
+  pro.hidden = MODE !== 'pro';
+  if (MODE === 'pro' && window.ProView) ProView.render(pro, sym);
+}
+document.querySelectorAll('.cb-mode button').forEach(b => b.onclick = () => { MODE = b.dataset.m; localStorage.setItem('tk_mode', MODE); paintMode(); });
+
 let CUR = null;
 function drawChart() {
   if (!CUR || !document.getElementById('chartMore').open) return;
@@ -250,6 +264,7 @@ async function paint() {
   const L = C.light(n.read);
   paintAnswer(n, L); paintChecks(n); paintWatch(n); paintPick(); paintCards(n); paintChartControls(n); drawChart();
   paintPrice(n, L);
+  paintMode();
 }
 
 async function load() {

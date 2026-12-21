@@ -1,0 +1,174 @@
+/* Pro options view on the Today page (12/21): the plain read stays on top; this layer adds what options traders
+   look at, in the same light "coach" look. Numbers come from js/pro-options.js over the desk's own free snapshots:
+   data/snap/options-flow.json, iv-history.json, flow-history.json, data/iv-crush.json and the per-name chain
+   (OptionsSnap.chain). Everything is ~15-min delayed; greeks and gamma are Black-Scholes estimates, and the page says so.
+   ProView.render(hostEl, sym) draws it. */
+(function () {
+  const P = window.ProOptions;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const f2 = x => x == null || !isFinite(x) ? '—' : Number(x).toFixed(2);
+  const pct = (x, d) => x == null || !isFinite(x) ? '—' : (x * 100).toFixed(d == null ? 1 : d) + '%';
+  const int = x => x == null || !isFinite(x) ? '—' : Math.round(x).toLocaleString('en-US');
+  const shortDay = d => { try { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd, 12)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } };
+  const asOf = ms => { try { return new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ' ET'; } catch (e) { return ''; } };
+  async function getJson(p) { try { const r = await fetch(p + (p.includes('?') ? '&' : '?') + 'b=' + Math.floor(Date.now() / 300000)); return r.ok ? await r.json() : null; } catch (e) { return null; } }
+
+  let FILES = null, filesAt = 0;
+  async function files() {
+    if (FILES && Date.now() - filesAt < 5 * 60e3) return FILES;
+    const [flow, ivh, fh, crush] = await Promise.all([getJson('data/snap/options-flow.json'), getJson('data/snap/iv-history.json'), getJson('data/snap/flow-history.json'), getJson('data/iv-crush.json')]);
+    FILES = { flow, ivh, fh, crush }; filesAt = Date.now();
+    return FILES;
+  }
+  const CHAINS = {};
+  async function chain(sym) {
+    if (CHAINS[sym] && Date.now() - CHAINS[sym].at < 5 * 60e3) return CHAINS[sym].ch;
+    const ch = window.OptionsSnap ? await OptionsSnap.chain(sym) : null;
+    CHAINS[sym] = { ch, at: Date.now() };
+    return ch;
+  }
+
+  // ---- small SVG charts ----
+  const NS = 'http://www.w3.org/2000/svg';
+  function svgEl(w, h) { return '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" class="pv-svg" style="width:100%;height:' + h + 'px">'; }
+  // Mirrored bars per strike: top series up (calls), bottom series down (puts). marks: [{x, label, color}]
+  function mirrorBars(rows, topKey, botKey, marks, opt) {
+    opt = opt || {};
+    const W = 640, H = opt.h || 200, P = 6, mid = H / 2;
+    if (!rows.length) return '<div class="pv-empty">No data for this expiry.</div>';
+    const max = Math.max(1, ...rows.map(r => Math.max(Math.abs(r[topKey] || 0), Math.abs(r[botKey] || 0))));
+    const k0 = rows[0].k, k1 = rows[rows.length - 1].k, span = Math.max(1e-9, k1 - k0);
+    const x = k => P + (W - 2 * P) * ((k - k0) / span);
+    const bw = Math.max(1.5, (W - 2 * P) / rows.length * 0.7);
+    let s = svgEl(W, H) + '<line x1="0" x2="' + W + '" y1="' + mid + '" y2="' + mid + '" stroke="var(--border)"/>';
+    (opt.band ? [opt.band] : []).forEach(b => { if (b.lo != null && b.hi != null) s += '<rect x="' + x(Math.max(k0, b.lo)) + '" y="0" width="' + Math.max(0, x(Math.min(k1, b.hi)) - x(Math.max(k0, b.lo))) + '" height="' + H + '" fill="var(--accent)" opacity=".07"/>'; });
+    rows.forEach(r => {
+      const t = Math.abs(r[topKey] || 0) / max * (mid - P), b = Math.abs(r[botKey] || 0) / max * (mid - P);
+      const tip = '<title>$' + r.k + ': ' + (opt.topLabel || 'calls') + ' ' + int(r[topKey]) + ', ' + (opt.botLabel || 'puts') + ' ' + int(r[botKey]) + '</title>';
+      s += '<g>' + tip + '<rect x="' + (x(r.k) - bw / 2) + '" y="' + (mid - t) + '" width="' + bw + '" height="' + t + '" fill="var(--up)" rx="1"/>'
+        + '<rect x="' + (x(r.k) - bw / 2) + '" y="' + mid + '" width="' + bw + '" height="' + b + '" fill="var(--down)" rx="1"/></g>';
+    });
+    (marks || []).forEach(m => { if (m.x == null || m.x < k0 || m.x > k1) return; s += '<line x1="' + x(m.x) + '" x2="' + x(m.x) + '" y1="0" y2="' + H + '" stroke="' + m.color + '" stroke-width="1.5" stroke-dasharray="' + (m.dash || '0') + '"><title>' + esc(m.label) + '</title></line>'; });
+    return s + '</svg><div class="pv-axis"><span>$' + k0 + '</span><span>$' + k1 + '</span></div>';
+  }
+  // Signed bars (gamma by strike): positive up, negative down.
+  function signedBars(rows, marks) {
+    const W = 640, H = 170, P = 6, mid = H / 2;
+    if (!rows.length) return '<div class="pv-empty">No gamma data.</div>';
+    const max = Math.max(1, ...rows.map(r => Math.abs(r.v)));
+    const k0 = rows[0].k, k1 = rows[rows.length - 1].k, span = Math.max(1e-9, k1 - k0);
+    const x = k => P + (W - 2 * P) * ((k - k0) / span), bw = Math.max(1.5, (W - 2 * P) / rows.length * 0.7);
+    let s = svgEl(W, H) + '<line x1="0" x2="' + W + '" y1="' + mid + '" y2="' + mid + '" stroke="var(--border)"/>';
+    rows.forEach(r => { const h = Math.abs(r.v) / max * (mid - P); s += '<rect x="' + (x(r.k) - bw / 2) + '" y="' + (r.v >= 0 ? mid - h : mid) + '" width="' + bw + '" height="' + h + '" fill="' + (r.v >= 0 ? 'var(--up)' : 'var(--down)') + '" rx="1"><title>$' + r.k + ': ' + P_money(r.v) + ' per 1% move</title></rect>'; });
+    (marks || []).forEach(m => { if (m.x == null || m.x < k0 || m.x > k1) return; s += '<line x1="' + x(m.x) + '" x2="' + x(m.x) + '" y1="0" y2="' + H + '" stroke="' + m.color + '" stroke-width="1.5" stroke-dasharray="' + (m.dash || '0') + '"><title>' + esc(m.label) + '</title></line>'; });
+    return s + '</svg><div class="pv-axis"><span>$' + k0 + '</span><span>$' + k1 + '</span></div>';
+  }
+  function P_money(n) { return P.money(n); }
+  // Line chart: points [{x, y, label}]
+  function lineChart(pts, opt) {
+    opt = opt || {};
+    const W = 320, H = opt.h || 150, P = 8;
+    if (pts.length < 2) return '<div class="pv-empty">Not enough points.</div>';
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), yp = (y1 - y0) * 0.1 || 0.01;
+    const X = v => P + (W - 2 * P) * ((v - x0) / Math.max(1e-9, x1 - x0)), Y = v => P + (H - 2 * P) * (1 - (v - (y0 - yp)) / ((y1 + yp) - (y0 - yp)));
+    let s = svgEl(W, H);
+    if (opt.vline != null && opt.vline >= x0 && opt.vline <= x1) s += '<line x1="' + X(opt.vline) + '" x2="' + X(opt.vline) + '" y1="0" y2="' + H + '" stroke="var(--text-muted)" stroke-dasharray="4 4"/>';
+    s += '<path d="' + pts.map((p, i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="2.2" vector-effect="non-scaling-stroke"/>';
+    pts.forEach(p => { s += '<circle cx="' + X(p.x) + '" cy="' + Y(p.y) + '" r="2.6" fill="var(--accent)"><title>' + esc(p.label) + '</title></circle>'; });
+    return s + '</svg><div class="pv-axis"><span>' + esc(opt.left || '') + '</span><span>' + esc(opt.right || '') + '</span></div>';
+  }
+
+  // ---- render ----
+  let state = { exp: null, wide: false };
+  async function render(host, sym) {
+    host.innerHTML = '<div class="card pv-card">Loading the options data for ' + esc(sym) + '…</div>';
+    const F = await files();
+    const v = P.snapshot(sym, F.flow, F.ivh);
+    if (!v.ok) {
+      host.innerHTML = '<div class="card pv-card"><div class="card-title">Pro options view</div><div class="tk-body" style="margin-top:8px">'
+        + (F.flow ? 'The desk reads full option chains for these names today: ' + esc(v.covered.join(', ')) + '. ' + esc(sym) + ' is not one of them yet, so there are no options numbers to show rather than made-up ones.' : 'The options snapshot is not available right now. Nothing is shown rather than something made up.')
+        + '</div></div>';
+      return;
+    }
+    const ch = await chain(sym);
+    const exps = P.expiries(ch);
+    if (!state.exp || exps.indexOf(state.exp) < 0) state.exp = (v.move && exps.indexOf(v.move.front) >= 0) ? v.move.front : exps[0] || null;
+    const spot = (ch && ch.spot) || v.spot;
+    const tiles = [
+      ['Expected move', v.move ? '±' + v.move.pct.toFixed(2) + '%' : '—', v.move ? '±$' + f2(v.move.dollars) + ' by ' + shortDay(v.move.front) : ''],
+      ['IV (30-day)', pct(v.iv30), 'front expiry ' + pct(v.frontIV)],
+      ['IV rank', v.ivRank != null ? Math.round(v.ivRank) : 'building', v.ivRank != null ? 'percentile ' + Math.round(v.ivPct) : v.ivDays + ' of 20 days'],
+      ['Max pain', v.maxPain != null ? '$' + v.maxPain : '—', 'front expiry'],
+      ['Put/call OI', f2(v.pcOI), 'open interest'],
+      ['Put/call volume', v.flow ? f2(v.flow.pcVol) : '—', 'today'],
+      ['Net premium', v.flow ? (v.flow.net >= 0 ? '+' : '') + Math.round(v.flow.net * 100) + '%' : '—', v.flow ? (v.flow.lean === 'balanced' ? 'balanced' : 'leaning ' + v.flow.lean) : ''],
+      ['Dealer gamma', v.gex ? P.money(v.gex.total) : '—', v.gex ? (v.gex.total >= 0 ? 'positive: damps moves' : 'negative: adds to moves') : ''],
+      ['Call wall', v.gex && v.gex.callWall != null ? '$' + v.gex.callWall : '—', 'biggest call gamma'],
+      ['Put wall', v.gex && v.gex.putWall != null ? '$' + v.gex.putWall : '—', 'biggest put gamma'],
+      ['Gamma flip', v.gex && v.gex.flip != null ? '$' + f2(v.gex.flip) : '—', 'where dealer gamma changes sign'],
+      ['Unusual contracts', v.flow ? int(v.flow.unusual) : '—', 'volume above open interest']
+    ];
+    const er = F.crush && Array.isArray(F.crush.rows) ? F.crush.rows.filter(r => r.sym === sym)[0] : null;
+    const src = (ch ? OptionsSnap.sourceText(ch) : 'Yahoo chain snapshot · as of ' + asOf(v.updatedAt)) + ' · ~15 min delayed. Greeks and gamma are Black-Scholes estimates; gamma assumes dealers sold the calls and bought the puts.';
+    let html = '<div class="card pv-card"><div class="pv-head"><div class="card-title">Pro options view</div><span class="pv-src">' + esc(src) + '</span></div>'
+      + '<ul class="pv-lines">' + v.lines.map(l => '<li>' + esc(l) + '</li>').join('') + (er ? '<li>Earnings ' + esc(er.date) + ' (' + esc(er.timing || '') + '): options price about a ±' + f2(er.impliedPct) + '% move for the report.</li>' : '') + '</ul>'
+      + '<div class="pv-tiles">' + tiles.map(t => '<div class="pv-tile"><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div></div>';
+
+    if (ch && exps.length) {
+      const e = state.exp, st = P.straddle(ch, e, spot), mp = P.maxPain(ch, e);
+      html += '<div class="card pv-card"><div class="card-title">Pick an expiry</div><div class="pv-exps">'
+        + exps.map(x => '<button class="pv-exp' + (x === e ? ' on' : '') + '" data-e="' + x + '">' + shortDay(x) + ' <span>' + P.dteOf(x) + 'd</span></button>').join('') + '</div>'
+        + '<div class="tk-body" style="margin-top:10px">' + shortDay(e) + ': ' + (st ? 'the $' + st.k + ' straddle prices a move of ±$' + f2(st.dollars) + ' (±' + f2(st.pct) + '%), so $' + f2(st.lo) + ' to $' + f2(st.hi) + '. ' : '') + (mp != null ? 'Max pain $' + mp + '.' : '') + '</div></div>';
+      const oi = P.oiByStrike(ch, e, spot, 0.08);
+      const marks = [{ x: spot, label: 'Price $' + f2(spot), color: 'var(--text-primary)' }, { x: mp, label: 'Max pain $' + mp, color: 'var(--accent)', dash: '5 4' }];
+      html += '<div class="pv-grid2"><div class="card pv-card"><div class="card-title">Open interest by strike</div><div class="pv-sub">' + shortDay(e) + ' · calls up, puts down · solid line is the price, dashed is max pain, shaded is the expected move</div>'
+        + mirrorBars(oi, 'callOI', 'putOI', marks, { band: st, h: 200 })
+        + '</div><div class="card pv-card"><div class="card-title">Volume by strike today</div><div class="pv-sub">' + shortDay(e) + ' · where today\'s trading went</div>'
+        + mirrorBars(oi, 'callVol', 'putVol', marks, { band: st, h: 200, topLabel: 'call volume', botLabel: 'put volume' }) + '</div></div>';
+      const sk = P.skew(ch, e, spot, 0.1), tm = P.term(ch, spot);
+      html += '<div class="pv-grid2"><div class="card pv-card"><div class="card-title">Skew</div><div class="pv-sub">' + shortDay(e) + ' · implied volatility by strike (puts below the price, calls above). Higher on the left means downside protection costs more.</div>'
+        + lineChart(sk.map(p => ({ x: p.k, y: p.iv * 100, label: '$' + p.k + ' ' + p.type + ': IV ' + (p.iv * 100).toFixed(1) + '%' })), { vline: spot, left: sk.length ? '$' + sk[0].k : '', right: sk.length ? '$' + sk[sk.length - 1].k : '' })
+        + '</div><div class="card pv-card"><div class="card-title">Term structure</div><div class="pv-sub">At-the-money IV by expiry. Rising to the right is normal; a hump marks an event the market is pricing.</div>'
+        + lineChart(tm.map(t => ({ x: t.dte, y: t.iv * 100, label: shortDay(t.exp) + ': ' + (t.iv * 100).toFixed(1) + '%' })), { left: tm.length ? tm[0].dte + 'd' : '', right: tm.length ? tm[tm.length - 1].dte + 'd' : '' }) + '</div></div>';
+      const rows = P.chainRows(ch, e, spot, state.wide ? 20 : 8);
+      const cell = (o, k, fmt) => o ? fmt(o[k]) : '—';
+      html += '<div class="card pv-card"><div class="pv-head"><div class="card-title">Option chain · ' + shortDay(e) + '</div><button class="pv-more" id="pvWide">' + (state.wide ? 'Fewer strikes' : 'More strikes') + '</button></div>'
+        + '<div class="pv-sub">Bid, ask, implied volatility, delta, gamma, theta (per day), open interest and today\'s volume. Shaded rows are in the money; the bold strike is nearest the price.</div>'
+        + '<div class="pv-tablewrap"><table class="pv-chain"><thead><tr><th colspan="8" style="text-align:center;color:var(--green)">Calls</th><th></th><th colspan="8" style="text-align:center;color:var(--red)">Puts</th></tr><tr>'
+        + ['Bid', 'Ask', 'IV', 'Δ', 'Γ', 'Θ', 'OI', 'Vol'].map(h => '<th>' + h + '</th>').join('') + '<th>Strike</th>' + ['Bid', 'Ask', 'IV', 'Δ', 'Γ', 'Θ', 'OI', 'Vol'].map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>'
+        + rows.map(r => {
+          const side = (o, itm) => ['bid', 'ask'].map(k => '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, k, f2) + '</td>').join('')
+            + '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'iv', x => pct(x)) + '</td>'
+            + '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'delta', x => x == null ? '—' : x.toFixed(2)) + '</td>'
+            + '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'gamma', x => x == null ? '—' : x.toFixed(3)) + '</td>'
+            + '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'theta', x => x == null ? '—' : x.toFixed(2)) + '</td>'
+            + '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'oi', int) + '</td><td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'vol', int) + '</td>';
+          return '<tr class="' + (r.atm ? 'atm' : '') + '">' + side(r.call, r.k < spot) + '<td class="k">' + r.k + '</td>' + side(r.put, r.k > spot) + '</tr>';
+        }).join('') + '</tbody></table></div></div>';
+    } else {
+      html += '<div class="card pv-card"><div class="tk-empty">The full chain for ' + esc(sym) + ' is not published right now, so the strike charts and chain table are left out.</div></div>';
+    }
+
+    const gx = v.gex && v.gex.byStrike ? v.gex.byStrike.map(r => ({ k: r[0], v: r[1] })) : [];
+    const un = P.unusualFor(F.flow, sym, 8);
+    html += '<div class="pv-grid2"><div class="card pv-card"><div class="card-title">Dealer gamma by strike</div><div class="pv-sub">All expiries out to about two months, estimated. Green damps moves near that price, red adds to them. Solid line is the price, dashed is the gamma flip.</div>'
+      + signedBars(gx, [{ x: spot, label: 'Price', color: 'var(--text-primary)' }, { x: v.gex && v.gex.flip, label: 'Gamma flip', color: 'var(--accent)', dash: '5 4' }])
+      + '</div><div class="card pv-card"><div class="card-title">Unusual contracts today</div><div class="pv-sub">Volume above open interest, biggest premium first. A daily total from the chain, not a trade tape: it cannot tell buyers from sellers.</div>'
+      + (un.length ? '<div class="pv-list">' + un.map(u => '<div class="pv-row"><span class="pv-tag ' + (u.t === 'C' ? 'c' : 'p') + '">' + (u.t === 'C' ? 'Call' : 'Put') + '</span><b>$' + u.k + '</b> ' + shortDay(u.exp) + ' <span class="pv-dim">' + u.dte + 'd</span><span class="pv-right"><b>' + P.money(u.prem) + '</b> <span class="pv-dim">vol ' + int(u.vol) + ' vs OI ' + int(u.oi) + (u.volOi ? ' (' + u.volOi + '×)' : '') + '</span></span></div>').join('') + '</div>' : '<div class="tk-empty">None today.</div>')
+      + '</div></div>';
+
+    const hist = F.fh && F.fh.names ? F.fh.names[sym] : null;
+    if (hist && hist.length) {
+      const cols = F.fh.cols, ix = {}; cols.forEach((c, i) => ix[c] = i);
+      const max = Math.max(1, ...hist.map(r => Math.max(r[ix.callK] || 0, r[ix.putK] || 0)));
+      html += '<div class="card pv-card"><div class="card-title">Call vs put premium by day</div><div class="pv-sub">Premium traded each day (volume × mid × 100), from the desk\'s own record since ' + esc(F.fh.startedOn) + '.</div><div class="pv-days">'
+        + hist.map(r => '<div class="pv-day"><div class="pv-bars"><div style="height:' + Math.round((r[ix.callK] || 0) / max * 90) + 'px;background:var(--up)" title="Calls $' + int((r[ix.callK] || 0) * 1000) + '"></div><div style="height:' + Math.round((r[ix.putK] || 0) / max * 90) + 'px;background:var(--down)" title="Puts $' + int((r[ix.putK] || 0) * 1000) + '"></div></div><div class="pv-dim">' + shortDay(r[ix.day]) + '</div></div>').join('')
+        + '</div></div>';
+    }
+    host.innerHTML = html;
+    host.querySelectorAll('.pv-exp').forEach(b => b.onclick = () => { state.exp = b.dataset.e; render(host, sym); });
+    const w = host.querySelector('#pvWide'); if (w) w.onclick = () => { state.wide = !state.wide; render(host, sym); };
+  }
+  window.ProView = { render };
+})();
