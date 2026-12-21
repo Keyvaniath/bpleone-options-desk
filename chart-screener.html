@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chart Screener — setups across 32 big names · bpleone / trade</title>
+<meta name="description" content="After every close the screener reads 32 big US stocks and ETFs and flags chart setups (pullbacks in uptrends, breakouts, stretched RSI, MACD turns, golden and death crosses, big moves), each with a plain-English why.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=v248">
+<link rel="stylesheet" href="css/tracker.css?v=v248">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<link rel="canonical" href="https://options.bpleone.com/chart-screener.html">
+<style>
+.sc-row { padding:12px 0; border-bottom:1px solid var(--border); }
+.sc-row:last-child { border-bottom:none; }
+.sc-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+.sc-sym { font:800 16px var(--font-mono); color:var(--accent); text-decoration:none; }
+.sc-why { font-size:13px; line-height:1.6; color:var(--text-secondary); margin-top:6px; }
+.sc-star { background:none; border:1px solid var(--border); border-radius:6px; color:var(--accent); cursor:pointer; padding:3px 8px; font-size:12px; }
+.sc-table { width:100%; border-collapse:collapse; font:12px var(--font-mono); }
+.sc-table th, .sc-table td { padding:6px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; }
+.sc-table th:nth-child(-n+2), .sc-table td:nth-child(-n+2) { text-align:left; }
+.sc-table a { color:var(--accent); text-decoration:none; font-weight:800; }
+</style>
+</head>
+<body>
+<div id="site-nav"></div>
+<!-- Chart Screener (12/21): reads data/snap/ta-screen.json (written by _ta_tracker.js after each close) and, for the
+     "right now" line, data/snap/quotes.json. Setups are fixed rules with a plain-English why. The older
+     screener.html (multi-factor) is kept under Old Desk. -->
+<div class="container" id="main-content">
+  <div class="page-header">
+    <div>
+      <div class="page-title">🔎 Chart Screener</div>
+      <div class="page-subtitle">32 big names read after every close · <span id="asof">Loading…</span></div>
+    </div>
+  </div>
+
+  <div class="tk-new mb-16">The screener looks for the patterns the <a href="learn.html">lessons</a> teach and says why each name was flagged. A flag means "worth a look on the chart", not "buy" or "sell": the back-test on <a href="ta-pick.html">Pick &amp; Record</a> found no simple chart rule that beats trading costs on its own. Tap ☆ to add a name to your watchlist on the Tracker.</div>
+
+  <div class="card mb-16">
+    <div class="card-title">Setups found</div>
+    <div class="tk-toggles" id="chips" style="margin-top:8px;"></div>
+    <div id="list"><div class="tk-empty">Loading…</div></div>
+  </div>
+
+  <div class="card mb-16">
+    <div class="card-title">All names</div>
+    <div class="tk-sub" style="margin:4px 0 8px;">Sorted by the four-box check (lesson 7): 4 = every box leans up, 0 = every box leans down.</div>
+    <div style="overflow-x:auto;"><table class="sc-table" id="table"></table></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">What each setup means</div>
+    <div class="tk-body" id="legend"></div>
+  </div>
+</div>
+<div id="site-footer"></div>
+
+<script src="js/data-provider.js?v=v248"></script>
+<script src="js/ai-client.js?v=v248"></script>
+<script src="js/app.js?v=v248"></script>
+<script src="js/notify.js?v=v248"></script>
+<script src="js/live.js?v=v248"></script>
+<script src="js/ta-live.js?v=v248"></script>
+<script>
+buildNav('chart-screener');
+let SC_DATA = null, SC_Q = null, scFilter = localStorage.getItem('sc_filter') || 'all';
+let SC_WATCH = JSON.parse(localStorage.getItem('tk_watch') || '[]');
+const SC_NAMES = { pullback: 'Pullback in an uptrend', breakout: 'Breakout', breakdown: 'Breakdown', overbought: 'Stretched up', oversold: 'Stretched down', macd_up: 'Momentum turned up', macd_down: 'Momentum turned down', golden: 'Golden cross', death: 'Death cross', big_move: 'Big move' };
+const SC_MEANS = {
+  pullback: 'The big trend is up but price dipped under its 20-day average and RSI cooled to 35 to 50. Lessons 2 and 3.',
+  breakout: 'Closed above the highest price of the previous 20 sessions. Many breakouts fail, so readers wait for follow-through. Lesson 6.',
+  breakdown: 'Closed below the lowest price of the previous 20 sessions. Lesson 6.',
+  overbought: 'RSI(14) above 70: risen fast. Not a sell signal alone. Lesson 3.',
+  oversold: 'RSI(14) below 30: fallen fast. Not a buy signal alone. Lesson 3.',
+  macd_up: 'MACD crossed above its signal line in the last two sessions. Stronger when it agrees with the 200-day trend. Lesson 4.',
+  macd_down: 'MACD crossed below its signal line in the last two sessions. Lesson 4.',
+  golden: 'The 50-day average crossed above the 200-day in the last five sessions. A late confirmation. Lesson 2.',
+  death: 'The 50-day average crossed below the 200-day in the last five sessions. Lesson 2.',
+  big_move: 'Moved more than two normal days (two ATRs) at the close. Lesson 5.',
+};
+function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function day(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
+async function getJson(p) { try { const r = await fetch(p + '?b=' + Math.floor(Date.now() / 300000)); return r.ok ? await r.json() : null; } catch (e) { return null; } }
+const tone = t => 'tk-' + (t || 'mixed');
+const pc = x => (x >= 0 ? '+' : '') + Number(x).toFixed(2) + '%';
+
+function nowLine(r) {
+  const q = SC_Q && SC_Q.quotes && SC_Q.quotes[r.sym];
+  if (!q || !SC_Q.updatedAt || Date.now() - SC_Q.updatedAt > 36 * 3600e3) return '';
+  const L = TALive.read({ close: r.close, atr: r.atr, levels: r.levels }, q, Date.now());
+  if (!L) return '';
+  return '<div class="tk-sub">Right now ~' + L.price.toFixed(2) + ' (' + pc(L.fromClosePct) + ' from the close' + (L.flips.length ? '; ' + esc(L.flips.map(f => f.text.split('. ')[0]).join('; ')) : '') + ')</div>';
+}
+function star(s) { const on = SC_WATCH.indexOf(s) >= 0; return '<button class="sc-star" data-w="' + s + '">' + (on ? '★ Watching' : '☆ Watch') + '</button>'; }
+
+function paint() {
+  if (!SC_DATA || !SC_DATA.rows || !SC_DATA.rows.length) { document.getElementById('list').innerHTML = '<div class="tk-empty">The screener file is not published yet. It is written after each close.</div>'; document.getElementById('asof').textContent = 'no data yet'; return; }
+  document.getElementById('asof').textContent = 'last close read ' + day(SC_DATA.day);
+  const counts = {}; SC_DATA.rows.forEach(r => r.setups.forEach(x => { counts[x.key] = (counts[x.key] || 0) + 1; }));
+  if (scFilter !== 'all' && !counts[scFilter]) scFilter = 'all';
+  const total = SC_DATA.rows.filter(r => r.setups.length).length;
+  document.getElementById('chips').innerHTML = '<button class="tk-chip' + (scFilter === 'all' ? ' on' : '') + '" data-f="all">All flagged (' + total + ')</button>'
+    + Object.keys(SC_NAMES).filter(k => counts[k]).map(k => '<button class="tk-chip' + (scFilter === k ? ' on' : '') + '" data-f="' + k + '">' + esc(SC_NAMES[k]) + ' (' + counts[k] + ')</button>').join('');
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { scFilter = b.dataset.f; localStorage.setItem('sc_filter', scFilter); paint(); });
+  const rows = SC_DATA.rows.filter(r => scFilter === 'all' ? r.setups.length : r.setups.some(x => x.key === scFilter));
+  document.getElementById('list').innerHTML = rows.length ? rows.map(r =>
+    '<div class="sc-row"><div class="sc-head"><div><a class="sc-sym" href="index.html?sym=' + r.sym + '">' + r.sym + '</a> <span class="tk-sub">' + esc(r.name) + '</span></div>'
+    + '<div>' + star(r.sym) + '</div></div>'
+    + '<div class="tk-sub">$' + r.close.toFixed(2) + ' <span class="' + (r.chgPct >= 0 ? 'tk-up' : 'tk-down') + '">' + pc(r.chgPct) + '</span> · <span class="' + tone(r.tone) + '">' + esc(r.headline) + '</span> · ' + r.ticks + ' of 4 boxes up</div>'
+    + nowLine(r)
+    + r.setups.filter(x => scFilter === 'all' || x.key === scFilter).map(x => '<div class="sc-why"><span class="tk-tag">' + esc(x.label) + '</span> ' + esc(x.why) + '</div>').join('')
+    + '</div>').join('') : '<div class="tk-empty">No name shows a setup after the last close.</div>';
+  const all = SC_DATA.rows.slice().sort((a, b) => b.ticks - a.ticks || b.chgPct - a.chgPct);
+  document.getElementById('table').innerHTML = '<tr><th>Name</th><th>Read</th><th>Close</th><th>Day</th><th>RSI</th><th>Boxes</th><th></th></tr>'
+    + all.map(r => '<tr><td><a href="index.html?sym=' + r.sym + '">' + r.sym + '</a></td><td class="' + tone(r.tone) + '" style="white-space:normal;min-width:150px;">' + esc(r.headline) + '</td><td>' + r.close.toFixed(2) + '</td><td class="' + (r.chgPct >= 0 ? 'tk-up' : 'tk-down') + '">' + pc(r.chgPct) + '</td><td>' + (r.rsi == null ? '—' : r.rsi.toFixed(0)) + '</td><td>' + r.ticks + '/4</td><td>' + star(r.sym) + '</td></tr>').join('');
+  document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
+    const s = b.dataset.w; SC_WATCH = SC_WATCH.indexOf(s) >= 0 ? SC_WATCH.filter(x => x !== s) : SC_WATCH.concat([s]);
+    localStorage.setItem('tk_watch', JSON.stringify(SC_WATCH)); paint();
+  });
+}
+document.getElementById('legend').innerHTML = Object.keys(SC_MEANS).map(k => '<div class="tk-box"><b>' + esc(SC_NAMES[k]) + ':</b> ' + esc(SC_MEANS[k]) + '</div>').join('');
+async function load() { [SC_DATA, SC_Q] = await Promise.all([getJson('data/snap/ta-screen.json'), getJson('data/snap/quotes.json')]); paint(); }
+load();
+setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
+</script>
+</body>
+</html>
