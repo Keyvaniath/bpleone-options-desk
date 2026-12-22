@@ -1,0 +1,30 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, timezoneId: 'America/Los_Angeles' });
+  const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 160)); });
+  await p.addInitScript(() => { try { localStorage.setItem('tk_seen_intro', '1'); } catch (e) {} });
+  const dump = async (name, url, prep) => {
+    await p.goto('http://localhost:8080/' + url); await p.waitForTimeout(6000);
+    if (prep) await prep();
+    const t = await p.evaluate(() => { document.querySelectorAll('details').forEach(d => d.open = true); return document.body.innerText; });
+    fs.writeFileSync('/tmp/shots/' + name + '.txt', t);
+    console.log('PAGE', name, t.length, 'errors so far', errs.length);
+  };
+  await dump('today-SPY', 'index.html?sym=SPY', async () => { await p.evaluate(() => localStorage.setItem('tk_mode', 'simple')); await p.reload(); await p.waitForTimeout(6000); });
+  await dump('today-AMD', 'index.html?sym=AMD');
+  await dump('pro-SPY', 'index.html?sym=SPY&view=pro');
+  await dump('pro-AMD', 'index.html?sym=AMD&view=pro');
+  await dump('pro-MSFT', 'index.html?sym=MSFT&view=pro');
+  await dump('pro-QQQ', 'index.html?sym=QQQ&view=pro');
+  await dump('screener', 'chart-screener.html');
+  await dump('screener-pro', 'chart-screener.html', async () => { await p.click('[data-m="pro"]').catch(() => {}); await p.waitForTimeout(5000); });
+  await dump('pick', 'ta-pick.html');
+  await dump('practice', 'practice.html');
+  await dump('learn', 'learn.html');
+  await dump('disclosures', 'disclosures.html');
+  await dump('alltools', 'all-tools.html');
+  console.log('ERRORS', errs.length, errs.slice(0, 10).join(' | '));
+  await b.close();
+})();
