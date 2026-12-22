@@ -54,10 +54,10 @@
 
   // Build the card's content. ta = data/snap/ta/SYM.json, ch = expanded chain, pick = PickPlan.plan(...) for SPY/QQQ,
   // rec = data/snap/play-record.json, spot = latest price.
-  function model(sym, ta, ch, pick, rec, spot, nowMs, bt, er) {
+  function model(sym, ta, ch, pick, rec, spot, nowMs, bt, er, pq) {
     var pp = PP(), t = T();
     var pl = ta && ta.read && ta.read.play;
-    var m = { _er: er || null, sym: sym, kind: 'wait', tested: !!(pl && pl.tested), rule: pl ? pl.rule : (sym === 'SPY' ? 'rsi2_pullback' : sym === 'QQQ' ? 'macd_cross' : 'four_checks'), why: [], record: null };
+    var m = { _er: er || null, _pq: pq || null, sym: sym, kind: 'wait', tested: !!(pl && pl.tested), rule: pl ? pl.rule : (sym === 'SPY' ? 'rsi2_pullback' : sym === 'QQQ' ? 'macd_cross' : 'four_checks'), why: [], record: null };
     m.ruleName = RULE_NAME[m.rule] || 'the rule';
     var today = pp ? pp.et(nowMs).date : new Date(nowMs).toISOString().slice(0, 10);
     var readDay = (pl && pl.day) || (ta && ta.read && ta.read.day) || null;
@@ -95,8 +95,8 @@
     // 12/22 fix: a paper play still open from an earlier signal is held, like the SPY pick. The rule holds one play per
     // name at a time, so a later close never shows "wait" or a second buy while it runs.
     var held = rec && Array.isArray(rec.plays) ? rec.plays.filter(function (p) { return p.sym === sym && p.status === 'open' && (!pl || p.signalDay < pl.day); })[0] : null;
-    if (held) return holdCard(m, sym, held, pl, ch, pp, nowMs);
-    if (!pl) { delete m._er; m.kind = 'nodata'; m.headline = 'No play yet'; m.why.push('The chart read for ' + sym + ' does not have the play rule yet. It is worked out after each close.'); return m; }
+    if (held) { m._held = held; return holdCard(m, sym, held, pl, ch, pp, nowMs); }
+    if (!pl) { delete m._er; delete m._pq; m.kind = 'nodata'; m.headline = 'No play yet'; m.why.push('The chart read for ' + sym + ' does not have the play rule yet. It is worked out after each close.'); return m; }
     var c = pl.checks;
     if (c) m.checks = { up: c.up, down: c.down, nums: c };
     if (!pl.side) {
@@ -110,6 +110,7 @@
     var entryDay = pp ? pp.nextSession(pl.day) : null;
     var lastDay = pp && entryDay ? pp.nthSession(entryDay, HOLD) : null;
     var mine = rec && Array.isArray(rec.plays) ? rec.plays.filter(function (p) { return p.sym === sym && p.signalDay === pl.day; })[0] : null;
+    if (mine) m._held = mine;   // its real quotes, once the desk has some
     var entry = mine && mine.entry ? mine.entry : null;
     var base = entry || pl.close;
     var call = pl.side === 'call';
@@ -184,7 +185,23 @@
       + (e.impliedPct != null ? ', and options price a \u00b1' + Number(e.impliedPct).toFixed(1) + '% move on the report' : '')
       + (e.inHold ? ', which can jump past the stop or the target overnight.' : '.') + ' The rule does not skip earnings; on paper it still counts.';
   }
+  // 12/22: the real delayed quotes the desk kept for this paper play (data/snap/play-quotes.json, _play_quotes.js).
+  function realQuote(m) {
+    var pq = m._pq, held = m._held; delete m._pq; delete m._held;
+    if (!pq || !pq.plays || !held) return;
+    var q = pq.plays[held.sym + '|' + held.signalDay];
+    if (!q || !q.contract || !(q.entryAsk > 0)) return;
+    var b = q.last && q.last.bid;
+    m.real = { strike: q.contract.strike, exp: q.contract.exp, entryAsk: q.entryAsk, entryAt: q.entryAt, bid: b, at: q.last && q.last.at,
+      pct: b != null ? Math.round((b / q.entryAsk - 1) * 1000) / 10 : null, usd: b != null ? Math.round((b - q.entryAsk) * 100) : null };
+  }
+  function realText(m) {
+    var r = m.real; if (!r) return '';
+    return 'Real delayed quotes for the $' + r.strike + ' ' + (m.contract && m.contract.side || '') + ' expiring ' + day(r.exp) + ': in at $' + f2(r.entryAsk) + ' (the ask on the first quote after 9:45 AM ET)'
+      + (r.bid != null ? ', now $' + f2(r.bid) + ' bid, ' + (r.usd >= 0 ? '+' : '\u2212') + '$' + Math.abs(r.usd) + ' a contract (' + (r.pct >= 0 ? '+' : '\u2212') + Math.abs(r.pct).toFixed(1) + '%) if sold at the bid' : '') + '. Quotes, not fills.';
+  }
   function finish(m, nowMs) {
+    realQuote(m);
     earnings(m);
     var k = m.contract;
     if (k && k.ask > 0) { m.cost = k.ask * 100; m.maxLoss = m.cost; }
@@ -227,6 +244,7 @@
         + (m.whyContract ? '<li><b>Why this contract:</b> ' + esc(m.whyContract) + '</li>' : '')
         + '<li><b>About the levels:</b> they are ' + esc(m.sym) + '\u2019s share price, not the option\u2019s, ' + esc(m.levelsBasis) + '.</li>'
         + (m.note ? '<li>' + esc(m.note) + '</li>' : '')
+        + (m.real ? '<li><b>Where it stands:</b> ' + esc(realText(m)) + '</li>' : '')
         + (m.earn ? '<li class="pc-earn"><b>\u26a0 Earnings:</b> ' + esc(earnText(m)) + '</li>' : m.earnNote ? '<li>' + esc(m.earnNote) + '</li>' : '') + '</ul>';
       h += '<div class="pc-actions">' + (m.planner ? '<button class="pv-more pc-open" id="pcOpen">Open this play in the planner</button>' : '')
         + (m.pickPage ? ' <a class="pv-more" href="ta-pick.html">Full steps on the Pick page</a>' : '') + '</div>';
@@ -279,7 +297,7 @@
     return 'Pro play: ' + an(sym) + sym + ' ' + pl.side + ' on paper (the rule lost money in its back-test). Contract, levels and last day in Pro.';
   }
 
-  var api = { earnText: earnText, model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
+  var api = { realText: realText, earnText: earnText, model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PlayCard = api;
 })();

@@ -159,5 +159,20 @@ function makeBars(n, drift, wig) {
   ok(!late.earn, 'a report after expiry is not flagged');
 }
 
+// 8. Real delayed quotes on the card (12/22).
+{
+  const now = Date.parse('2026-12-23T18:00:00Z');
+  const mk = (exp, strike, type, bid, ask, oi, vol) => ({ type, strike, expiration: exp, bid, ask, mid: (bid + ask) / 2, last: ask, iv: 0.3, oi, volume: vol });
+  const ch = { updatedAt: now, spot: 158, expirations: ['2026-12-31'], contracts: [mk('2026-12-31', 160, 'put', 2.5, 2.6, 900, 400)] };
+  const rec = { plays: [{ sym: 'XOM', side: 'put', signalDay: '2026-12-21', atr: 3.6, status: 'open', entryDay: '2026-12-22', entry: 158.69, stop: 162.29, target: 153.29, strike: 159 }] };
+  const split = { read: { day: '2026-12-22', play: { rule: 'four_checks', day: '2026-12-22', close: 158.7, atr: 3.6, side: null, checks: { up: [true, true, false, true], down: [false, false, true, false], rsi: 48, e20: 156, s200: 150, macd: 1, sig: 0.5 }, next: {} } } };
+  const pq = { plays: { 'XOM|2026-12-21': { contract: { strike: 160, exp: '2026-12-31' }, entryAsk: 2.0, entryAt: now - 864e5, last: { bid: 2.5, ask: 2.6, at: now } } } };
+  const m = C.model('XOM', split, ch, null, rec, 158, now, null, null, pq);
+  ok(m.real && m.real.usd === 50 && m.real.pct === 25, 'held card gets the real quote gain, got ' + JSON.stringify(m.real));
+  ok(/in at \$2\.00 .*now \$2\.50 bid, \+\$50 a contract \(\+25\.0%\)/.test(C.realText(m)) && /Where it stands/.test(C.html(m)), 'real quote line: ' + C.realText(m));
+  ok(!('_pq' in m) && !('_held' in m), 'helper fields removed');
+  ok(!C.model('XOM', split, ch, null, rec, 158, now, null, null, { plays: {} }).real, 'no quotes yet, no line');
+}
+
 console.log('play: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
