@@ -102,5 +102,22 @@ function makeBars(n, drift, wig) {
   const thinM = C.model('MSFT', ta, { updatedAt: now, expirations: ['2027-01-08'], contracts: [mk('2027-01-08', 457.5, 'call', 4, 9, 10, 2)] }, null, null, 458, now);
   ok(thinM.kind === 'thin' && !thinM.planner, 'thin contracts are never the play');
 }
+
+// 6. Back-test: the card says what it found; the back-test grades like the record.
+{
+  const BT = require('./_play_backtest.js');
+  const now = Date.parse('2026-12-22T15:00:00Z');
+  const bt = { split: '2019-01-01', pooled: { late: { plays: 10344, dirRight: 45.98, avgOpt: -4.12 }, early: { plays: 1, avgOpt: -2.68 } }, names: { MSFT: { late: { plays: 262, avgOpt: -3.36 } }, AAPL: {}, SPY: {} } };
+  const ta = { read: { day: '2026-12-21', play: { rule: 'four_checks', day: '2026-12-21', close: 100, atr: 2, side: null, checks: null, next: {} } } };
+  const m = C.model('MSFT', ta, null, null, null, 100, now, bt);
+  const h = C.html(m);
+  ok(/Back-tested: no edge/.test(h) && /10,344 plays across 2 names/.test(h) && /lost 4\.1% of what it cost/.test(h) && /MSFT alone: 262 plays, −3\.4%/.test(h), 'card shows the back-test');
+  const bars = makeBars(500, 0.0005, 0.012);
+  const t = BT.run('X', bars);
+  ok(t.length > 5 && t.every(x => ['stop', 'target', 'time'].includes(x.how) && isFinite(x.opt)), 'back-test plays are graded like the record');
+  for (let i = 1; i < t.length; i++) if (t[i].d < t[i - 1].d) { ok(false, 'plays in order'); break; }
+  const st = BT.stats([{ opt: 10, move: 1, side: 'call', how: 'target' }, { opt: -20, move: -1, side: 'put', how: 'stop' }, { opt: 5, move: 1, side: 'call', how: 'time' }]);
+  ok(st.plays === 3 && st.total === -0.05 && st.worstRun === -0.2 && Math.round(st.dirRight) === 67, 'stats: total, worst run, direction right');
+}
 console.log('play: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

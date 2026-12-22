@@ -54,7 +54,7 @@
 
   // Build the card's content. ta = data/snap/ta/SYM.json, ch = expanded chain, pick = PickPlan.plan(...) for SPY/QQQ,
   // rec = data/snap/play-record.json, spot = latest price.
-  function model(sym, ta, ch, pick, rec, spot, nowMs) {
+  function model(sym, ta, ch, pick, rec, spot, nowMs, bt) {
     var pp = PP(), t = T();
     var pl = ta && ta.read && ta.read.play;
     var m = { sym: sym, kind: 'wait', tested: !!(pl && pl.tested), rule: pl ? pl.rule : (sym === 'SPY' ? 'rsi2_pullback' : sym === 'QQQ' ? 'macd_cross' : 'four_checks'), why: [], record: null };
@@ -63,6 +63,7 @@
     var readDay = (pl && pl.day) || (ta && ta.read && ta.read.day) || null;
     m.readDay = readDay;
     m.nextClose = readDay && pp ? pp.nextSession(readDay) : null;
+    if (bt && bt.pooled && m.rule === 'four_checks') m.bt = { n: bt.names ? Object.keys(bt.names).filter(function (k) { return k !== 'SPY' && k !== 'QQQ'; }).length : null, pooled: bt.pooled.late, mine: bt.names && bt.names[sym] ? bt.names[sym].late : null, early: bt.pooled.early, split: bt.split };
     if (rec && rec.summary) m.record = { all: rec.summary.all, mine: rec.summary.bySym && rec.summary.bySym[sym] || null, startedOn: rec.startedOn };
 
     // ---- SPY and QQQ: the Daily Chart Pick, word for word ----
@@ -131,7 +132,7 @@
     m.headline = (started ? 'Play: ' : 'Buy ') + sym + ' $' + k.strike + ' ' + pl.side + ', expiring ' + day(k.exp);
     m.whyContract = (k.nearest ? 'The strike nearest the price' : 'Near the price (the nearest strike was too thin)') + '; ' + day(k.exp) + ' is the first expiry with at least 2 trading days to spare after the last hold day, so the fastest time decay is avoided; '
       + k.oi.toLocaleString('en-US') + ' open and ' + k.volume.toLocaleString('en-US') + ' traded today, spread $' + f2(k.spread) + ' (' + Math.round(k.spreadPct) + '% of the mid).';
-    m.planner = { side: pl.side, strike: k.strike, expiry: k.exp, lastDay: lastDay, stop: m.stop, target: m.target, signalDay: pl.day, inTrade: !!entry, label: 'the ' + sym + ' play card (paper, untested rule)' };
+    m.planner = { side: pl.side, strike: k.strike, expiry: k.exp, lastDay: lastDay, stop: m.stop, target: m.target, signalDay: pl.day, inTrade: !!entry, label: 'the ' + sym + ' play card (paper practice; the rule lost money in its back-test)' };
     return finish(m, nowMs);
   }
   function finish(m, nowMs) {
@@ -159,7 +160,7 @@
 
   function html(m) {
     var h = '<div class="card pv-card pc-card pc-' + m.kind + '" id="pvPlay"><div class="pv-head"><div class="card-title">🎯 The play</div><span class="pv-src">'
-      + (m.tested ? 'Same as the Pick page · paper only' : 'Untested rule · paper only') + '</span></div>';
+      + (m.pickPage ? 'Same as the Pick page · paper only' : m.bt ? 'Back-tested: no edge · paper only' : 'Untested rule · paper only') + '</span></div>';
     h += '<div class="pc-head">' + esc(m.headline) + '</div>';
     if (m.kind === 'play' || m.kind === 'hold') {
       var k = m.contract || {};
@@ -193,12 +194,19 @@
     }
     // Record and honesty
     var r = m.record, mine = r && r.mine, all = r && r.all;
+    if (m.bt && m.bt.pooled && m.bt.pooled.plays) {
+      var b = m.bt.pooled, mb = m.bt.mine;
+      h += '<div class="pc-rec pc-bt"><b>What the back-test says:</b> since 2019 this rule made ' + b.plays.toLocaleString('en-US') + ' plays across ' + (m.bt.n || 'all the') + ' names. Its exit went the right way ' + Math.round(b.dirRight) + '% of the time, and the option lost ' + Math.abs(b.avgOpt).toFixed(1) + '% of what it cost per play on average after costs (2004 to 2018: ' + (m.bt.early.avgOpt >= 0 ? '+' : '−') + Math.abs(m.bt.early.avgOpt).toFixed(1) + '%).'
+        + (mb && mb.plays ? ' ' + esc(m.sym) + ' alone: ' + mb.plays + ' plays, ' + (mb.avgOpt >= 0 ? '+' : '−') + Math.abs(mb.avgOpt).toFixed(1) + '% a play' + (mb.avgOpt > 0 ? ', which one name’s history can show by luck' : '') + '.' : '')
+        + ' So this card shows what the rule would do, for practice on paper, not a trade to make with money.</div>';
+    }
     if (!m.tested) h += '<div class="pc-rec"><b>Paper record of this rule</b> (all names except SPY and QQQ' + (r && r.startedOn ? ', since ' + day(r.startedOn) : '') + '): '
       + (all && all.graded ? all.wins + ' wins, ' + all.losses + ' losses, ' + (all.paper >= 0 ? '+' : '−') + '$' + Math.abs(all.paper).toLocaleString('en-US') + ' estimated on paper' : 'nothing graded yet')
       + (mine && (mine.graded || mine.open) ? '. ' + esc(m.sym) + ': ' + mine.wins + ' wins, ' + mine.losses + ' losses' + (mine.open ? ', 1 open' : '') : '')
       + '. Grades wait for 30 plays before meaning anything.</div>';
     h += '<div class="pc-foot">' + (m.tested
       ? 'Paper practice only. ' + esc(m.ruleName.charAt(0).toUpperCase() + m.ruleName.slice(1)) + ' was back-tested and showed no proven edge after costs. Not advice; this site never places a trade.'
+      : m.bt ? 'Paper practice only. Back-test option results are Black-Scholes estimates using each name’s 20-day realized volatility (past implied volatility is not available for single names), not fills. Not advice; this site never places a trade.'
       : 'Paper practice only. The four-check rule has not been back-tested on ' + esc(m.sym) + ' or any other name; a similar trend rule lost money on SPY and QQQ after costs. Option results on paper are Black-Scholes estimates, not fills. Not advice; this site never places a trade.') + '</div></div>';
     return h;
   }
@@ -215,7 +223,7 @@
     }
     if (!pl) return null;
     if (!pl.side) return 'Pro play: no trade, wait. The four checks don\u2019t agree.';
-    return 'Pro play: ' + an(sym) + sym + ' ' + pl.side + ' (paper, untested rule). Contract, levels and last day in Pro.';
+    return 'Pro play: ' + an(sym) + sym + ' ' + pl.side + ' on paper (the rule lost money in its back-test). Contract, levels and last day in Pro.';
   }
 
   var api = { model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };

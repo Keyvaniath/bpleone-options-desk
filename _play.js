@@ -6,7 +6,7 @@
    SPY and QQQ keep the Daily Chart Pick's own rules (js/pick-plan.js) so the two pages never disagree.
    nextClose() works out which next closes would turn each rule into a call or a put, from the same indicator math
    as _ta_pick.js (EMA, simple averages, Wilder RSI, MACD 12/26/9), so the card can say "a close between $A and $B".
-   Untested: the four-check rule has not been back-tested (a similar rule lost money on SPY and QQQ after costs).
+   Back-test (12/22, _play_backtest.js -> data/play-backtest.json): it lost money across 42 names, 2004-2018 and 2019 on.
    Information only, not advice; the site never places a trade. */
 const P = require('./_ta_pick.js');
 
