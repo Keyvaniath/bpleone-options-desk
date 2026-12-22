@@ -12,6 +12,8 @@
   function int(n) { return n == null || !isFinite(n) ? '—' : Math.round(n).toLocaleString('en-US'); }
   function when(ms) { if (!ms) return ''; try { return new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; } catch (e) { return ''; } }
   function dayStr(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
+  // A mid can have three decimals (bid and ask in cents, halved); show them so the sum in the working adds up exactly.
+  function fm(x) { if (x == null || !isFinite(x)) return '—'; var t = Number(x).toFixed(3); return /0$/.test(t) ? Number(x).toFixed(2) : t; }
   function r2(x) { return x == null || !isFinite(x) ? null : Math.round(x * 100) / 100; }
 
   // ---------- public pages for the same data ----------
@@ -38,7 +40,7 @@
     net: function (fl) { var t = fl ? fl.callDollar + fl.putDollar : 0; return t > 0 ? Math.round((fl.callDollar - fl.putDollar) / t * 1000) / 1000 : null; },
     flip: function (fw) { if (!fw) return null; var s0 = fw.below[0], g0 = fw.below[1], s1 = fw.above[0], g1 = fw.above[1]; return g1 === g0 ? s0 : r2(s0 + (0 - g0) * (s1 - s0) / (g1 - g0)); },
     walls: function (byStrike) { var cw = null, pw = null, c = 0, p = 0; (byStrike || []).forEach(function (r) { if (r[1] > c) { c = r[1]; cw = r[0]; } if (r[1] < p) { p = r[1]; pw = r[0]; } }); return { callWall: cw, putWall: pw, callG: c, putG: p }; },
-    ivRv: function (iv30, rv) { return iv30 > 0 && rv > 0 ? Math.round(iv30 * 100 / rv * 100) / 100 : null; }
+    ivRv: function (iv30, rv) { return iv30 > 0 && rv > 0 ? Math.round(iv30 / rv * 100) / 100 : null; }   // both as fractions, as the tile (pro-options volRead)
   };
 
   // ---------- explanations ----------
@@ -137,33 +139,33 @@
         meaning: 'What the at-the-money straddle costs: the size of move options are priced for by that expiry. About two times in three the close lands inside it, if the pricing is right.',
         flip: 'It grows when options get more expensive (more fear) and shrinks as the expiry nears.',
         formula: 'Expected move = at-the-money call mid + at-the-money put mid, for the front expiry. Mid = (bid + ask) ÷ 2.',
-        work: x ? ['$' + w.k + ' call mid ' + f2(w.callMid) + ' (bid ' + f2(w.callBid) + ', ask ' + f2(w.callAsk) + ') + $' + w.k + ' put mid ' + f2(w.putMid) + ' (bid ' + f2(w.putBid) + ', ask ' + f2(w.putAsk) + ') = $' + f2(x.dollars), '$' + f2(x.dollars) + ' ÷ ' + f2(d.det.spot) + ' = ' + pct(x.pct, 2)] : null,
+        work: x ? ['$' + w.k + ' call mid ' + fm(w.callMid) + ' (bid ' + f2(w.callBid) + ', ask ' + f2(w.callAsk) + ') + $' + w.k + ' put mid ' + fm(w.putMid) + ' (bid ' + f2(w.putBid) + ', ask ' + f2(w.putAsk) + ') = $' + fm(w.callMid + w.putMid) + (fm(w.callMid + w.putMid) !== f2(x.dollars) ? ', rounded to $' + f2(x.dollars) : ''), '$' + f2(x.dollars) + ' ÷ ' + f2(d.det.spot) + ' = ' + pct(x.pct, 2)] : null,
         sources: [SRC.chain(d.sym, d.det.front), SRC.desk('data/snap/options-flow.json')], asOfMs: d.updatedAt, lesson: ['learn.html#l5', 'Lesson 5 · How much it swings'] };
     },
     pxIv30: function (d) {
       var w = d.det.work && d.det.work.iv30, x = W.iv30(w);
-      return { title: '30-day implied volatility', value: pct(d.det.iv30 * 100), kind: 'quote',
+      return { title: '30-day implied volatility', value: pct(d.det.iv30 * 100), kind: 'calc',
         compare: 'The front expiry\u2019s IV, ' + pct(d.det.frontIV * 100) + '.', meaning: 'The yearly swing option prices imply. ' + pct(d.det.iv30 * 100) + ' a year is about ±' + pct(d.det.iv30 * 100 / Math.sqrt(252), 2) + ' on a normal day.',
         flip: 'Rises when traders pay up for protection, falls when they relax.',
         formula: 'IV 30 = the average implied volatility of the at-the-money call and put on the expiry closest to 30 days out. The IV of each contract is quoted with the chain.',
-        work: x != null ? ['Expiry ' + dayStr(w.exp) + ' (' + w.dte + ' days), $' + w.k + ' strike: (' + w.ivs.map(function (v) { return pct(v * 100); }).join(' + ') + ') ÷ ' + w.ivs.length + ' = ' + pct(x * 100)] : null,
+        work: x != null ? ['Expiry ' + dayStr(w.exp) + ' (' + w.dte + ' days), $' + w.k + ' strike: (' + w.ivs.map(function (v) { return pct(v * 100, 2); }).join(' + ') + ') ÷ ' + w.ivs.length + ' = ' + pct(x * 100)] : null,
         sources: [SRC.chain(d.sym, w ? w.exp : null), SRC.desk('data/snap/options-flow.json')], asOfMs: d.updatedAt, lesson: ['learn.html#l5', 'Lesson 5 · How much it swings'] };
     },
     pxIvRv: function (d) {
       var x = W.ivRv(d.det.iv30, d.rv);
       return { title: 'IV vs real moves', value: x == null ? '—' : x.toFixed(2) + '×', kind: 'calc',
-        compare: 'IV ' + pct(d.det.iv30 * 100) + ' against the last 20 days\u2019 actual swings, ' + pct(d.rv) + '.',
+        compare: 'IV ' + pct(d.det.iv30 * 100) + ' against the last 20 days\u2019 actual swings, ' + pct(d.rv * 100) + '.',
         meaning: x == null ? 'Needs the daily chart read.' : x >= 1.25 ? 'Options price bigger swings than the last 20 days had: options look expensive.' : x <= 0.85 ? 'Options price smaller swings than the last 20 days had: options look cheap.' : 'Options price about the swings the last 20 days had.',
         flip: 'Above 1.25 reads expensive, below 0.85 reads cheap.', formula: 'IV ÷ real = 30-day IV ÷ the 20-day realized volatility (the standard deviation of 20 daily log returns × √252).',
-        work: x == null ? null : [pct(d.det.iv30 * 100) + ' ÷ ' + pct(d.rv) + ' = ' + x.toFixed(2) + '×'],
+        work: x == null ? null : [pct(d.det.iv30 * 100) + ' ÷ ' + pct(d.rv * 100) + ' = ' + x.toFixed(2) + '×'],
         sources: [SRC.chain(d.sym), SRC.bars(d.sym)], asOfMs: d.updatedAt, lesson: ['learn.html#l5', 'Lesson 5 · How much it swings'] };
     },
     pxIvRank: function (d) {
       var r = d.rank;
       return { title: 'IV rank', value: r && r.ready ? Math.round(r.rank) + ' (percentile ' + Math.round(r.pct) + ')' : 'building: ' + (r ? r.days || 0 : 0) + ' of 20 days', kind: 'calc',
-        compare: 'This name\u2019s own 30-day IV over the days the desk has saved.', meaning: 'Where today\u2019s IV sits in its own range: 0 is the lowest seen, 100 the highest.',
+        compare: 'This name\u2019s own 30-day IV over the days the desk has saved (up to a year).', meaning: 'Where today\u2019s IV sits in its own range: 0 is the lowest seen, 100 the highest.',
         flip: 'Shows once 20 days of IV are saved.', formula: 'IV rank = (IV today − lowest IV) ÷ (highest IV − lowest IV) × 100, over the saved days. Percentile = the share of saved days with lower IV.',
-        work: r && r.ready && r.min != null ? ['(' + pct(d.det.iv30 * 100) + ' − ' + pct(r.min * 100) + ') ÷ (' + pct(r.max * 100) + ' − ' + pct(r.min * 100) + ') × 100 = ' + Math.round(r.rank)] : null,
+        work: r && r.lo != null ? (r.ready ? ['(' + pct(r.iv * 100) + ' − ' + pct(r.lo * 100) + ') ÷ (' + pct(r.hi * 100) + ' − ' + pct(r.lo * 100) + ') × 100 = ' + Math.round(r.rank)] : ['So far: ' + r.days + ' saved days, IV from ' + pct(r.lo * 100) + ' to ' + pct(r.hi * 100) + ', today ' + pct(r.iv * 100) + '. The rank shows at 20 days.']) : null,
         sources: [SRC.chain(d.sym), SRC.desk('data/snap/iv-history.json')], asOfMs: d.updatedAt, lesson: ['learn.html#l5', 'Lesson 5 · How much it swings'] };
     },
     pxMaxPain: function (d) {
@@ -215,7 +217,7 @@
       return { title: 'Gamma flip', value: '$' + f2(g.flip), kind: 'model', compare: 'The price, ' + f2(d.det.spot) + ' (' + pct((g.flip / d.det.spot - 1) * 100, 2) + ' away).',
         meaning: 'The price where estimated dealer gamma changes sign. Above it, hedging tends to damp moves; below it, to add to them.',
         flip: 'Recomputed with each snapshot as open interest and prices change.',
-        formula: 'Model estimate. Total dealer gamma is recomputed at prices from −12% to +12% in 0.5% steps; the flip is where it crosses zero (straight line between the two steps either side).',
+        formula: 'Model estimate, assuming dealers own the calls and are short the puts (as for dealer gamma). Total dealer gamma is recomputed at prices from −12% to +12% in 0.5% steps; the flip is where it crosses zero (straight line between the two steps either side).',
         work: x != null ? ['At $' + f2(g.flipWork.below[0]) + ' gamma is ' + money(g.flipWork.below[1]) + '; at $' + f2(g.flipWork.above[0]) + ' it is ' + money(g.flipWork.above[1]) + '.', 'Zero crossing: ' + f2(g.flipWork.below[0]) + ' + (0 − ' + money(g.flipWork.below[1]) + ') × (' + f2(g.flipWork.above[0]) + ' − ' + f2(g.flipWork.below[0]) + ') ÷ (' + money(g.flipWork.above[1]) + ' − ' + money(g.flipWork.below[1]) + ') = $' + f2(x)] : null,
         sources: [SRC.chain(d.sym), SRC.desk('data/snap/options-flow.json')], asOfMs: d.updatedAt, lesson: ['learn.html#l7', 'Lesson 7 · Putting it together'] };
     },
@@ -231,9 +233,9 @@
     // Pick page and Practice
     pkLevel: function (d) {
       return { title: (d.which === 'stop' ? 'Stop' : 'Target') + ' for the ' + d.sym + ' ' + d.side, value: '$' + f2(d.level), kind: 'calc',
-        compare: 'The actual open ' + f2(d.base) + (d.price ? ' and the latest price ' + f2(d.price) : '') + '.',
+        compare: 'The starting price, ' + (d.basis || 'the actual open') + ', ' + f2(d.base) + (d.price ? ', and the latest price ' + f2(d.price) : '') + '.',
         meaning: d.which === 'stop' ? 'Where the rule sells at a loss.' : 'Where the rule takes the win.', flip: 'Touched once during a session, it stays touched for that pick.',
-        formula: (d.which === 'stop' ? 'Stop' : 'Target') + ' = open ' + (d.side === 'call' ? (d.which === 'stop' ? '−' : '+') : (d.which === 'stop' ? '+' : '−')) + ' ' + d.mult + ' × ATR, with the ATR from the signal day. These are ' + d.sym + '\u2019s own prices, not the option\u2019s.',
+        formula: (d.which === 'stop' ? 'Stop' : 'Target') + ' = ' + (d.basis || 'the actual open') + ' ' + (d.side === 'call' ? (d.which === 'stop' ? '−' : '+') : (d.which === 'stop' ? '+' : '−')) + ' ' + d.mult + ' × ATR (14 days, from the signal day). Until the open is in, the levels use ' + 'the last close or the premarket price and move to the actual open once it is. These are ' + d.sym + '\u2019s own prices, not the option\u2019s.',
         work: [f2(d.base) + ' ' + (d.side === 'call' ? (d.which === 'stop' ? '−' : '+') : (d.which === 'stop' ? '+' : '−')) + ' ' + d.mult + ' × ' + f2(d.atr) + ' = ' + f2(d.level)],
         sources: [SRC.bars(d.sym), SRC.desk('data/snap/ta-pick.json')], lesson: ['learn.html#l8', 'Lesson 8 · Risk: stops and size'] };
     },
@@ -254,7 +256,7 @@
     var inList = (g.byStrike || []).filter(function (r) { return r[0] === k; })[0];
     return { title: (side === 'call' ? 'Call' : 'Put') + ' wall', value: '$' + k, kind: 'model', compare: 'The price, ' + f2(d.det.spot) + ' (' + pct((k / d.det.spot - 1) * 100, 1) + ' away).',
       meaning: side === 'call' ? 'The strike with the most positive estimated dealer gamma: hedging there tends to slow rises.' : 'The strike with the most negative estimated dealer gamma: hedging there tends to speed up falls.',
-      flip: 'Moves as open interest shifts between strikes.', formula: 'Model estimate. Dealer gamma is added up strike by strike (same method as the dealer gamma tile); the ' + side + ' wall is the strike with the ' + (side === 'call' ? 'largest positive' : 'most negative') + ' total.',
+      flip: 'Moves as open interest shifts between strikes.', formula: 'Model estimate. Dealer gamma is added up strike by strike (same method as the dealer gamma tile, assuming dealers own the calls and are short the puts); the ' + side + ' wall is the strike with the ' + (side === 'call' ? 'largest positive' : 'most negative') + ' total.',
       work: inList ? ['$' + k + ': ' + money(inList[1]) + ' per 1% move, the ' + (side === 'call' ? 'largest' : 'most negative') + ' of ' + (g.byStrike || []).length + ' strikes shown near the price.'] : ['$' + k + ' is outside the strikes stored near the price, so its total is not shown here.'],
       sources: [SRC.chain(d.sym), SRC.desk('data/snap/options-flow.json')], asOfMs: d.updatedAt, lesson: ['learn.html#l6', 'Lesson 6 · Support and resistance'] };
   }
@@ -281,8 +283,14 @@
   }
 
   // ---------- panel ----------
-  var REG = [], panel = null, lastFocus = null;
-  function attr(key, data) { REG.push({ key: key, data: data }); return ' data-xp="' + (REG.length - 1) + '" tabindex="0" role="button" aria-haspopup="dialog"'; }
+  // REG holds what each tappable number opens. A page that repaints often passes a stable id (e.g. 'pick-stop') so the
+  // entry is replaced instead of piling up; without one, numbered ids are used.
+  var REG = {}, SEQ = 0, panel = null, lastFocus = null;
+  function attr(key, data, id) {
+    var k = id ? 'k-' + String(id).replace(/[^\w-]/g, '') : 'n' + (++SEQ);
+    REG[k] = { key: key, data: data };
+    return ' data-xp="' + k + '" tabindex="0" role="button" aria-haspopup="dialog"';
+  }
   function build(key, data) {
     var x = DEF[key] ? DEF[key](data) : null;
     if (!x) return '';
@@ -294,8 +302,10 @@
       + (x.flip ? '<div class="xp-row"><b>What would change it</b><span>' + esc(x.flip) + '</span></div>' : '')
       + (x.chart || '')
       + (x.list && x.list.length ? '<details class="xp-more" open><summary>The contracts (' + x.list.length + ')</summary><ul class="xp-list">' + x.list.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></details>' : '')
-      + '<details class="xp-more"><summary>How it\u2019s worked out</summary>' + (x.formula ? '<p>' + esc(x.formula) + '</p>' : '')
-      + (x.work && x.work.length ? '<div class="xp-work">' + x.work.map(function (w) { return '<div>' + esc(w) + '</div>'; }).join('') + '</div>' : '<p class="xp-dim">The exact inputs for this number are saved from the next options snapshot (market hours); the formula above is what it uses.</p>') + '</details>'
+      + '<div class="xp-how"><b>How it\u2019s worked out</b>'
+      + (x.work && x.work.length ? '<div class="xp-work"><div>' + esc(x.work[x.work.length - 1]) + '</div></div>' : '')
+      + '<details class="xp-more"><summary>' + (x.work && x.work.length ? 'Full working' : 'The formula') + '</summary>' + (x.formula ? '<p>' + esc(x.formula) + '</p>' : '')
+      + (x.work && x.work.length ? '<div class="xp-work">' + x.work.map(function (w) { return '<div>' + esc(w) + '</div>'; }).join('') + '</div>' : '<p class="xp-dim">The exact inputs for this number are saved from the next options snapshot (market hours); the formula above is what it uses.</p>') + '</details></div>'
       + '<div class="xp-src"><b>Source</b>' + (x.sources || []).map(function (s) { return '<div>' + esc(s.name) + (s.url ? ' · <a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.label) + ' ↗</a>' : '') + '</div>'; }).join('') + (asOf ? '<div class="xp-dim">Data as of ' + esc(asOf) + '.</div>' : '') + '</div>'
       + (x.lesson ? '<div class="xp-lesson"><a href="' + esc(x.lesson[0]) + '">' + esc(x.lesson[1]) + ' →</a></div>' : '')
       + '<div class="xp-dim xp-foot">Information only, not advice.</div>';
@@ -330,13 +340,13 @@
     document.addEventListener('click', function (e) {
       var t = e.target && e.target.closest ? e.target.closest('[data-xp]') : null;
       if (!t || (e.target.closest('a') && e.target.closest('a') !== t)) return;
-      var r = REG[+t.getAttribute('data-xp')]; if (!r) return;
+      var r = REG[t.getAttribute('data-xp')]; if (!r) return;
       e.preventDefault(); open(r.key, r.data);
     });
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       var t = e.target && e.target.getAttribute && e.target.getAttribute('data-xp') != null ? e.target : null; if (!t) return;
-      var r = REG[+t.getAttribute('data-xp')]; if (!r) return;
+      var r = REG[t.getAttribute('data-xp')]; if (!r) return;
       e.preventDefault(); open(r.key, r.data);
     });
   }
@@ -362,7 +372,23 @@
     return { sym: sym, det: det, fl: fl, rank: rk, rv: rv, unusual: un, updatedAt: flow.updatedAt };
   }
 
-  var api = { attr: attr, open: open, close: close, build: build, DEF: DEF, W: W, SRC: SRC, taData: taData, proData: proData, _reg: REG };
+  // The pick's stop and target, from the same trade object the plan shows (js/pick-plan.js out.trade).
+  function pkData(sym, t, price) {
+    if (!t || t.stop == null || t.base == null) return null;
+    var o = { sym: sym, side: t.side, base: t.base, basis: t.basis, atr: t.atr, price: price || null };
+    return { stop: Object.assign({ which: 'stop', level: t.stop, mult: t.stopAtr }, o), target: Object.assign({ which: 'target', level: t.target, mult: t.targetAtr }, o) };
+  }
+  var RULE_TEXT = {
+    rsi2_pullback: 'SPY rule (RSI 2 pullback): a put when the close is below the 200-day average and the 2-day RSI is above 90; a call when the close is above the 200-day average and the 2-day RSI is below 10. Otherwise no trade.',
+    macd_cross: 'QQQ rule (MACD cross): a call when the MACD histogram turns from zero or below to above zero with the close above the 50-day average; a put when it turns from zero or above to below zero with the close below the 50-day. Otherwise no trade.',
+    trend_stack: 'Trend stack rule: a call when the close is above the 20-day average, the 20-day is above the 50-day, the MACD histogram is positive and RSI 14 is from 50 to 70; a put when all of that points down and RSI 14 is from 30 to 50.'
+  };
+  function pickData(sym, latest, headline, rule) {
+    if (!latest) return null;
+    return { sym: sym, headline: headline || latest.side, reasons: latest.reasons || [], ruleText: RULE_TEXT[rule] || '', day: latest.day };
+  }
+
+  var api = { fm: fm, attr: attr, pkData: pkData, pickData: pickData, RULE_TEXT: RULE_TEXT, open: open, close: close, build: build, DEF: DEF, W: W, SRC: SRC, taData: taData, proData: proData, _reg: REG };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.Explain = api;
 })();

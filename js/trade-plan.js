@@ -105,13 +105,14 @@
       out.push({ exp: exp, calDays: cd, tradingDays: td, halfDay: HALF_DAYS.indexOf(exp) >= 0, today: exp === etParts(nowMs).date,
         movePct: a && a.move ? r2(a.move / spot * 100) : null, moveDollars: a && a.move ? r2(a.move) : null,
         decayUsd: dec == null ? null : Math.round(dec), atmCallAsk: a && a.call ? (a.call.ask || a.call.mid) : null, atmPutAsk: a && a.put ? (a.put.ask || a.put.mid) : null,
-        fit: holdDays ? (spare >= 3 ? 'room' : spare >= 1 ? 'tight' : 'short') : null, spare: spare });
+        fit: holdDays ? (spare >= 3 ? 'room' : spare >= 1 ? 'tight' : spare === 0 ? 'exact' : 'short') : null, spare: spare });
     });
     return out;
   }
   function fitWords(row, holdDays) {
     if (!holdDays) return '';
     if (row.fit === 'short') return 'Ends before your ' + holdDays + '-day hold is over';
+    if (row.fit === 'exact') return 'Ends on the last day of your ' + holdDays + '-day hold: no days to spare, and time decay is fastest at the end';
     if (row.fit === 'tight') return 'Only ' + row.spare + ' trading day' + (row.spare === 1 ? '' : 's') + ' to spare: time decay is fastest at the end';
     return row.spare + ' trading days to spare';
   }

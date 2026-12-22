@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
 <link rel="stylesheet" href="css/style.css?v=v248">
-<link rel="stylesheet" href="css/coach.css?v=5">
+<link rel="stylesheet" href="css/coach.css?v=6">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
 <style>
@@ -146,9 +146,10 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/pick-open.js?v=1"></script>
-<script src="js/pick-plan.js?v=4"></script>
+<script src="js/pick-plan.js?v=5"></script>
 <script src="js/pick-score.js?v=1"></script>
 <script src="js/share-pick.js?v=1"></script>
+<script src="js/explain.js?v=1"></script>
 <script>
 buildNav('ta-pick');
 
@@ -176,14 +177,24 @@ function getLive() { return window.PickPlan ? PickPlan.fetchLive(W, ['SPY', 'QQQ
 
 // Live sell signal box + optional alert (sound and browser notice, only while this page is open).
 const ST_CLASS = { hold: 'ls-hold', sell_stop: 'ls-sell', sell_target: 'ls-win', sell_today: 'ls-today', unknown: 'ls-unk', closed: 'ls-closed' };
-function statusBox(sym, x) {
+// Tap-to-explain (js/explain.js): the stop, target, price and paper dollars open a panel with the working.
+const XA = (k, d, id) => (window.Explain && d) ? Explain.attr(k, d, id) : '';
+function pickWork(p) {
+  if (p.estPremIn == null || p.estPremOut == null) return null;
+  return ['Option estimate in ' + n2(p.estPremIn) + ', out ' + n2(p.estPremOut) + ' (Black-Scholes at the entry and the exit).',
+    '(' + n2(p.estPremOut) + ' − ' + n2(p.estPremIn) + ') ÷ ' + n2(p.estPremIn) + ' − 3% cost = ' + pct(p.optPct),
+    '(' + n2(p.estPremOut) + ' − ' + n2(p.estPremIn) + ' − 3% × ' + n2(p.estPremIn) + ') × 100 ≈ ' + usd(p.usdPerContract) + ' for one contract'];
+}
+function statusBox(sym, x, trade) {
   if (!x) return '';
+  const PK = window.Explain ? Explain.pkData(sym, trade, x.price) : null;
   let h = '<div class="tp-live ' + (ST_CLASS[x.state] || '') + '"><div class="tp-live-label">' + esc(x.label) + '</div><div class="tp-live-say">' + esc(x.say) + '</div>';
   if (x.state !== 'closed') {
     h += '<div class="tp-live-grid">'
-      + '<div><span>' + esc(sym) + ' now</span><b>' + (x.price ? n2(x.price) : '—') + '</b><span>' + (x.priceTs ? (x.realtime ? etTimeSec(x.priceTs) + ', ' + x.ageSec + ' s old' : etTime(x.priceTs) + ', ' + x.ageMin + ' min old') : 'no price') + '</span></div>'
-      + (x.stop != null ? '<div><span>Stop (sell at a loss)</span><b>' + n2(x.stop) + '</b><span>' + (x.toStop != null ? n2(x.toStop) + ' away (' + x.toStopPct.toFixed(2) + '%)' : '') + '</span></div>'
-        + '<div><span>Target (take the win)</span><b>' + n2(x.target) + '</b><span>' + (x.toTarget != null ? n2(x.toTarget) + ' away (' + x.toTargetPct.toFixed(2) + '%)' : '') + '</span></div>' : '')
+      + '<div class="xp-b"' + (x.price ? XA('col', { title: sym + ' price now', value: '$' + n2(x.price), kind: 'quote', compare: x.stop != null ? 'The stop ' + n2(x.stop) + ' and the target ' + n2(x.target) + '.' : '', meaning: x.realtime ? 'The last trade from your private real-time feed (Alpaca, IEX exchange only).' : 'The latest delayed trade price; the real move may already have happened.', formula: 'Quoted as is. Distance to a level = |level − price|, and ÷ price for the percent.', work: x.toStop != null ? ['|' + n2(x.stop) + ' − ' + n2(x.price) + '| = ' + n2(x.toStop) + ' to the stop (' + x.toStopPct.toFixed(2) + '%)', '|' + n2(x.target) + ' − ' + n2(x.price) + '| = ' + n2(x.toTarget) + ' to the target (' + x.toTargetPct.toFixed(2) + '%)'] : null,
+        sources: [x.realtime ? { name: 'Alpaca market data, IEX feed, through your private worker route (owner only)', url: null, label: '' } : Explain.SRC.quote(sym)], asOfMs: x.priceTs, lesson: ['learn.html#l8', 'Lesson 8 · Risk: stops and size'] }, 'pk-px-' + sym) : '') + '><span>' + esc(sym) + ' now</span><b>' + (x.price ? n2(x.price) : '—') + '</b><span>' + (x.priceTs ? (x.realtime ? etTimeSec(x.priceTs) + ', ' + x.ageSec + ' s old' : etTime(x.priceTs) + ', ' + x.ageMin + ' min old') : 'no price') + '</span></div>'
+      + (x.stop != null ? '<div class="xp-b"' + XA('pkLevel', PK && PK.stop, 'pk-stop-' + sym) + '><span>Stop (sell at a loss)</span><b>' + n2(x.stop) + '</b><span>' + (x.toStop != null ? n2(x.toStop) + ' away (' + x.toStopPct.toFixed(2) + '%)' : '') + '</span></div>'
+        + '<div class="xp-b"' + XA('pkLevel', PK && PK.target, 'pk-target-' + sym) + '><span>Target (take the win)</span><b>' + n2(x.target) + '</b><span>' + (x.toTarget != null ? n2(x.toTarget) + ' away (' + x.toTargetPct.toFixed(2) + '%)' : '') + '</span></div>' : '')
       + '</div><div class="tp-live-note">' + (x.realtime ? 'Live price from your private feed, updated every 2 seconds. Free live prices come from one exchange (IEX), so they can differ a little from the full market; option prices are still estimates.' : 'Prices here are delayed up to about 15 minutes, so the real move may already have happened.') + ' Check ' + esc(sym) + ' on your broker before you act.</div>';
   }
   return h + '</div>';
@@ -242,8 +253,8 @@ function paintPick(sym, st) {
   const p = (st.plan && st.plan[sym]) || {};
   const kicker = r.phase === 'pre' ? 'Before the open · final call' : r.phase === 'open' ? 'Market open · what to do now' : 'Market closed · plan for the next session';
   noticeChange(sym, r.status);
-  let h = statusBox(sym, r.status) + '<div class="tp-now k-' + r.kind + ' s-' + esc(side) + '"><div class="tp-kicker">' + kicker + '</div>'
-    + '<div class="tp-head">' + esc(r.headline) + '</div>'
+  let h = statusBox(sym, r.status, r.trade) + '<div class="tp-now k-' + r.kind + ' s-' + esc(side) + '"><div class="tp-kicker">' + kicker + '</div>'
+    + '<div class="tp-head"><span' + XA('pick', window.Explain ? Explain.pickData(sym, r0, r.headline, p.rule) : null, 'pk-head-' + sym) + '>' + esc(r.headline) + '</span></div>'
     + r.lines.map(x => '<p class="tp-line">' + esc(x) + '</p>').join('');
   if (r.note) h += '<div class="tp-note">' + esc(r.note) + '</div>';
   if (r.steps.length) h += '<ol class="tp-steps">' + r.steps.map(x => '<li><b>' + esc(x.k) + ':</b> ' + esc(x.v) + '</li>').join('') + '</ol>';
@@ -285,7 +296,7 @@ function paintScore(st) {
     ? '<b>Score so far:</b> ' + a.wins + ' win' + (a.wins === 1 ? '' : 's') + ', ' + a.losses + ' loss' + (a.losses === 1 ? '' : 'es') + ' · ' + usd(a.usd) + ' on paper (one contract a pick, estimated) · <a href="#scoreboard">Scoreboard</a>'
     : '<b>Score so far:</b> nothing graded yet. ' + dueText(sc) + ' <a href="#scoreboard">Scoreboard</a>');
   const row = (lbl, x) => '<tr><td>' + lbl + '</td><td>' + x.graded + '</td><td>' + x.wins + '</td><td>' + x.losses + '</td><td>' + (x.winRate == null ? '—' : x.winRate + '%') + '</td><td class="' + (x.usd > 0 ? 'c-call' : x.usd < 0 ? 'c-put' : '') + '">' + usd(x.graded ? x.usd : null) + '</td><td>' + x.open + '</td></tr>';
-  set('scoreBody', '<div class="tp-big"><div><b>' + a.wins + '</b><span>wins</span></div><div><b>' + a.losses + '</b><span>losses</span></div><div><b>' + (a.winRate == null ? '—' : a.winRate + '%') + '</b><span>win rate</span></div><div><b class="' + (a.usd > 0 ? 'c-call' : a.usd < 0 ? 'c-put' : '') + '">' + usd(a.graded ? a.usd : null) + '</b><span>paper $, 1 contract a pick</span></div></div>'
+  set('scoreBody', '<div class="tp-big"><div><b>' + a.wins + '</b><span>wins</span></div><div><b>' + a.losses + '</b><span>losses</span></div><div><b>' + (a.winRate == null ? '—' : a.winRate + '%') + '</b><span>win rate</span></div><div class="xp-b"' + XA('pkScore', { value: a.graded ? usd(a.usd) + ' over ' + a.graded + ' graded pick' + (a.graded === 1 ? '' : 's') : 'Nothing graded yet', work: a.graded ? (st.picks || []).filter(p => p.status === 'done').map(p => p.sym + ' ' + p.side + ' from ' + p.day + ': ' + usd(p.usdPerContract)).concat(['Total = ' + usd(a.usd)]) : null }, 'score-usd') + '><b class="' + (a.usd > 0 ? 'c-call' : a.usd < 0 ? 'c-put' : '') + '">' + usd(a.graded ? a.usd : null) + '</b><span>paper $, 1 contract a pick</span></div></div>'
     + '<div class="tp-scroll"><table class="tp-table"><tr><th>Name</th><th>Graded</th><th>Wins</th><th>Losses</th><th>Win rate</th><th>Paper $ (est.)</th><th>Open</th></tr>' + row('All', a) + row('SPY', sc.SPY) + row('QQQ', sc.QQQ) + '</table></div>'
     + '<div class="tp-sub" style="margin-top:8px;white-space:normal;line-height:1.6;">' + (sc.counting ? 'STILL COUNTING: the verdict waits for ' + sc.minGraded + ' graded picks, so a short streak either way proves nothing. ' : '') + dueText(sc)
     + ' A win means the estimated option result was above zero after a 3% trading cost. Dollars are paper estimates for one contract (100 shares) priced with Black-Scholes, not real fills. Graded automatically after each close; the rule itself never changes.</div>');
@@ -311,7 +322,7 @@ function paintRecord(st) {
   set('recordTable', '<tr><th>Signal day</th><th>Name</th><th>Side</th><th>Entry</th><th>Exit</th><th>How it ended</th><th>SPY/QQQ move</th><th>Option est.</th><th>Paper $</th><th>Result</th></tr>'
     + rows.map(p => '<tr><td>' + esc(p.day) + '</td><td>' + esc(p.sym) + '</td><td class="' + (p.side === 'call' ? 'c-call' : 'c-put') + '">' + esc(p.side.toUpperCase()) + '</td>'
       + (p.status === 'done'
-        ? '<td>' + esc(p.entryDay || '') + ' ' + n2(p.entry) + '</td><td>' + esc(p.exitDay || '') + ' ' + n2(p.exit) + '</td><td>' + esc(HOW[p.how] || p.how) + '</td><td>' + pct(p.underPct, 2) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '">' + pct(p.optPct) + '</td><td>' + usd(p.usdPerContract) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '"><b>' + (p.optPct > 0 ? 'WIN' : 'LOSS') + '</b></td>'
+        ? '<td>' + esc(p.entryDay || '') + ' ' + n2(p.entry) + '</td><td>' + esc(p.exitDay || '') + ' ' + n2(p.exit) + '</td><td>' + esc(HOW[p.how] || p.how) + '</td><td>' + pct(p.underPct, 2) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '">' + pct(p.optPct) + '</td><td' + XA('pkScore', { value: usd(p.usdPerContract) + ' (' + pct(p.optPct) + ')', work: pickWork(p) }, 'rec-' + p.sym + '-' + p.day) + '>' + usd(p.usdPerContract) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '"><b>' + (p.optPct > 0 ? 'WIN' : 'LOSS') + '</b></td>'
         : '<td colspan="7" class="tp-sub" style="white-space:normal;min-width:220px;line-height:1.5;">' + openNote(p, st) + '</td>') + '</tr>').join(''));
 }
 

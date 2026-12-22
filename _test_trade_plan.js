@@ -58,6 +58,10 @@ const ch = { updatedAt: raw.updatedAt, spot: raw.spot, contracts: raw.rows.map(r
 ch.expirations = [...new Set(ch.contracts.map(c => c.expiration))].sort();
 const rows = T.expiryRows(ch, ch.spot, 3, now, 70);
 t('expiry table: today\u2019s expiry is too short for a 3-day hold', rows[0].exp === '2026-12-22' && rows[0].tradingDays === 1 && rows[0].fit === 'short');
+const ex = rows.find(r => r.tradingDays === 3);
+t('expiry table: an expiry with exactly the hold\u2019s trading days is "exact", not "short"', ex && ex.spare === 0 && ex.fit === 'exact');
+t('exact label says it ends on the last day of the hold, not before', /last day of your 3-day hold/.test(T.fitWords(ex, 3)) && !/before/.test(T.fitWords(ex, 3)));
+t('fewer trading days than the hold is still "short"', rows.filter(r => r.tradingDays < 3).every(r => r.fit === 'short'));
 t('expiry table: Dec 24 is marked as a half day', rows.find(r => r.exp === '2026-12-24').halfDay === true);
 t('expiry table: priced move grows with time', rows[rows.length - 1].movePct > rows[0].movePct);
 q = T.quoteFor(ch, '2026-12-28', 731, 'put', now);

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
 <link rel="stylesheet" href="css/style.css?v=v248">
-<link rel="stylesheet" href="css/coach.css?v=5">
+<link rel="stylesheet" href="css/coach.css?v=6">
 <link rel="stylesheet" href="css/tracker.css?v=v248">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
@@ -91,6 +91,7 @@
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/practice.js?v=v248"></script>
+<script src="js/explain.js?v=1"></script>
 <script>
 buildNav('practice');
 const PR_KEY = 'pr_state_v1';
@@ -146,12 +147,24 @@ function preview() {
   G('preview').innerHTML = h;
 }
 
+// Tap-to-explain for the account numbers (js/explain.js), from the same practice state as the tiles.
+function prX(i, label, value, st) {
+  const openV = PS.open.reduce((a, t) => a + (t.value || 0), 0), wins = PS.closed.filter(t => t.pnl > 0);
+  const W = [
+    { formula: 'Account value = cash + what the open practice trades are worth now.', work: [money(PS.cash) + ' cash + ' + money(openV) + ' in ' + PS.open.length + ' open trade' + (PS.open.length === 1 ? '' : 's') + ' = ' + money(st.equity)], meaning: 'What the practice account would be worth if everything were sold at the latest prices.' },
+    { formula: 'Cash = the starting $' + PS.start.toLocaleString('en-US') + ' − what was paid for trades + what came back from closed ones.', work: [money(PS.cash)], meaning: 'Money not in a trade.' },
+    { formula: 'Return = account value ÷ the starting amount − 1.', work: [money(st.equity) + ' ÷ ' + money(PS.start) + ' − 1 = ' + value], meaning: 'How the practice account has done since it started.' },
+    { formula: 'Win rate = trades closed with a gain ÷ all closed trades.', work: st.n ? [wins.length + ' ÷ ' + st.n + ' = ' + Math.round(st.winRate * 100) + '%'] : null, meaning: 'How often a closed trade made money. It says nothing alone: a few big losses can outweigh many small wins.' },
+    { formula: 'Average win = total of the winning trades ÷ their number; the same for losses.', work: st.n ? [value] : null, meaning: 'Compare the two: wins need to be big enough to cover the losses.' },
+    { formula: 'Counts of how each closed trade ended: at its target, at its stop, closed by you, or at the option\u2019s expiry.', work: st.n ? [value] : null, meaning: 'Many stops and few targets says the entries or the stops need a look.' }][i] || {};
+  return Object.assign({ label: label, value: value, compare: i === 2 ? 'The starting $' + PS.start.toLocaleString('en-US') + '.' : '' }, W);
+}
 function paint() {
   const st = Practice.stats(PS);
   G('stats').innerHTML = [['Account value', money(st.equity)], ['Cash', money(PS.cash)], ['Return', (st.returnPct >= 0 ? '+' : '') + st.returnPct.toFixed(2) + '%'],
     ['Closed trades', st.n + (st.n ? ' · ' + Math.round(st.winRate * 100) + '% won' : '')], ['Avg win / loss', st.n ? (st.avgWin == null ? '—' : money(st.avgWin)) + ' / ' + (st.avgLoss == null ? '—' : money(st.avgLoss)) : '—'],
     ['How they ended', st.n ? st.byWhy.target + ' target · ' + st.byWhy.stop + ' stop · ' + st.byWhy.you + ' you · ' + st.byWhy.expired + ' expired' : '—']]
-    .map(([k, v]) => '<div class="pr-stat"><span class="tk-sub">' + k + '</span><b>' + v + '</b></div>').join('');
+    .map(([k, v], i) => '<div class="pr-stat xp-b"' + (window.Explain ? Explain.attr('prStat', prX(i, k, v, st), 'pr-' + i) : '') + '><span class="tk-sub">' + k + '</span><b>' + v + '</b></div>').join('');
   const kindTxt = t => t.kind === 'shares' ? (t.dir === 'long' ? 'Bought' : 'Shorted') + ' ' + t.qty : t.qty + '× ' + t.strike + (t.kind === 'call' ? 'C' : 'P');
   G('openT').innerHTML = PS.open.length ? '<tr><th>Name</th><th>Trade</th><th>Entry</th><th>Now</th><th>Stop</th><th>Target</th><th>P&amp;L</th><th></th></tr>' + PS.open.map(t => {
     const pnl = (t.value || t.cost) - t.cost;
