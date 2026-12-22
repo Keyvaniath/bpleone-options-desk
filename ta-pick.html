@@ -113,6 +113,12 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
     <div id="btBody"><div class="tp-empty">Loading…</div></div>
   </div>
 
+  <details class="card mb-24 tp-owner"><summary class="card-title" style="cursor:pointer;">🔑 Private live prices (owner only)</summary>
+    <div class="tp-sub" style="white-space:normal;line-height:1.6;margin-top:8px;">Real-time SPY and QQQ prices from a free Alpaca account, for the account holder only: its data terms do not allow showing it to other people. Enter the access key you set in Cloudflare (not your Alpaca keys). It is saved only in this browser. Everyone else sees the free delayed prices.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><input id="liveKeyIn" type="password" autocomplete="off" placeholder="Access key" style="flex:1;min-width:180px;padding:8px;border:1px solid var(--border);border-radius:6px;"><button class="btn btn-secondary" id="liveKeySave">Save</button><button class="btn btn-secondary" id="liveKeyClear">Clear</button></div>
+    <div class="tp-sub" id="liveKeyState" style="margin-top:6px;"></div>
+  </details>
+
   <div class="card">
     <div class="card-header"><div class="card-title">🧠 The rules</div></div>
     <div style="font-size:13px;color:var(--text-muted);line-height:1.7;" id="rulesText">
@@ -129,7 +135,7 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/pick-open.js?v=1"></script>
-<script src="js/pick-plan.js?v=2"></script>
+<script src="js/pick-plan.js?v=3"></script>
 <script src="js/pick-score.js?v=1"></script>
 <script>
 buildNav('ta-pick');
@@ -152,7 +158,8 @@ let LIVE = {}, LIVE_AT = 0, BT_VERDICT = null;
 function etDay(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); }
 function etTime(ms) { return new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET'; }
 function ago(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
-function getLive() { return window.PickPlan ? PickPlan.fetchLive(W, ['SPY', 'QQQ']) : Promise.resolve({}); }
+function liveKey() { try { return localStorage.getItem('tk_live_key') || ''; } catch (e) { return ''; } }
+function getLive() { return window.PickPlan ? PickPlan.fetchLive(W, ['SPY', 'QQQ'], liveKey()) : Promise.resolve({}); }
 
 // Live sell signal box + optional alert (sound and browser notice, only while this page is open).
 const ST_CLASS = { hold: 'ls-hold', sell_stop: 'ls-sell', sell_target: 'ls-win', sell_today: 'ls-today', unknown: 'ls-unk', closed: 'ls-closed' };
@@ -164,7 +171,7 @@ function statusBox(sym, x) {
       + '<div><span>' + esc(sym) + ' now</span><b>' + (x.price ? n2(x.price) : '—') + '</b><span>' + (x.priceTs ? etTime(x.priceTs) + ', ' + x.ageMin + ' min old' : 'no price') + '</span></div>'
       + (x.stop != null ? '<div><span>Stop (sell at a loss)</span><b>' + n2(x.stop) + '</b><span>' + (x.toStop != null ? n2(x.toStop) + ' away (' + x.toStopPct.toFixed(2) + '%)' : '') + '</span></div>'
         + '<div><span>Target (take the win)</span><b>' + n2(x.target) + '</b><span>' + (x.toTarget != null ? n2(x.toTarget) + ' away (' + x.toTargetPct.toFixed(2) + '%)' : '') + '</span></div>' : '')
-      + '</div><div class="tp-live-note">Prices here are delayed up to about 15 minutes, so the real move may already have happened. Check ' + esc(sym) + ' on your broker before you act.</div>';
+      + '</div><div class="tp-live-note">' + (x.realtime ? 'Real-time price from your private feed (IEX trades only, so it can differ a little from the full market).' : 'Prices here are delayed up to about 15 minutes, so the real move may already have happened.') + ' Check ' + esc(sym) + ' on your broker before you act.</div>';
   }
   return h + '</div>';
 }
@@ -194,6 +201,13 @@ document.addEventListener('click', e => {
   if (on && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (err) {} }
   if (on) beep();
   paintAlertBtn();
+function paintKeyState() {
+  const el = document.getElementById('liveKeyState'); if (!el) return;
+  const st = LIVE && LIVE.private;
+  el.textContent = !liveKey() ? 'No key saved: delayed prices.' : st === 'on' ? 'Private real-time prices are on.' : st === 'failed' ? 'Key saved, but the private feed did not answer (not set up yet, or the key does not match). Using delayed prices.' : 'Key saved.';
+}
+document.getElementById('liveKeySave').addEventListener('click', () => { const v = document.getElementById('liveKeyIn').value.trim(); if (!v) return; try { localStorage.setItem('tk_live_key', v); } catch (e) {} document.getElementById('liveKeyIn').value = ''; load(); });
+document.getElementById('liveKeyClear').addEventListener('click', () => { try { localStorage.removeItem('tk_live_key'); } catch (e) {} load(); });
 });
 
 function pmLine(r, L) {
@@ -317,13 +331,20 @@ async function load() {
   const openSyms = [...new Set(((st && st.picks) || []).filter(p => p.status === 'open').map(p => p.sym))];
   const files = await Promise.all(openSyms.map(sy => getJson('data/snap/ta/' + sy + '.json')));
   OPEN_BARS = {}; openSyms.forEach((sy, i) => { if (files[i] && files[i].bars) OPEN_BARS[sy] = files[i].bars; });
-  paintScore(st); paintPick('SPY', st); paintPick('QQQ', st); paintPmRecord(pmr); paintRecord(st); paintBacktest(bt);
+  paintKeyState(); paintScore(st); paintPick('SPY', st); paintPick('QQQ', st); paintPmRecord(pmr); paintRecord(st); paintBacktest(bt);
 }
 document.getElementById('refreshBtn').addEventListener('click', load);
 load();
 let TICK = 0;
 setInterval(() => { TICK++; const fast = alertOn() && window.PickPlan && PickPlan.phase(Date.now()).phase === 'open'; if ((fast || TICK % 2 === 0) && (!document.hidden || alertOn())) load(); }, 60 * 1000);
 paintAlertBtn();
+function paintKeyState() {
+  const el = document.getElementById('liveKeyState'); if (!el) return;
+  const st = LIVE && LIVE.private;
+  el.textContent = !liveKey() ? 'No key saved: delayed prices.' : st === 'on' ? 'Private real-time prices are on.' : st === 'failed' ? 'Key saved, but the private feed did not answer (not set up yet, or the key does not match). Using delayed prices.' : 'Key saved.';
+}
+document.getElementById('liveKeySave').addEventListener('click', () => { const v = document.getElementById('liveKeyIn').value.trim(); if (!v) return; try { localStorage.setItem('tk_live_key', v); } catch (e) {} document.getElementById('liveKeyIn').value = ''; load(); });
+document.getElementById('liveKeyClear').addEventListener('click', () => { try { localStorage.removeItem('tk_live_key'); } catch (e) {} load(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - LIVE_AT > 60000) load(); });
 </script>
 </body>

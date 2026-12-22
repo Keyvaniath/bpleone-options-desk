@@ -177,7 +177,7 @@
      hold · sell_stop · sell_target · sell_today · unknown (no fresh price) · closed (market not open). */
   var STALE_MS = 20 * 60e3;
   function liveStatus(open, sym, cfg, ph, lv, lastDay, hit, live, nowMs) {
-    var st = { stop: lv.stop, target: lv.target, price: live.last > 0 ? live.last : null, priceTs: live.lastTs || null, side: open.side };
+    var st = { stop: lv.stop, target: lv.target, price: live.last > 0 ? live.last : null, priceTs: live.lastTs || null, side: open.side, realtime: !!live.realtime };
     st.ageMin = st.priceTs ? Math.max(0, Math.round((nowMs - st.priceTs) / 60000)) : null;
     var closeAt = HALF_DAYS.indexOf(ph.today) >= 0 ? '1:00 PM ET' : '4:00 PM ET';
     if (ph.phase !== 'open') { st.state = 'closed'; st.label = 'Market closed'; st.say = 'The live sell signal runs from 9:30 AM ET while the market is open.'; return st; }
@@ -194,12 +194,17 @@
   }
 
   // Free live inputs for the page: premarket, today's bar (open, high, low) and the delayed last price.
-  function fetchLive(worker, syms) {
+  function fetchLive(worker, syms, privateKey) {
     var to = function (ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; };
     var wj = function (path) { return fetch(worker + path, { cache: 'no-store', signal: to(9000) }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
     var list = syms.join(',');
-    return Promise.all([wj('/brain/premarket?syms=' + list), wj('/brain/bars?syms=' + list + '&days=2'), wj('/brain/quotes?syms=' + list)]).then(function (r) {
+    // Owner only: real-time IEX prices through the worker's private route, when its access key is saved in this browser.
+    var priv = privateKey ? fetch(worker + '/brain/live-private', { cache: 'no-store', signal: to(9000), headers: { Authorization: 'Bearer ' + privateKey } })
+      .then(function (r) { return r.ok ? r.json() : { ok: false, status: r.status }; }).catch(function () { return null; }) : Promise.resolve(null);
+    return Promise.all([wj('/brain/premarket?syms=' + list), wj('/brain/bars?syms=' + list + '&days=2'), wj('/brain/quotes?syms=' + list), priv]).then(function (r) {
       var pm = r[0], bars = r[1], q = r[2], now = Date.now(), today = et(now).date, out = { ok: !!(pm || bars || q) };
+      var pv = r[3] && r[3].ok && r[3].quotes ? r[3].quotes : null;
+      out.private = r[3] ? (pv ? 'on' : 'failed') : 'off';
       syms.forEach(function (sym) {
         var L = { pm: pm && pm.quotes ? pm.quotes[sym] : null };
         var tb = ((bars && bars.bars && bars.bars[sym]) || []).filter(function (b) { return b && b.ts && et(b.ts).date === today && b.o > 0; })[0];
@@ -209,6 +214,13 @@
           L.last = qq.last; L.lastTs = qq.ts;
           if (qq.dayHigh > 0) L.high = Math.max(L.high || 0, qq.dayHigh);
           if (qq.dayLow > 0) L.low = L.low > 0 ? Math.min(L.low, qq.dayLow) : qq.dayLow;
+        }
+        var pq = pv ? pv[sym] : null;
+        if (pq && pq.last > 0 && pq.ts && et(pq.ts).date === today) {
+          L.last = pq.last; L.lastTs = pq.ts; L.realtime = true;
+          if (pq.dayHigh > 0) L.high = Math.max(L.high || 0, pq.dayHigh);
+          if (pq.dayLow > 0) L.low = L.low > 0 ? Math.min(L.low, pq.dayLow) : pq.dayLow;
+          if (!L.open && pq.open > 0) L.open = pq.open;
         }
         out[sym] = L;
       });

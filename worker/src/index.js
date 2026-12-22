@@ -8,7 +8,7 @@ import { weekOf, recordByWeek, recordByDay } from './record.js';
 import { dailyQuoteFromChart } from './quote.js';
 import { leanToday, echoByLag, echoTest } from './lean.js';
 import { isNyseTradingDay, isNyseHolidayWeekday, nyseClosedReason } from './calendar.js';
-import { livePrivate } from './live-private.js';
+import { livePrivate } from './liveprivate.js';
 import { GUARD_TOL_AUC, GUARD_MIN_MATCHED, RECOVERY_AUC, mixStats, liveCallMap, compareOnSharedCalls, guardDecision, weeklySkill } from './guard.js';
 /* ===========================================
    BPLEONE Brain Worker — 24/7 server-side brain

@@ -1,6 +1,6 @@
-// Private live prices route (worker/src/live-private.js): off without secrets, owner-only, never cached publicly.
+// Private live prices route (worker/src/liveprivate.js): off without secrets, owner-only, never cached publicly.
 (async () => {
-  const M = await import('./worker/src/live-private.js');
+  const M = await import('./worker/src/liveprivate.js');
   let pass = 0, fail = 0;
   const t = (name, ok) => { if (ok) pass++; else { fail++; console.log('FAIL ' + name); } };
   const req = auth => ({ headers: { get: k => (k === 'Authorization' ? auth : null) } });
