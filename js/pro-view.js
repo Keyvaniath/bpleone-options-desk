@@ -146,7 +146,7 @@
       ['Call wall', v.gex && v.gex.callWall != null ? '$' + v.gex.callWall : '—', 'biggest call gamma'],
       ['Put wall', v.gex && v.gex.putWall != null ? '$' + v.gex.putWall : '—', 'biggest put gamma'],
       ['Gamma flip', v.gex && v.gex.flip != null ? '$' + f2(v.gex.flip) : '—', v.gex && v.gex.flip == null ? 'no sign change near the price' : 'where dealer gamma changes sign'],
-      ['Unusual contracts', v.flow ? int(v.flow.unusual) : '—', 'volume above open interest']
+      ['Unusual contracts', v.flow ? int(v.flow.unusual) : '—', 'volume above open interest, $50K+ premium']
     ];
     // Tap-to-explain: each tile opens its panel (js/explain.js), built from the same options-flow numbers as the tile.
     const XD = window.Explain ? Explain.proData(sym, F.flow, F.ivh, rv) : null;
