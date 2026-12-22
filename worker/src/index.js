@@ -8,6 +8,7 @@ import { weekOf, recordByWeek, recordByDay } from './record.js';
 import { dailyQuoteFromChart } from './quote.js';
 import { leanToday, echoByLag, echoTest } from './lean.js';
 import { isNyseTradingDay, isNyseHolidayWeekday, nyseClosedReason } from './calendar.js';
+import { livePrivate } from './liveprivate.js';
 import { GUARD_TOL_AUC, GUARD_MIN_MATCHED, RECOVERY_AUC, mixStats, liveCallMap, compareOnSharedCalls, guardDecision, weeklySkill } from './guard.js';
 /* ===========================================
    BPLEONE Brain Worker — 24/7 server-side brain
@@ -2403,6 +2404,11 @@ async function handleRequest(request, env, ctx) {
   // latest extended-hours trade plus session boundaries. gapPct is measured
   // against the prior regular close (pre/regular session) or today's regular
   // close (post session), which is what a gapper scan means in each session.
+  // 12/22: private live SPY/QQQ prices for the owner only (Alpaca free IEX feed; off until its secrets are set).
+  if (path === '/brain/live-private') {
+    const r = await livePrivate(request, env);
+    return new Response(JSON.stringify(r.body), { status: r.status, headers: { ...r.headers, ...CORS_HEADERS } });
+  }
   if (path === '/brain/premarket') {
     const cache = caches.default;
     const cacheKey = new Request(url.toString(), { method: 'GET' });
