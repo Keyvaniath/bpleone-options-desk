@@ -252,7 +252,7 @@
       try {
         const t = pickOut ? pickOut.trade : null;
         if (t && !t.done) pick = Object.assign({}, t, { holdDays: Math.max(1, TradePlan.sessionsLeft(t.lastDay, Date.now())) });
-        else if (play && play.kind === 'play' && play.planner) pick = play.planner;   // other names: the play card's contract
+        else if (play && (play.kind === 'play' || play.kind === 'hold') && play.planner) pick = play.planner;   // other names: the play card's contract (or the open paper play)
       } catch (e) { pick = null; }
       const wf = FOCUS[sym] && FOCUS[sym].level ? FOCUS[sym] : null;
       try { TradePlanUI.render(pl, { sym: sym, ch: ch, spot: spot, pick: wf ? null : pick, what: wf ? { level: wf.level, name: wf.levelName, fresh: !wf.used } : null, onClearWhat: () => { delete FOCUS[sym]; render(host, sym); } }); if (wf) wf.used = true; } catch (e) { pl.innerHTML = ''; }

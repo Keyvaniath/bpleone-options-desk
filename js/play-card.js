@@ -92,6 +92,10 @@
     }
 
     // ---- Every other name: the four checks (untested) ----
+    // 12/22 fix: a paper play still open from an earlier signal is held, like the SPY pick. The rule holds one play per
+    // name at a time, so a later close never shows "wait" or a second buy while it runs.
+    var held = rec && Array.isArray(rec.plays) ? rec.plays.filter(function (p) { return p.sym === sym && p.status === 'open' && (!pl || p.signalDay < pl.day); })[0] : null;
+    if (held) return holdCard(m, sym, held, pl, ch, pp, nowMs);
     if (!pl) { m.kind = 'nodata'; m.headline = 'No play yet'; m.why.push('The chart read for ' + sym + ' does not have the play rule yet. It is worked out after each close.'); return m; }
     var c = pl.checks;
     if (c) m.checks = { up: c.up, down: c.down, nums: c };
@@ -135,6 +139,30 @@
     m.planner = { side: pl.side, strike: k.strike, expiry: k.exp, lastDay: lastDay, stop: m.stop, target: m.target, signalDay: pl.day, inTrade: !!entry, label: 'the ' + sym + ' play card (paper practice; the rule lost money in its back-test)' };
     return finish(m, nowMs);
   }
+  function holdCard(m, sym, held, pl, ch, pp, nowMs) {
+    var call = held.side === 'call';
+    var lastDay = pp && held.entryDay ? pp.nthSession(held.entryDay, HOLD) : null;
+    m.kind = 'hold'; m.lastDay = lastDay; m.stop = held.stop; m.target = held.target;
+    var pc = lastDay ? pickContract(ch, held.side, held.strike, lastDay, nowMs) : { contract: null };
+    var k = pc.contract && pc.contract.strike === held.strike ? pc.contract : null;
+    m.contract = k || { side: held.side, strike: held.strike, exp: null };
+    m.headline = 'Holding: ' + sym + ' $' + held.strike + ' ' + held.side + ' (paper)' + (k ? ', expiring ' + day(k.exp) : '');
+    m.getIn = 'Already in on paper since the ' + day(held.entryDay) + ' open at ' + f2(held.entry) + '. The play card holds one ' + sym + ' play at a time and adds nothing new while it runs; if you are not in it, wait for the next signal after it ends.';
+    m.levelsBasis = 'set 1 and 1.5 ATR (' + f2(held.atr) + ') from the actual open, ' + f2(held.entry);
+    m.why.push('All four checks leaned ' + (call ? 'up' : 'down') + ' at the ' + day(held.signalDay) + ' close.');
+    if (pl && pl.day > held.signalDay) {
+      if (pl.side === held.side) m.note = 'The ' + day(pl.day) + ' close gave the same signal again. It is NOT a new trade: one play per name at a time.';
+      else {
+        var cc = pl.checks, nu = cc ? cc.up.filter(Boolean).length : 0, nd = cc ? cc.down.filter(Boolean).length : 0;
+        m.note = 'At the ' + day(pl.day) + ' close ' + (pl.side ? 'the checks point the other way' : 'the checks no longer all agree (' + nu + ' up, ' + nd + ' down)') + '. The rule does not exit early on that: it keeps the stop, the target and the last day.';
+      }
+    }
+    m.whyContract = k ? 'The paper record’s strike (nearest the open); ' + day(k.exp) + ' is the first expiry with at least 2 trading days to spare after the last hold day. Today’s quote is shown.'
+      : 'The paper record’s strike (nearest the open). No liquid expiry quote for it in the snapshot right now.';
+    m.planner = { side: held.side, strike: held.strike, expiry: k ? k.exp : null, lastDay: lastDay, stop: held.stop, target: held.target, signalDay: held.signalDay, inTrade: true, label: 'the ' + sym + ' play card (paper practice; the rule lost money in its back-test)' };
+    if (!k) m.planner = null;
+    return finish(m, nowMs);
+  }
   function finish(m, nowMs) {
     var k = m.contract;
     if (k && k.ask > 0) { m.cost = k.ask * 100; m.maxLoss = m.cost; }
@@ -165,7 +193,7 @@
     if (m.kind === 'play' || m.kind === 'hold') {
       var k = m.contract || {};
       h += '<div class="pc-grid">'
-        + cell('Contract', esc(m.sym + ' $' + k.strike + ' ' + k.side), 'expires ' + day(k.exp))
+        + cell('Contract', esc(m.sym + ' $' + k.strike + ' ' + k.side), k.exp ? 'expires ' + day(k.exp) : 'no liquid expiry quoted')
         + cell('Cost', usd0(m.cost), k.ask > 0 ? '1 contract at the ask, $' + f2(k.ask) + ' × 100' : 'no ask in the snapshot')
         + cell('Most you can lose', usd0(m.maxLoss), 'what you pay')
         + cell('Get out if wrong', '$' + f2(m.stop), m.sym + ' share price ' + (k.side === 'call' ? 'falls to' : 'rises to') + ' this')
@@ -177,7 +205,7 @@
         + (m.whyContract ? '<li><b>Why this contract:</b> ' + esc(m.whyContract) + '</li>' : '')
         + '<li><b>About the levels:</b> they are ' + esc(m.sym) + '\u2019s share price, not the option\u2019s, ' + esc(m.levelsBasis) + '.</li>'
         + (m.note ? '<li>' + esc(m.note) + '</li>' : '') + '</ul>';
-      h += '<div class="pc-actions"><button class="pv-more pc-open" id="pcOpen">Open this play in the planner</button>'
+      h += '<div class="pc-actions">' + (m.planner ? '<button class="pv-more pc-open" id="pcOpen">Open this play in the planner</button>' : '')
         + (m.pickPage ? ' <a class="pv-more" href="ta-pick.html">Full steps on the Pick page</a>' : '') + '</div>';
     } else {
       h += '<ul class="pc-list">' + m.why.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
@@ -213,8 +241,10 @@
   function cell(k, v, s) { return '<div class="pv-tile"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + esc(s) + '</div></div>'; }
 
   // One line for the Simple read.
-  function oneLine(sym, ta, pick) {
+  function oneLine(sym, ta, pick, rec) {
     var pl = ta && ta.read && ta.read.play;
+    var held = sym !== 'SPY' && sym !== 'QQQ' && rec && Array.isArray(rec.plays) ? rec.plays.filter(function (p) { return p.sym === sym && p.status === 'open' && (!pl || p.signalDay < pl.day); })[0] : null;
+    if (held) return 'Pro play: holding the ' + sym + ' $' + held.strike + ' ' + held.side + ' (paper) since the ' + day(held.entryDay) + ' open.';
     if (sym === 'SPY' || sym === 'QQQ') {
       var tr = pick && pick.trade && !pick.trade.done ? pick.trade : null;
       if (pick && pick.kind === 'hold' && tr) return 'Pro play: holding the ' + sym + ' $' + tr.strike + ' ' + tr.side + ' (paper), out by ' + day(tr.lastDay) + '.';

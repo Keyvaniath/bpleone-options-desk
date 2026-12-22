@@ -119,5 +119,24 @@ function makeBars(n, drift, wig) {
   const st = BT.stats([{ opt: 10, move: 1, side: 'call', how: 'target' }, { opt: -20, move: -1, side: 'put', how: 'stop' }, { opt: 5, move: 1, side: 'call', how: 'time' }]);
   ok(st.plays === 3 && st.total === -0.05 && st.worstRun === -0.2 && Math.round(st.dirRight) === 67, 'stats: total, worst run, direction right');
 }
+// 6. A paper play still open is held: no "wait" and no second buy while it runs (12/22 fix).
+{
+  const now = Date.parse('2026-12-23T15:00:00Z');   // Wed 10 AM ET
+  const mk = (exp, strike, type, bid, ask, oi, vol) => ({ type, strike, expiration: exp, bid, ask, mid: (bid + ask) / 2, last: ask, iv: 0.3, oi, volume: vol });
+  const ch = { updatedAt: now, spot: 158, expirations: ['2026-12-31', '2027-01-08'], contracts: [mk('2026-12-31', 159, 'put', 2, 2.1, 900, 400), mk('2026-12-31', 157.5, 'put', 1.4, 1.5, 900, 400)] };
+  const rec = { plays: [{ sym: 'XOM', side: 'put', signalDay: '2026-12-21', signalClose: 155.9, atr: 3.6, status: 'open', entryDay: '2026-12-22', entry: 158.69, stop: 162.29, target: 153.29, strike: 159, daysDone: 1 }] };
+  const split = { read: { day: '2026-12-22', play: { rule: 'four_checks', tested: false, day: '2026-12-22', close: 158.7, atr: 3.6, side: null, checks: { up: [true, true, false, true], down: [false, false, true, false], rsi: 48, e20: 156, s200: 150, macd: 1, sig: 0.5 }, next: { call: null, put: null } } } };
+  const m = C.model('XOM', split, ch, null, rec, 158, now);
+  ok(m.kind === 'hold' && /^Holding: XOM \$159 put \(paper\), expiring/.test(m.headline), 'an open paper play is held, got ' + m.kind + ' ' + m.headline);
+  ok(m.stop === 162.29 && m.target === 153.29 && m.lastDay === '2026-12-29', 'held play keeps the record\'s levels and last day, got ' + m.lastDay);
+  ok(m.contract.strike === 159 && m.contract.exp === '2026-12-31' && m.planner && m.planner.inTrade, 'held play shows its strike and today\'s quote');
+  ok(/no longer all agree \(3 up, 1 down\)/.test(m.note) && /does not exit early/.test(m.note), 'says a split close does not end it');
+  const again = C.model('XOM', { read: { day: '2026-12-22', play: Object.assign({}, split.read.play, { side: 'put' }) } }, ch, null, rec, 158, now);
+  ok(again.kind === 'hold' && /NOT a new trade/.test(again.note), 'a repeat signal is not a second buy');
+  ok(/holding the XOM \$159 put \(paper\)/.test(C.oneLine('XOM', split, null, rec)), 'Simple read line says holding');
+  const done = { plays: [Object.assign({}, rec.plays[0], { status: 'done' })] };
+  ok(C.model('XOM', split, ch, null, done, 158, now).kind === 'wait', 'a finished play no longer holds the card');
+}
+
 console.log('play: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
