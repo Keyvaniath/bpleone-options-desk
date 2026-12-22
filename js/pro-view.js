@@ -2,7 +2,8 @@
    look at, in the same light "coach" look. Numbers come from js/pro-options.js over the desk's own free snapshots:
    data/snap/options-flow.json, iv-history.json, flow-history.json, data/iv-crush.json and the per-name chain
    (OptionsSnap.chain). Everything is ~15-min delayed; greeks and gamma are Black-Scholes estimates, and the page says so.
-   ProView.render(hostEl, sym) draws it. */
+   ProView.render(hostEl, sym, focus) draws it. focus (12/22) is { contract: { t, k, exp } } to open one contract from an
+   unusual-contracts list, or { level, levelName } to start the trade planner as a what-if at a price to watch. */
 (function () {
   const P = window.ProOptions;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -81,7 +82,35 @@
 
   // ---- render ----
   let state = { exp: null, wide: false };
-  async function render(host, sym) {
+  const FOCUS = {};   // per name: the contract or what-if level asked for, kept across re-renders until closed
+  const fullDay = d => { try { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd, 12)).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } };
+  // A link that opens one contract in this view (same page or from the Screener).
+  function contractHref(u) { return 'index.html?sym=' + encodeURIComponent(u.sym) + '&view=pro&c=' + encodeURIComponent(u.t + '|' + u.k + '|' + u.exp) + '#pvContract'; }
+  function parseContract(c) { const m = String(c || '').match(/^([CP])\|([\d.]+)\|(\d{4}-\d{2}-\d{2})$/); return m ? { t: m[1], k: Number(m[2]), exp: m[3] } : null; }
+  // The card for one unusual contract: what the numbers are and what they cannot tell you.
+  function contractCard(sym, c, u, flow, exps) {
+    const kind = c.t === 'C' ? 'call' : 'put';
+    const live = exps.indexOf(c.exp) >= 0;
+    const today = new Date(flow.updatedAt).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const sameDay = c.exp === today;
+    let h = '<div class="card pv-card pv-focus" id="pvContract" tabindex="-1"><div class="pv-head"><div class="card-title">' + esc(sym) + ' $' + c.k + ' ' + kind + ', expiring ' + fullDay(c.exp) + '</div><button class="pv-more" id="pvFocusClose">Close</button></div>';
+    if (!u) {
+      h += '<div class="tk-body">This contract is not in the latest unusual-contracts list (as of ' + esc(asOf(flow.updatedAt)) + '), so its day\u2019s numbers are not shown here.' + (live ? ' Its row is highlighted in the chain below.' : '') + '</div></div>';
+      return h;
+    }
+    const sec = u.vol * u.mid * 100;
+    h += '<ul class="pv-lines">'
+      + '<li><b>' + (sameDay ? 'A same-day contract' : u.dte === 0 ? 'Expired at that day\u2019s close' : u.dte + ' day' + (u.dte === 1 ? '' : 's') + ' to expiry') + '.</b> ' + (sameDay ? 'It expired at that day\u2019s 4 PM ET close, so anything still open then was settled; nothing in it carries into tomorrow.' : 'Tomorrow morning\u2019s open interest shows how much of today\u2019s volume stayed open.') + '</li>'
+      + '<li><b>Why it\u2019s flagged:</b> ' + int(u.vol) + ' contracts traded that day against ' + int(u.oi) + ' open coming in' + (u.volOi ? ' (' + u.volOi + '× as many)' : '') + '. The desk flags a contract when volume is above open interest and at least 100.</li>'
+      + '<li><b>Premium ' + P.money(u.prem) + ':</b> ' + int(u.vol) + ' × $' + f2(u.mid) + ' × 100 = ' + P.money(sec) + '. $' + f2(u.mid) + ' is the middle of the bid and ask (or the last trade when there was no quote) at the desk\u2019s ' + esc(asOf(flow.updatedAt)) + ' snapshot. It is an estimate of the day\u2019s money, not what was actually paid.</li>'
+      + (u.otm != null ? '<li><b>Strike vs price:</b> $' + u.k + ' was ' + Math.abs(u.otm) + '% ' + (u.otm > 0 ? 'out of' : 'in') + ' the money' + (u.delta != null ? ', delta ' + f2(u.delta) : '') + '.</li>' : '')
+      + '<li><b>What it can\u2019t tell you:</b> it is one day\u2019s total across everyone, not one trader. The chain does not show whether people were buying or selling, or whether they closed the same day. Delayed Yahoo data, about 15 minutes.</li>'
+      + '</ul>';
+    h += '<div class="pv-sub">' + (live ? 'Its row is highlighted in the chain below.' : 'It has expired, so it is no longer in the chain; the chain below shows the nearest open expiry.') + '</div></div>';
+    return h;
+  }
+  async function render(host, sym, focus) {
+    if (focus) FOCUS[sym] = focus;
     host.innerHTML = '<div class="card pv-card">Loading the options data for ' + esc(sym) + '…</div>';
     const F = await files();
     const v = P.snapshot(sym, F.flow, F.ivh);
@@ -97,6 +126,8 @@
     const exps = P.expiries(ch);
     if (!state.exp || exps.indexOf(state.exp) < 0) state.exp = (v.move && exps.indexOf(v.move.front) >= 0) ? v.move.front : exps[0] || null;
     const spot = (ch && ch.spot) || v.spot;
+    const fc = FOCUS[sym] && FOCUS[sym].contract ? FOCUS[sym].contract : null;
+    if (fc && exps.indexOf(fc.exp) >= 0 && !FOCUS[sym].used) { state.exp = fc.exp; FOCUS[sym].used = true; }
     const tiles = [
       ['Expected move', v.move ? '±' + v.move.pct.toFixed(2) + '%' : '—', v.move ? '±$' + f2(v.move.dollars) + ' by ' + shortDay(v.move.front) : ''],
       ['IV (30-day)', pct(v.iv30), 'front expiry ' + pct(v.frontIV)],
@@ -129,6 +160,7 @@
     let html = '<div class="card pv-card"><div class="pv-head"><div class="card-title">Pro options view</div><span class="pv-src">' + esc(src) + '</span></div>'
       + '<ul class="pv-lines">' + v.lines.map(l => '<li>' + esc(l) + '</li>').join('') + (vr ? '<li>' + esc('Implied volatility is ' + vr.ratio.toFixed(2) + '× the last 20 days\' actual moves (' + pct(rv) + '): ' + vr.text + '.') + '</li>' : '') + (er ? '<li>Earnings ' + esc(er.date) + ' (' + esc(er.timing || '') + '): options price about a ±' + f2(er.impliedPct) + '% move for the report.</li>' : '') + '</ul>'
       + '<div class="pv-tiles">' + tiles.map((t, i) => '<div class="pv-tile xp-b"' + xa(XK[i], i) + '><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div></div>';
+    if (fc) html += contractCard(sym, fc, ((F.flow && F.flow.unusualContracts) || []).filter(u => u.sym === sym && u.t === fc.t && u.k === fc.k && u.exp === fc.exp)[0] || null, F.flow, exps);
     if (ch && window.TradePlanUI) html += '<div id="pvPlanner"></div>';
 
     if (ch && exps.length) {
@@ -147,7 +179,10 @@
         + lineChart(sk.map(p => ({ x: p.k, y: p.iv * 100, label: '$' + p.k + ' ' + p.type + ': IV ' + (p.iv * 100).toFixed(1) + '%' })), { vline: spot, left: sk.length ? '$' + sk[0].k : '', right: sk.length ? '$' + sk[sk.length - 1].k : '' })
         + '</div><div class="card pv-card"><div class="card-title">Term structure</div><div class="pv-sub">At-the-money IV by expiry. Rising to the right is normal; a hump marks an event the market is pricing.</div>'
         + lineChart(tm.map(t => ({ x: t.dte, y: t.iv * 100, label: shortDay(t.exp) + ': ' + (t.iv * 100).toFixed(1) + '%' })), { left: tm.length ? tm[0].dte + 'd' : '', right: tm.length ? tm[tm.length - 1].dte + 'd' : '' }) + '</div></div>';
-      const rows = P.chainRows(ch, e, spot, state.wide ? 20 : 8);
+      // Wide enough to include a focused contract's strike.
+      let nRows = state.wide ? 20 : 8;
+      if (fc && fc.exp === e) { const ks = [...new Set(ch.contracts.filter(c => c.expiration === e).map(c => c.strike))].sort((a, b) => a - b); let i0 = 0; ks.forEach((k, i) => { if (Math.abs(k - spot) < Math.abs(ks[i0] - spot)) i0 = i; }); const iK = ks.indexOf(fc.k); if (iK >= 0) nRows = Math.max(nRows, Math.abs(iK - i0)); }
+      const rows = P.chainRows(ch, e, spot, nRows);
       const cell = (o, k, fmt) => o ? fmt(o[k]) : '—';
       html += '<div class="card pv-card"><div class="pv-head"><div class="card-title">Option chain · ' + shortDay(e) + '</div><button class="pv-more" id="pvWide">' + (state.wide ? 'Fewer strikes' : 'More strikes') + '</button></div>'
         + '<div class="pv-sub">Bid, ask, implied volatility, delta, gamma, theta (per day), open interest and today\'s volume. Shaded rows are in the money; the bold strike is nearest the price.</div>'
@@ -160,7 +195,8 @@
             + '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'gamma', x => x == null ? '—' : x.toFixed(3)) + '</td>'
             + '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'theta', x => x == null ? '—' : x.toFixed(2)) + '</td>'
             + '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'oi', int) + '</td><td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'vol', int) + '</td>';
-          return '<tr class="' + (r.atm ? 'atm' : '') + '">' + side(r.call, r.k < spot) + '<td class="k">' + r.k + '</td>' + side(r.put, r.k > spot) + '</tr>';
+          const foc = fc && fc.exp === e && fc.k === r.k;
+          return '<tr class="' + (r.atm ? 'atm' : '') + (foc ? ' focus focus-' + fc.t : '') + '"' + (foc ? ' id="pvFocusRow"' : '') + '>' + side(r.call, r.k < spot) + '<td class="k">' + r.k + '</td>' + side(r.put, r.k > spot) + '</tr>';
         }).join('') + '</tbody></table></div></div>';
     } else {
       html += '<div class="card pv-card"><div class="tk-empty">The full chain for ' + esc(sym) + ' is not published right now, so the strike charts and chain table are left out.</div></div>';
@@ -171,7 +207,7 @@
     html += '<div class="pv-grid2"><div class="card pv-card"><div class="card-title">Dealer gamma by strike</div><div class="pv-sub">All expiries out to about two months, estimated. Green damps moves near that price, red adds to them. Solid line is the price, dashed is the gamma flip.</div>'
       + signedBars(gx, [{ x: spot, label: 'Price', color: 'var(--text-primary)' }, { x: v.gex && v.gex.flip, label: 'Gamma flip', color: 'var(--accent)', dash: '5 4' }])
       + '</div><div class="card pv-card"><div class="card-title"><span' + xa('pxUnusual', 'un2') + '>Unusual contracts today</span></div><div class="pv-sub">Volume above open interest, biggest premium first. A daily total from the chain, not a trade tape: it cannot tell buyers from sellers.</div>'
-      + (un.length ? '<div class="pv-list">' + un.map(u => '<div class="pv-row"><span class="pv-tag ' + (u.t === 'C' ? 'c' : 'p') + '">' + (u.t === 'C' ? 'Call' : 'Put') + '</span><b>$' + u.k + '</b> ' + shortDay(u.exp) + ' <span class="pv-dim">' + u.dte + 'd</span><span class="pv-right"><b>' + P.money(u.prem) + '</b> <span class="pv-dim">vol ' + int(u.vol) + ' vs OI ' + int(u.oi) + (u.volOi ? ' (' + u.volOi + '×)' : '') + '</span></span></div>').join('') + '</div>' : '<div class="tk-empty">None today.</div>')
+      + (un.length ? '<div class="pv-list">' + un.map(u => '<a class="pv-row pv-rowlink" href="' + contractHref(u) + '" data-c="' + esc(u.t + '|' + u.k + '|' + u.exp) + '" aria-label="Open the ' + esc(sym) + ' $' + u.k + ' ' + (u.t === 'C' ? 'call' : 'put') + ' expiring ' + esc(shortDay(u.exp)) + '"><span class="pv-tag ' + (u.t === 'C' ? 'c' : 'p') + '">' + (u.t === 'C' ? 'Call' : 'Put') + '</span><b>$' + u.k + '</b> ' + shortDay(u.exp) + ' <span class="pv-dim">' + u.dte + 'd</span><span class="pv-right"><b>' + P.money(u.prem) + '</b> <span class="pv-dim">vol ' + int(u.vol) + ' vs OI ' + int(u.oi) + (u.volOi ? ' (' + u.volOi + '×)' : '') + '</span></span></a>').join('') + '</div>' : '<div class="tk-empty">None today.</div>')
       + '</div></div>';
 
     const hist = F.fh && F.fh.names ? F.fh.names[sym] : null;
@@ -210,10 +246,19 @@
         const t = stp && ta && Array.isArray(ta.bars) ? PickPlan.plan(stp, sym, ta.bars, {}, Date.now()).trade : null;
         if (t && !t.done) pick = Object.assign({}, t, { holdDays: Math.max(1, TradePlan.sessionsLeft(t.lastDay, Date.now())) });
       } catch (e) { pick = null; }
-      try { TradePlanUI.render(pl, { sym: sym, ch: ch, spot: spot, pick: pick }); } catch (e) { pl.innerHTML = ''; }
+      const wf = FOCUS[sym] && FOCUS[sym].level ? FOCUS[sym] : null;
+      try { TradePlanUI.render(pl, { sym: sym, ch: ch, spot: spot, pick: wf ? null : pick, what: wf ? { level: wf.level, name: wf.levelName, fresh: !wf.used } : null, onClearWhat: () => { delete FOCUS[sym]; render(host, sym); } }); if (wf) wf.used = true; } catch (e) { pl.innerHTML = ''; }
     }
+    // Open a contract from this page's own list without a reload; close the contract card.
+    host.querySelectorAll('.pv-rowlink').forEach(a => a.onclick = ev => { const c = parseContract(a.dataset.c); if (!c) return; ev.preventDefault(); FOCUS[sym] = { contract: c }; render(host, sym).then(() => scrollFocus(host)); });
+    const fx = host.querySelector('#pvFocusClose'); if (fx) fx.onclick = () => { delete FOCUS[sym]; render(host, sym); };
     host.querySelectorAll('.pv-exp').forEach(b => b.onclick = () => { state.exp = b.dataset.e; render(host, sym); });
     const w = host.querySelector('#pvWide'); if (w) w.onclick = () => { state.wide = !state.wide; render(host, sym); };
   }
-  window.ProView = { render };
+  function scrollFocus(host) {
+    const el = host.querySelector('#pvContract') || host.querySelector('#pvPlanner');
+    if (el) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); try { el.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  async function covered() { const F = await files(); return F.flow && F.flow.detail ? Object.keys(F.flow.detail) : []; }
+  window.ProView = { render, contractHref, parseContract, scrollFocus, covered };
 })();
