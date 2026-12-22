@@ -6,7 +6,7 @@ const T = Date.parse('2026-12-22T17:00:00Z');
     const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.clock.install({ time: new Date(T) });
-    await p.addInitScript(() => { try { localStorage.setItem('tk_seen_intro', '1'); localStorage.setItem('tk_mode', 'simple'); } catch (e) {} });
+    await p.addInitScript(() => { try { localStorage.setItem('tk_seen_intro', '1'); if (!sessionStorage.getItem('pv')) { localStorage.setItem('tk_mode', 'simple'); sessionStorage.setItem('pv', '1'); } } catch (e) {} });
     await p.route('**/brain/quotes**', r => r.fulfill({ json: { quotes: { SPY: { last: 734, ts: T - 6 * 60000, dayHigh: 736, dayLow: 730, prevClose: 731.48 }, QQQ: { last: 680, ts: T - 6 * 60000, dayHigh: 682, dayLow: 676 } } } }));
     await p.route('**/brain/bars**', r => r.fulfill({ json: { bars: { SPY: [{ ts: T - 9000000, o: 731.34, h: 736, l: 730, c: 734, v: 1, fin: false }], QQQ: [] } } }));
     await p.route('**/brain/signals**', r => r.fulfill({ json: { signals: [] } }));
@@ -27,6 +27,7 @@ const T = Date.parse('2026-12-22T17:00:00Z');
     const kb = await panel(); console.log('KEY MACD', kb ? kb.text.slice(0, 200) : null);
     await p.click('.xp-close'); await p.waitForTimeout(200);
     console.log('focus back on check', await p.evaluate(() => document.activeElement && document.activeElement.classList.contains('cb-q')));
+    await p.evaluate(() => document.querySelectorAll('details.cb-more').forEach(d => d.open = true));
     for (const sel of ['#watch .cb-chip >> nth=0', '#priceCard .cb-price .v', '#pick .cb-pickside span', '#cards .tk-value span >> nth=4']) {
       try { await p.click(sel, { timeout: 3000 }); await p.waitForTimeout(300); const x = await panel(); console.log('OPEN', sel, x ? x.text.slice(0, 260) : null); await p.keyboard.press('Escape'); } catch (e) { console.log('MISS', sel, e.message.slice(0, 80)); }
     }
