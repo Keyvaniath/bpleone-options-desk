@@ -68,6 +68,7 @@
     var evalMs = T.closeMs(st.check);
     var ev = q && q.price ? T.evaluate({ type: st.type, strike: st.strike, premium: q.price, contracts: st.contracts, spot: spot, iv: q.iv, exp: st.exp, evalMs: evalMs, nowMs: now, ivDrop: st.ivDrop }) : null;
     var pk = ctx.pick;
+    var usePk = !!(pk && st.fromPick && st.type === pk.side);   // the pick's stop and target only make sense for its own side
 
     var h = '<div class="card pv-card tp2"><div class="pv-head"><div class="card-title">🧮 Trade planner</div><span class="pv-src">Bought calls and puts only · paper planning · estimates from the ~15-min delayed chain</span></div>';
     if (st.fromPick && pk) h += '<div class="tp2-pick">Filled in from ' + (pk.inTrade ? 'the open ' : 'the next ') + esc(ctx.sym) + ' ' + esc(pk.side) + ' (' + day(pk.signalDay) + ' signal): stop ' + f2(pk.stop) + ', target ' + f2(pk.target) + ', last day ' + day(pk.lastDay) + '. Change anything below.</div>';
@@ -90,16 +91,16 @@
         + tile('Most you can lose', usd0(ev.maxLoss), 'what you pay, if it expires worthless')
         + tile('Break-even at expiry', '$' + f2(ev.breakeven), (ev.bePct >= 0 ? '+' : '') + f2(ev.bePct) + '% from $' + f2(spot))
         + tile('Chance past break-even', ev.chanceBE == null ? '—' : ev.chanceBE + '%', 'what option prices imply, not a forecast')
-        + (pk && st.fromPick && ev.atDate ? tile('If it hits the stop', usd(ev.atDate(pk.stop)), 'at ' + f2(pk.stop) + ', valued ' + day(st.check)) + tile('If it hits the target', usd(ev.atDate(pk.target)), 'at ' + f2(pk.target) + ', valued ' + day(st.check)) : '')
+        + (usePk && ev.atDate ? tile('If it hits the stop', usd(ev.atDate(pk.stop)), 'at ' + f2(pk.stop) + ', valued ' + day(st.check)) + tile('If it hits the target', usd(ev.atDate(pk.target)), 'at ' + f2(pk.target) + ', valued ' + day(st.check)) : '')
         + '</div>';
       if (q.flags.length) h += '<ul class="tp2-flags">' + q.flags.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
       var pts = T.grid(spot, movePct, 41);
       var marks = [{ x: spot, label: 'now $' + f2(spot), color: 'var(--text-muted, #666)' }, { x: ev.breakeven, label: 'break-even', color: '#b45309', dash: '4 3' }];
-      if (pk && st.fromPick) { marks.push({ x: pk.stop, label: 'stop', color: 'var(--red, #dc2626)', dash: '2 3' }); marks.push({ x: pk.target, label: 'target', color: 'var(--green, #059669)', dash: '2 3' }); }
+      if (usePk) { marks.push({ x: pk.stop, label: 'stop', color: 'var(--red, #dc2626)', dash: '2 3' }); marks.push({ x: pk.target, label: 'target', color: 'var(--green, #059669)', dash: '2 3' }); }
       h += '<div class="tp2-legend"><span class="l1"></span> at expiry (' + day(st.exp) + ') <span class="l2"></span> valued at the ' + day(st.check) + ' close' + (st.ivDrop ? ', IV ' + Math.round(st.ivDrop * 100) + '% lower' : '') + '</div>' + chart(spot, pts, ev, marks);
       // Table
       var rows = [];
-      if (pk && st.fromPick) { rows.push(['At the stop', pk.stop]); rows.push(['At the target', pk.target]); }
+      if (usePk) { rows.push(['At the stop', pk.stop]); rows.push(['At the target', pk.target]); }
       if (movePct) [-2, -1, 0, 1, 2].forEach(function (m) { rows.push([m === 0 ? 'Unchanged' : (m > 0 ? '+' : '−') + Math.abs(m) + '× priced move', spot * (1 + m * movePct / 100)]); });
       else [-5, -2, 0, 2, 5].forEach(function (m) { rows.push([(m > 0 ? '+' : '') + m + '%', spot * (1 + m / 100)]); });
       h += '<div class="pv-tablewrap"><table class="pv-chain tp2-table"><thead><tr><th>' + esc(ctx.sym) + ' at</th><th>Price</th><th>Value ' + day(st.check) + '</th><th>At expiry</th></tr></thead><tbody>'
