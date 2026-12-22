@@ -125,6 +125,7 @@
       else if (ph.today === entryDay) out.lines.push('The opening price is not in yet. The levels below are estimates until it is.');
       else out.lines.push('Premarket is read on ' + shortDay(entryDay) + ' morning, from 4:00 AM ET. It can skip the play if ' + sym + ' moves more than ' + PM_MAX_GAP_ATR + ' ATR overnight.');
       out.steps = entrySteps(sym, w, open, cfg, strikeEst, expiry, prem, lv, base === open.closeAtSignal ? 'the last close' : 'the premarket price', lastDay, false);
+      out.trade = { side: open.side, strike: strikeEst || Math.round(base), expiry: expiry, lastDay: lastDay, stop: lv.stop, target: lv.target, signalDay: open.day, inTrade: false };
       return out;
     }
 
@@ -169,6 +170,7 @@
     }
     if (latest && latest.day > open.day && latest.side !== 'none') out.note = 'The ' + shortDay(latest.day) + ' close gave another ' + latest.side + ' signal. It is NOT a new trade: the rule holds one ' + sym + ' pick at a time, so it is shown for reading only and not added to the record.';
     out.steps = entrySteps(sym, w, open, cfg, open.strike || Math.round(actualOpen), expiry, prem, lvO, 'the actual open', lastDay, true);
+    out.trade = { side: open.side, strike: open.strike || Math.round(actualOpen), expiry: expiry, lastDay: lastDay, stop: lvO.stop, target: lvO.target, signalDay: open.day, inTrade: true, entry: actualOpen };
     return out;
   }
 
