@@ -54,10 +54,10 @@
 
   // Build the card's content. ta = data/snap/ta/SYM.json, ch = expanded chain, pick = PickPlan.plan(...) for SPY/QQQ,
   // rec = data/snap/play-record.json, spot = latest price.
-  function model(sym, ta, ch, pick, rec, spot, nowMs, bt) {
+  function model(sym, ta, ch, pick, rec, spot, nowMs, bt, er) {
     var pp = PP(), t = T();
     var pl = ta && ta.read && ta.read.play;
-    var m = { sym: sym, kind: 'wait', tested: !!(pl && pl.tested), rule: pl ? pl.rule : (sym === 'SPY' ? 'rsi2_pullback' : sym === 'QQQ' ? 'macd_cross' : 'four_checks'), why: [], record: null };
+    var m = { _er: er || null, sym: sym, kind: 'wait', tested: !!(pl && pl.tested), rule: pl ? pl.rule : (sym === 'SPY' ? 'rsi2_pullback' : sym === 'QQQ' ? 'macd_cross' : 'four_checks'), why: [], record: null };
     m.ruleName = RULE_NAME[m.rule] || 'the rule';
     var today = pp ? pp.et(nowMs).date : new Date(nowMs).toISOString().slice(0, 10);
     var readDay = (pl && pl.day) || (ta && ta.read && ta.read.day) || null;
@@ -96,7 +96,7 @@
     // name at a time, so a later close never shows "wait" or a second buy while it runs.
     var held = rec && Array.isArray(rec.plays) ? rec.plays.filter(function (p) { return p.sym === sym && p.status === 'open' && (!pl || p.signalDay < pl.day); })[0] : null;
     if (held) return holdCard(m, sym, held, pl, ch, pp, nowMs);
-    if (!pl) { m.kind = 'nodata'; m.headline = 'No play yet'; m.why.push('The chart read for ' + sym + ' does not have the play rule yet. It is worked out after each close.'); return m; }
+    if (!pl) { delete m._er; m.kind = 'nodata'; m.headline = 'No play yet'; m.why.push('The chart read for ' + sym + ' does not have the play rule yet. It is worked out after each close.'); return m; }
     var c = pl.checks;
     if (c) m.checks = { up: c.up, down: c.down, nums: c };
     if (!pl.side) {
@@ -163,7 +163,29 @@
     if (!k) m.planner = null;
     return finish(m, nowMs);
   }
+  // 12/22: an earnings report before the contract expires changes the trade: the option's implied volatility usually
+  // drops right after the report and the stock can gap past the stop. data/iv-crush.json lists reports in its window.
+  function earnings(m) {
+    var er = m._er; delete m._er;
+    if (!er || (m.kind !== 'play' && m.kind !== 'hold')) return;
+    var row = Array.isArray(er.rows) ? er.rows.filter(function (r) { return r.sym === m.sym; })[0] : null;
+    var until = (m.contract && m.contract.exp) || m.lastDay;
+    if (row && row.date && until && row.date <= until) {
+      m.earn = { date: row.date, timing: row.timing, inHold: !!(m.lastDay && row.date <= m.lastDay), impliedPct: row.impliedPct, crushPct: row.crushPct };
+    } else if (!row && er.windowDays && until) {
+      m.earnNote = 'Earnings dates are checked ' + er.windowDays + ' days ahead; none falls in that window for ' + m.sym + '.';
+    }
+  }
+  function earnText(m) {
+    var e = m.earn; if (!e) return '';
+    var when = e.timing === 'bmo' ? ' before the open' : e.timing === 'amc' ? ' after the close' : '';
+    return m.sym + ' reports earnings on ' + day(e.date) + when + (e.inHold ? ', inside this play\u2019s hold' : ', after the last hold day but before the contract expires')
+      + '. Options usually lose value right after a report' + (e.crushPct != null ? ' (implied volatility is priced to drop about ' + Math.round(e.crushPct) + '%)' : '')
+      + (e.impliedPct != null ? ', and options price a \u00b1' + Number(e.impliedPct).toFixed(1) + '% move on the report' : '')
+      + (e.inHold ? ', which can jump past the stop or the target overnight.' : '.') + ' The rule does not skip earnings; on paper it still counts.';
+  }
   function finish(m, nowMs) {
+    earnings(m);
     var k = m.contract;
     if (k && k.ask > 0) { m.cost = k.ask * 100; m.maxLoss = m.cost; }
     if (m.planner && T()) m.planner.holdDays = Math.max(1, T().sessionsLeft(m.planner.lastDay, nowMs));
@@ -204,7 +226,8 @@
         + '<li><b>Why ' + esc(k.side === 'call' ? 'a call' : 'a put') + ':</b> ' + esc(m.why.join(' ')) + '</li>'
         + (m.whyContract ? '<li><b>Why this contract:</b> ' + esc(m.whyContract) + '</li>' : '')
         + '<li><b>About the levels:</b> they are ' + esc(m.sym) + '\u2019s share price, not the option\u2019s, ' + esc(m.levelsBasis) + '.</li>'
-        + (m.note ? '<li>' + esc(m.note) + '</li>' : '') + '</ul>';
+        + (m.note ? '<li>' + esc(m.note) + '</li>' : '')
+        + (m.earn ? '<li class="pc-earn"><b>\u26a0 Earnings:</b> ' + esc(earnText(m)) + '</li>' : m.earnNote ? '<li>' + esc(m.earnNote) + '</li>' : '') + '</ul>';
       h += '<div class="pc-actions">' + (m.planner ? '<button class="pv-more pc-open" id="pcOpen">Open this play in the planner</button>' : '')
         + (m.pickPage ? ' <a class="pv-more" href="ta-pick.html">Full steps on the Pick page</a>' : '') + '</div>';
     } else {
@@ -256,7 +279,7 @@
     return 'Pro play: ' + an(sym) + sym + ' ' + pl.side + ' on paper (the rule lost money in its back-test). Contract, levels and last day in Pro.';
   }
 
-  var api = { model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
+  var api = { earnText: earnText, model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PlayCard = api;
 })();
