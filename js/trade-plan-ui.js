@@ -20,7 +20,13 @@
     var T = window.TradePlan, ch = ctx.ch;
     var exps = (ch.expirations || []).filter(function (e) { return T.stillOpen(e, nowMs); });
     var pk = ctx.pick, st = { type: 'call', contracts: 1, hold: 3, ivDrop: 0, fromPick: false };
-    if (pk) {
+    var wf = ctx.what;
+    if (wf && wf.level > 0) {
+      // What-if from a price to watch (12/22): above today's price starts as a call, below as a put; he can switch.
+      st.type = wf.level >= ctx.spot ? 'call' : 'put'; st.what = wf.level; st.whatName = wf.name || '';
+      st.exp = exps.filter(function (e) { return T.calDays(e, nowMs) >= 5; })[0] || exps[0];
+      st.strike = nearest(strikesFor(ch, st.exp, st.type, ctx.spot), ctx.spot);
+    } else if (pk) {
       st.type = pk.side; st.fromPick = true; st.hold = pk.holdDays || 3;
       st.exp = exps.filter(function (e) { return e >= pk.expiry; })[0] || exps[exps.length - 1];
       st.strike = nearest(strikesFor(ch, st.exp, st.type, ctx.spot), pk.strike);
@@ -45,7 +51,7 @@
     marks.forEach(function (m) {
       if (m.x == null || m.x < x0 || m.x > x1) return;
       h += '<line x1="' + X(m.x) + '" x2="' + X(m.x) + '" y1="' + Tp + '" y2="' + (H - B) + '" stroke="' + m.color + '" stroke-dasharray="' + (m.dash || '') + '" stroke-width="1"/>'
-        + '<text x="' + Math.min(W - 60, X(m.x) + 3) + '" y="' + (H - B + 14 + (m.row || 0) * 0) + '" class="tp2-ax" fill="' + m.color + '">' + esc(m.label) + '</text>';
+        + '<text x="' + Math.min(W - 60, X(m.x) + 3) + '" y="' + (m.top ? Tp + 10 : H - B + 14) + '" class="tp2-ax" fill="' + m.color + '">' + esc(m.label) + '</text>';
     });
     if (ev.atDate) h += '<path d="' + path(ev.atDate) + '" fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4"/>';
     h += '<path d="' + path(ev.atExpiry) + '" fill="none" stroke="var(--text-primary, #111)" stroke-width="2"/>';
@@ -54,6 +60,8 @@
 
   function render(el, ctx) {
     var T = window.TradePlan, ch = ctx.ch, spot = ctx.spot, now = Date.now();
+    if (ctx.what && ctx.what.fresh) { STATE[ctx.sym] = initState(ctx, now); ctx.what.fresh = false; }
+    if (!ctx.what && STATE[ctx.sym] && STATE[ctx.sym].what) delete STATE[ctx.sym];
     var st = STATE[ctx.sym] || (STATE[ctx.sym] = initState(ctx, now));
     var exps = (ch.expirations || []).filter(function (e) { return T.stillOpen(e, now); });
     if (!exps.length) { el.innerHTML = '<div class="card pv-card"><div class="card-title">🧮 Trade planner</div><div class="tk-empty">No open expiries in the snapshot.</div></div>'; return; }
@@ -71,6 +79,8 @@
     var usePk = !!(pk && st.fromPick && st.type === pk.side);   // the pick's stop and target only make sense for its own side
 
     var h = '<div class="card pv-card tp2"><div class="pv-head"><div class="card-title">🧮 Trade planner</div><span class="pv-src">Bought calls and puts only · paper planning · estimates from the ~15-min delayed chain</span></div>';
+    var lv = st.what > 0 ? st.what : null;
+    if (lv) h += '<div class="tp2-pick tp2-what"><b>What if ' + esc(ctx.sym) + ' gets to $' + f2(lv) + (st.whatName ? ' (' + esc(st.whatName) + ')' : '') + '?</b> A what-if to explore, not a signal: prices to watch are levels to notice, not predictions. It starts as a ' + st.type + ' because $' + f2(lv) + ' is ' + (lv >= spot ? 'above' : 'below') + ' today\u2019s $' + f2(spot) + '; switch to a ' + (st.type === 'call' ? 'put' : 'call') + ' if you like. Pick an expiry and a day to see what the option would be worth if ' + esc(ctx.sym) + ' were at $' + f2(lv) + ' on that day. <button class="pv-more" id="tp2WhatClear">Clear the what-if</button></div>';
     if (st.fromPick && pk) h += '<div class="tp2-pick">Filled in from ' + (pk.inTrade ? 'the open ' : 'the next ') + esc(ctx.sym) + ' ' + esc(pk.side) + ' (' + day(pk.signalDay) + ' signal): stop ' + f2(pk.stop) + ', target ' + f2(pk.target) + ', last day ' + day(pk.lastDay) + '. Change anything below.</div>';
     // Controls
     h += '<div class="tp2-ctl">'
@@ -91,15 +101,18 @@
         + tile('Most you can lose', usd0(ev.maxLoss), 'what you pay, if it expires worthless')
         + tile('Break-even at expiry', '$' + f2(ev.breakeven), (ev.bePct >= 0 ? '+' : '') + f2(ev.bePct) + '% from $' + f2(spot))
         + tile('Chance past break-even', ev.chanceBE == null ? '—' : ev.chanceBE + '%', 'what option prices imply, not a forecast')
+        + (lv && ev.atDate ? tile('If it\u2019s at $' + f2(lv), usd(ev.atDate(lv)), 'valued at the ' + day(st.check) + ' close, after ' + (T.sessionsUntil(st.check, now).length) + ' trading day' + (T.sessionsUntil(st.check, now).length === 1 ? '' : 's') + ' of time decay') : '')
         + (usePk && ev.atDate ? tile('If it hits the stop', usd(ev.atDate(pk.stop)), 'at ' + f2(pk.stop) + ', valued ' + day(st.check)) + tile('If it hits the target', usd(ev.atDate(pk.target)), 'at ' + f2(pk.target) + ', valued ' + day(st.check)) : '')
         + '</div>';
       if (q.flags.length) h += '<ul class="tp2-flags">' + q.flags.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
-      var pts = T.grid(spot, movePct, 41);
+      var pts = T.grid(spot, lv ? Math.max(movePct || 0, Math.abs(lv / spot - 1) * 100 / 2.2) : movePct, 41);   // wide enough to show the what-if level
       var marks = [{ x: spot, label: 'now $' + f2(spot), color: 'var(--text-muted, #666)' }, { x: ev.breakeven, label: 'break-even', color: '#b45309', dash: '4 3' }];
+      if (lv) marks.push({ x: lv, label: 'what-if $' + f2(lv), color: 'var(--accent, #5b52f0)', dash: '3 3', top: true });
       if (usePk) { marks.push({ x: pk.stop, label: 'stop', color: 'var(--red, #dc2626)', dash: '2 3' }); marks.push({ x: pk.target, label: 'target', color: 'var(--green, #059669)', dash: '2 3' }); }
       h += '<div class="tp2-legend"><span class="l1"></span> at expiry (' + day(st.exp) + ') <span class="l2"></span> valued at the ' + day(st.check) + ' close' + (st.ivDrop ? ', IV ' + Math.round(st.ivDrop * 100) + '% lower' : '') + '</div>' + chart(spot, pts, ev, marks);
       // Table
       var rows = [];
+      if (lv) rows.push(['At your what-if', lv]);
       if (usePk) { rows.push(['At the stop', pk.stop]); rows.push(['At the target', pk.target]); }
       if (movePct) [-2, -1, 0, 1, 2].forEach(function (m) { rows.push([m === 0 ? 'Unchanged' : (m > 0 ? '+' : '−') + Math.abs(m) + '× priced move', spot * (1 + m * movePct / 100)]); });
       else [-5, -2, 0, 2, 5].forEach(function (m) { rows.push([(m > 0 ? '+' : '') + m + '%', spot * (1 + m / 100)]); });
@@ -149,6 +162,7 @@
       };
       if (n.tagName === 'BUTTON') n.onclick = on; else n.onchange = on;
     });
+    var wc = el.querySelector('#tp2WhatClear'); if (wc) wc.onclick = function () { delete STATE[ctx.sym]; if (ctx.onClearWhat) ctx.onClearWhat(); };
     el.querySelectorAll('.tp2-er').forEach(function (n) { n.onclick = function () { st.exp = n.getAttribute('data-exp'); st.strike = nearest(strikesFor(ch, st.exp, st.type, spot), st.strike); render(el, ctx); }; });
   }
   function tile(k, v, s) { return '<div class="pv-tile"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + esc(s) + '</div></div>'; }

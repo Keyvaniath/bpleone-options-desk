@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
 <link rel="stylesheet" href="css/style.css?v=v248">
-<link rel="stylesheet" href="css/coach.css?v=6">
+<link rel="stylesheet" href="css/coach.css?v=7">
 <link rel="stylesheet" href="css/tracker.css?v=v248">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
@@ -72,7 +72,8 @@
 <script src="js/ta-live.js?v=v248"></script>
 <script src="js/pro-options.js?v=4"></script>
 <script src="js/explain.js?v=1"></script>
-<script src="js/pro-screen.js?v=5"></script>
+<script src="js/table-tools.js?v=1"></script>
+<script src="js/pro-screen.js?v=6"></script>
 <script>
 buildNav('chart-screener');
 let SC_DATA = null, SC_Q = null, scFilter = localStorage.getItem('sc_filter') || 'all';
@@ -121,6 +122,16 @@ function scX(r) {
       sources: src, asOf: r.day, lesson: ['learn.html#l7', 'Lesson 7 · Putting it together'] }]
   };
 }
+// 12/22: the table's headings explain themselves and sort or filter (js/table-tools.js).
+const SC_TT = window.TableTools ? TableTools.load('sc_table') : { sort: null, filters: [] };
+const SC_COLS = [
+  { key: 'sym', label: 'Name', text: true, val: r => r.sym, tip: 'The stock or fund. Tap a name to open its full read on Today.' },
+  { key: 'read', label: 'Read', val: r => r.ticks, noFilter: true, tip: 'The plain-English read from the four checks, as on Today. Sorting by Read orders by how many checks say up.' },
+  { key: 'close', label: 'Close', val: r => r.close, unit: '$', unitShort: '', tip: 'The last daily closing price.' },
+  { key: 'day', label: 'Day', val: r => r.chgPct, unit: '%', unitShort: '%', tip: 'How much the last session moved, close to close.' },
+  { key: 'rsi', label: 'RSI', val: r => r.rsi, unit: '0 to 100', unitShort: '', tip: 'RSI 14: momentum on a 0 to 100 scale. 50 to 70 is healthy, above 70 stretched, below 30 washed out.' },
+  { key: 'ticks', label: 'Boxes', val: r => r.ticks, unit: 'of 4', unitShort: '', tip: 'How many of the four checks say up: 200-day trend, 20-day trend, RSI 50 to 70, MACD above its signal.' }
+];
 function star(s) { const on = SC_WATCH.indexOf(s) >= 0; return '<button class="sc-star" data-w="' + s + '">' + (on ? '★ Watching' : '☆ Watch') + '</button>'; }
 
 function paint() {
@@ -140,9 +151,14 @@ function paint() {
     + nowLine(r)
     + r.setups.filter(x => scFilter === 'all' || x.key === scFilter).map(x => '<div class="sc-why"><span class="tk-tag">' + esc(x.label) + '</span> ' + esc(x.why) + '</div>').join('')
     + '</div>').join('') : '<div class="tk-empty">No name shows a setup after the last close.</div>';
-  const all = SC_DATA.rows.slice().sort((a, b) => b.ticks - a.ticks || b.chgPct - a.chgPct);
-  document.getElementById('table').innerHTML = '<tr><th>Name</th><th>Read</th><th>Close</th><th>Day</th><th>RSI</th><th>Boxes</th><th></th></tr>'
+  const base = SC_DATA.rows.slice().sort((a, b) => b.ticks - a.ticks || b.chgPct - a.chgPct);
+  const res = window.TableTools ? TableTools.apply(base, SC_COLS, SC_TT) : { rows: base, hidden: 0 }, all = res.rows;
+  const tb = document.getElementById('table');
+  if (window.TableTools && !document.getElementById('sct-bar')) tb.parentNode.insertAdjacentHTML('beforebegin', '<div id="sctBarWrap"></div>');
+  if (window.TableTools) document.getElementById('sctBarWrap').innerHTML = TableTools.bar(SC_COLS, SC_TT, 'sct', res.hidden, base.length);
+  tb.innerHTML = (window.TableTools ? TableTools.head(SC_COLS, SC_TT, 'sct').replace('</tr>', '<th></th></tr>') : '<tr><th>Name</th><th>Read</th><th>Close</th><th>Day</th><th>RSI</th><th>Boxes</th><th></th></tr>')
     + all.map(r => '<tr><td><a href="index.html?sym=' + r.sym + '">' + r.sym + '</a></td><td class="' + tone(r.tone) + '" style="white-space:normal;min-width:150px;">' + esc(r.headline) + '</td><td' + XA(...(scX(r).close || []), 'sc-c-' + r.sym) + '>' + r.close.toFixed(2) + '</td><td class="' + (r.chgPct >= 0 ? 'tk-up' : 'tk-down') + '"' + XA(...(scX(r).day || []), 'sc-d-' + r.sym) + '>' + pc(r.chgPct) + '</td><td' + (r.rsi == null ? '' : XA(...(scX(r).rsi || []), 'sc-r-' + r.sym)) + '>' + (r.rsi == null ? '—' : r.rsi.toFixed(0)) + '</td><td' + XA(...(scX(r).boxes || []), 'sc-b-' + r.sym) + '>' + r.ticks + '/4</td><td>' + star(r.sym) + '</td></tr>').join('');
+  if (window.TableTools) TableTools.wire(document.getElementById('table').parentNode.parentNode, 'sct', SC_TT, SC_COLS, st => { TableTools.save('sc_table', st); paint(); });
   document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
     const s = b.dataset.w; SC_WATCH = SC_WATCH.indexOf(s) >= 0 ? SC_WATCH.filter(x => x !== s) : SC_WATCH.concat([s]);
     localStorage.setItem('tk_watch', JSON.stringify(SC_WATCH)); paint();

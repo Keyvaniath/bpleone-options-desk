@@ -7,7 +7,7 @@
 <meta name="description" content="A simple daily chart tracker for SPY and QQQ: trend, moving averages, RSI, MACD, daily swing and key levels, each explained in plain English, with lessons to learn chart reading from zero.">
 <link rel="stylesheet" href="css/style.css?v=v248">
 <link rel="stylesheet" href="css/tracker.css?v=v248">
-<link rel="stylesheet" href="css/coach.css?v=6">
+<link rel="stylesheet" href="css/coach.css?v=7">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
 <link rel="canonical" href="https://options.bpleone.com/">
@@ -121,8 +121,8 @@
 <script src="js/flow-history.js?v=v248"></script>
 <script src="js/pro-options.js?v=4"></script>
 <script src="js/trade-plan.js?v=2"></script>
-<script src="js/trade-plan-ui.js?v=2"></script>
-<script src="js/pro-view.js?v=9"></script>
+<script src="js/trade-plan-ui.js?v=3"></script>
+<script src="js/pro-view.js?v=10"></script>
 <script src="js/pick-open.js?v=1"></script>
 <script src="js/pick-plan.js?v=6"></script>
 <script src="js/explain.js?v=1"></script>
@@ -181,15 +181,28 @@ function paintChecks(n) {
     + '</div><div class="cb-verdict">' + esc(r.checklist.verdict) + ' A reading exercise, not a signal to trade. <a href="learn.html#l7">How the checks work</a></div>';
 }
 
+// 12/22: which close the prices come from and which session they are for; each opens a what-if in the trade planner.
+const LEVEL_NAMES = { s200: 'the 200-day average', s50: 'the 50-day average', e20: 'the 20-day average', hi20: 'the 20-day high', lo20: 'the 20-day low', hi52: 'the 52-week high', lo52: 'the 52-week low' };
+function whatIfHref(s, x) { return 'index.html?sym=' + encodeURIComponent(s) + '&view=pro&lvl=' + x.price + '&lvln=' + encodeURIComponent(LEVEL_NAMES[x.kind] || '') + '#pvPlanner'; }
 function paintWatch(n) {
   const r = n.read, w = (r.watch || []).filter(x => x.price).slice(0, 3);
+  const nextS = window.PickPlan ? PickPlan.nextSession(r.day) : null;
   document.getElementById('watch').innerHTML = '<div class="card-title">Prices to watch</div>'
     + '<div class="cb-sub" style="margin-top:4px">A close past one of these would change the read. Things to notice, not predictions.</div>'
+    + '<div class="cb-sub" style="margin-top:4px">Worked out from the ' + esc(C.niceDate(r.day)) + ' close' + (nextS ? ' for ' + esc(C.niceDate(nextS)) + '\u2019s session' : '') + ', and again after each close. They are ' + esc(n.sym) + '\u2019s share price, with no time limit of their own; time decay only matters for an option, which <b>What if?</b> lets you price.</div>'
     + (w.length ? '<div class="cb-chips">' + w.map(x => {
       const u = x.price > r.close;
-      return '<div class="cb-chip xp-b"' + XA('watch', { sym: n.sym, kind: x.kind, price: x.price, distPct: x.distPct, text: x.text, close: r.close, day: r.day }, 'w-' + x.kind) + '><div class="cb-arrow ' + (u ? 'u' : 'd') + '">' + (u ? '↑' : '↓') + '</div><div><div class="pp">' + C.money(x.price) + ' <span class="cb-sub">' + (x.distPct != null ? x.distPct + '% ' + (u ? 'above' : 'below') : '') + '</span></div><div class="tx">' + esc(x.text.replace(/ It is [\d.]+% (above|below) the close\./, '')) + '</div></div></div>';
+      return '<div class="cb-chip xp-b"' + XA('watch', { sym: n.sym, kind: x.kind, price: x.price, distPct: x.distPct, text: x.text, close: r.close, day: r.day }, 'w-' + x.kind) + '><div class="cb-arrow ' + (u ? 'u' : 'd') + '">' + (u ? '↑' : '↓') + '</div><div><div class="pp">' + C.money(x.price) + ' <span class="cb-sub">' + (x.distPct != null ? x.distPct + '% ' + (u ? 'above' : 'below') : '') + '</span></div><div class="tx">' + esc(x.text.replace(/ It is [\d.]+% (above|below) the close\./, '')) + '</div><a class="cb-whatif" hidden href="' + whatIfHref(n.sym, x) + '" data-lvl="' + x.price + '" data-lvln="' + esc(LEVEL_NAMES[x.kind] || '') + '"><b>What if?</b> Price an option if ' + esc(n.sym) + ' gets there →</a></div></div>';
     }).join('') + '</div>' : '<div class="tk-empty">Appears after the next close.</div>')
+    + '<div class="cb-sub cb-whatno" hidden style="margin-top:8px">The desk has no option chain for ' + esc(n.sym) + ', so there is no what-if pricing for it.</div>'
     + '<div class="cb-sub" style="margin-top:10px">A normal day moves about <span' + XA('atr', { sym: n.sym, atr: r.atr, close: r.close, day: r.day }, 'atr') + '>±' + (r.atr / r.close * 100).toFixed(1) + '%</span>; smaller moves are ordinary noise. <a href="learn.html#l6">Lesson 6</a></div>';
+  const box = document.getElementById('watch'), want = n.sym;
+  if (window.ProView && w.length) ProView.covered().then(list => {
+    if (want !== sym) return;
+    const ok = list.indexOf(want) >= 0;
+    box.querySelectorAll('.cb-whatif').forEach(a => { a.hidden = !ok; a.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); openPro({ level: +a.dataset.lvl, levelName: a.dataset.lvln }); }; });
+    const no = box.querySelector('.cb-whatno'); if (no) no.hidden = ok;
+  });
 }
 
 async function paintPrice(n, L) {
@@ -261,12 +274,25 @@ function paintChartControls(n) {
 
 // Simple read for everyone; Pro options adds the options desk's numbers under the plain answer.
 let MODE = localStorage.getItem('tk_mode') === 'pro' ? 'pro' : 'simple';
+// 12/22: links from the Screener or a price to watch open Pro on one contract (?c=C|730|2026-12-21) or a what-if level (?lvl=).
+let PV_FOCUS = null;
+(function () {
+  const q = new URLSearchParams(location.search);
+  if (q.get('view') === 'pro') { MODE = 'pro'; localStorage.setItem('tk_mode', 'pro'); }
+  const c = window.ProView && q.get('c') ? ProView.parseContract(q.get('c')) : null;
+  const lv = +q.get('lvl');
+  if (c) PV_FOCUS = { contract: c }; else if (lv > 0) PV_FOCUS = { level: lv, levelName: (q.get('lvln') || '').slice(0, 40) };
+})();
 function paintMode() {
   document.querySelectorAll('.cb-mode button').forEach(b => b.classList.toggle('on', b.dataset.m === MODE));
   const pro = document.getElementById('pro');
   pro.hidden = MODE !== 'pro';
-  if (MODE === 'pro' && window.ProView) ProView.render(pro, sym);
+  if (MODE === 'pro' && window.ProView) {
+    const f = PV_FOCUS; PV_FOCUS = null;
+    ProView.render(pro, sym, f).then(() => { if (f) ProView.scrollFocus(pro); });
+  }
 }
+function openPro(focus) { MODE = 'pro'; localStorage.setItem('tk_mode', 'pro'); PV_FOCUS = focus; paintMode(); }
 document.querySelectorAll('.cb-mode button').forEach(b => b.onclick = () => { MODE = b.dataset.m; localStorage.setItem('tk_mode', MODE); paintMode(); });
 
 let CUR = null;
