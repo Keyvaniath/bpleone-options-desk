@@ -177,14 +177,17 @@
 
   /* The live sell signal while the market is open, for a pick that is in the trade.
      hold · sell_stop · sell_target · sell_today · unknown (no fresh price) · closed (market not open). */
-  var STALE_MS = 20 * 60e3;
+  var STALE_MS = 20 * 60e3;      // delayed feed: older than this is stale
+  var RT_STALE_MS = 90e3;        // private live feed: no new trade for 90 seconds is a stall
   function liveStatus(open, sym, cfg, ph, lv, lastDay, hit, live, nowMs) {
     var st = { stop: lv.stop, target: lv.target, price: live.last > 0 ? live.last : null, priceTs: live.lastTs || null, side: open.side, realtime: !!live.realtime };
     st.ageMin = st.priceTs ? Math.max(0, Math.round((nowMs - st.priceTs) / 60000)) : null;
+    st.ageSec = st.priceTs ? Math.max(0, Math.round((nowMs - st.priceTs) / 1000)) : null;
     var closeAt = HALF_DAYS.indexOf(ph.today) >= 0 ? '1:00 PM ET' : '4:00 PM ET';
     if (ph.phase !== 'open') { st.state = 'closed'; st.label = 'Market closed'; st.say = 'The live sell signal runs from 9:30 AM ET while the market is open.'; return st; }
     if (hit === 'stop') { st.state = 'sell_stop'; st.label = 'SELL NOW: stop hit'; st.say = sym + ' reached the stop (' + n2(lv.stop) + ') today. The rule sells at a loss here, and it stays a sell even if the price comes back.'; return st; }
     if (hit === 'target') { st.state = 'sell_target'; st.label = 'SELL NOW: target hit'; st.say = sym + ' reached the target (' + n2(lv.target) + ') today. The rule takes the win here, and it stays a sell even if the price comes back.'; return st; }
+    if (st.realtime && st.priceTs && nowMs - st.priceTs > RT_STALE_MS) { st.state = 'unknown'; st.stale = true; st.label = 'CAN\u2019T TELL: live feed stalled'; st.say = 'The live ' + sym + ' price has not updated for ' + st.ageSec + ' seconds, so the page will not say hold or sell on it. Check ' + sym + ' on your broker against the levels below.'; return st; }
     if (!st.price || !st.priceTs || nowMs - st.priceTs > STALE_MS) { st.state = 'unknown'; st.label = 'CAN\u2019T TELL right now'; st.say = 'No fresh ' + sym + ' price (none newer than 20 minutes), so the page cannot say hold or sell. Check ' + sym + ' on your broker against the levels below.'; return st; }
     if (ph.today >= lastDay) { st.state = 'sell_today'; st.label = 'SELL TODAY, before ' + closeAt; st.say = 'Today is the last day for this pick. If neither level is hit, the rule sells before the ' + closeAt + ' close.'; }
     else { st.state = 'hold'; st.label = 'HOLD'; st.say = 'Neither level is hit. Keep holding and watch the two prices below.'; }
@@ -193,6 +196,15 @@
       st.toStopPct = st.toStop / st.price * 100; st.toTargetPct = st.toTarget / st.price * 100;
     }
     return st;
+  }
+
+  // Owner only: one call for the real-time IEX prices (SPY and QQQ) through the worker's private route.
+  // Answers { ok, quotes: { SYM: { last, ts, dayHigh, dayLow, open } }, status } or { ok: false, status }.
+  function fetchPrivate(worker, key, timeoutMs) {
+    var c = new AbortController(); setTimeout(function () { c.abort(); }, timeoutMs || 4000);
+    return fetch(worker + '/brain/live-private', { cache: 'no-store', signal: c.signal, headers: { Authorization: 'Bearer ' + key } })
+      .then(function (r) { return r.ok ? r.json().then(function (j) { j.status = r.status; return j; }) : { ok: false, status: r.status }; })
+      .catch(function () { return { ok: false, status: 0 }; });
   }
 
   // Free live inputs for the page: premarket, today's bar (open, high, low) and the delayed last price.
@@ -252,7 +264,7 @@
   }
 
   var api = { plan: plan, pmCheck: pmCheck, pmQuote: pmQuote, phase: phase, nextSession: nextSession, nthSession: nthSession, isSession: isSession,
-    levelsFrom: levelsFrom, et: et, expiryFor: expiryFor, liveStatus: liveStatus, fetchLive: fetchLive, STALE_MS: STALE_MS, PM_MAX_GAP_ATR: PM_MAX_GAP_ATR, PM_FRESH_MS: PM_FRESH_MS };
+    levelsFrom: levelsFrom, et: et, expiryFor: expiryFor, liveStatus: liveStatus, fetchLive: fetchLive, STALE_MS: STALE_MS, RT_STALE_MS: RT_STALE_MS, fetchPrivate: fetchPrivate, PM_MAX_GAP_ATR: PM_MAX_GAP_ATR, PM_FRESH_MS: PM_FRESH_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PickPlan = api;
 })();
