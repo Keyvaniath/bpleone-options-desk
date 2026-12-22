@@ -128,7 +128,7 @@
       return { title: 'Daily practice pick for ' + d.sym, value: d.headline, kind: 'calc',
         compare: 'The rule\u2019s own conditions at the ' + dayStr(d.day) + ' close.', meaning: (d.reasons || []).join(' · ') || 'No setup.',
         flip: 'A new pick comes only from a close. While a pick is open, a new signal is not a new trade.',
-        formula: d.ruleText || '', work: (d.reasons || []).map(function (x) { return x; }),
+        formula: d.ruleText || '', work: (d.reasons || []).concat(d.side ? ['Result at the ' + dayStr(d.day) + ' close: ' + (d.side === 'none' ? 'no setup' : d.side + ' signal') + (d.openPick && d.side !== 'none' ? ' (not a new trade: a pick is already open)' : '')] : []),
         sources: [SRC.bars(d.sym), SRC.desk('data/snap/ta-pick.json')], asOf: d.day, lesson: ['ta-pick.html', 'Pick & Record: the steps, levels and record'] };
     },
     // Pro options (det = options-flow detail for the name; fl = its flow row)
@@ -385,7 +385,7 @@
   };
   function pickData(sym, latest, headline, rule) {
     if (!latest) return null;
-    return { sym: sym, headline: headline || latest.side, reasons: latest.reasons || [], ruleText: RULE_TEXT[rule] || '', day: latest.day };
+    return { sym: sym, headline: headline || latest.side, reasons: latest.reasons || [], ruleText: RULE_TEXT[rule] || '', day: latest.day, side: latest.side, openPick: !!latest.openPick };
   }
 
   var api = { fm: fm, attr: attr, pkData: pkData, pickData: pickData, RULE_TEXT: RULE_TEXT, open: open, close: close, build: build, DEF: DEF, W: W, SRC: SRC, taData: taData, proData: proData, _reg: REG };
