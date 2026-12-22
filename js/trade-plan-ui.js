@@ -27,19 +27,20 @@
       st.exp = exps.filter(function (e) { return T.calDays(e, nowMs) >= 5; })[0] || exps[0];
       st.strike = nearest(strikesFor(ch, st.exp, st.type, ctx.spot), ctx.spot);
     } else if (pk) {
-      st.type = pk.side; st.fromPick = true; st.hold = pk.holdDays || 3;
+      st.type = pk.side; st.fromPick = true; st.hold = pk.holdDays || 3; st.fromPlay = !!pk.label;
       st.exp = exps.filter(function (e) { return e >= pk.expiry; })[0] || exps[exps.length - 1];
       st.strike = nearest(strikesFor(ch, st.exp, st.type, ctx.spot), pk.strike);
       st.check = pk.lastDay;
     } else {
+      // 12/22: no side picked for him when there is no pick or play: a preselected Call read like a suggestion.
+      st.type = null;
       st.exp = exps.filter(function (e) { return T.calDays(e, nowMs) >= 5; })[0] || exps[0];
-      st.strike = nearest(strikesFor(ch, st.exp, st.type, ctx.spot), ctx.spot);
     }
     return st;
   }
 
   function chart(spot, pts, ev, marks) {
-    var W = 640, H = 220, L = 46, R = 10, Tp = 10, B = 26;
+    var W = 640, H = 236, L = 46, R = 10, Tp = 10, B = 42;
     var ys = []; pts.forEach(function (s) { ys.push(ev.atExpiry(s)); if (ev.atDate) ys.push(ev.atDate(s)); });
     var lo = Math.min.apply(null, ys.concat([0])), hi = Math.max.apply(null, ys.concat([0])); if (hi === lo) hi = lo + 1;
     var x0 = pts[0], x1 = pts[pts.length - 1];
@@ -48,10 +49,14 @@
     var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="tp2-svg" role="img" aria-label="Profit or loss by price">';
     h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="var(--border)" stroke-width="1"/>';
     h += '<text x="4" y="' + (Y(hi) + 4) + '" class="tp2-ax">' + usd(hi) + '</text><text x="4" y="' + (Y(lo)) + '" class="tp2-ax">' + usd(lo) + '</text><text x="4" y="' + (Y(0) + 4) + '" class="tp2-ax">$0</text>';
-    marks.forEach(function (m) {
-      if (m.x == null || m.x < x0 || m.x > x1) return;
+    // 12/22: labels that would run into each other drop to a second or third row (now $458.22 and break-even overlapped).
+    var rowsEnd = { top: [], bot: [] };
+    marks.filter(function (m) { return m.x != null && m.x >= x0 && m.x <= x1; }).sort(function (a, b) { return a.x - b.x; }).forEach(function (m) {
+      var w = String(m.label).length * 6.2, lx = Math.max(2, Math.min(W - w - 2, X(m.x) + 3)), key = m.top ? 'top' : 'bot', row = 0;
+      while (rowsEnd[key][row] != null && rowsEnd[key][row] > lx - 4) row++;
+      rowsEnd[key][row] = lx + w;
       h += '<line x1="' + X(m.x) + '" x2="' + X(m.x) + '" y1="' + Tp + '" y2="' + (H - B) + '" stroke="' + m.color + '" stroke-dasharray="' + (m.dash || '') + '" stroke-width="1"/>'
-        + '<text x="' + Math.min(W - 60, X(m.x) + 3) + '" y="' + (m.top ? Tp + 10 : H - B + 14) + '" class="tp2-ax" fill="' + m.color + '">' + esc(m.label) + '</text>';
+        + '<text x="' + lx + '" y="' + (m.top ? Tp + 10 + row * 12 : H - B + 13 + row * 12) + '" class="tp2-ax" fill="' + m.color + '">' + esc(m.label) + '</text>';
     });
     if (ev.atDate) h += '<path d="' + path(ev.atDate) + '" fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4"/>';
     h += '<path d="' + path(ev.atExpiry) + '" fill="none" stroke="var(--text-primary, #111)" stroke-width="2"/>';
@@ -66,11 +71,11 @@
     var exps = (ch.expirations || []).filter(function (e) { return T.stillOpen(e, now); });
     if (!exps.length) { el.innerHTML = '<div class="card pv-card"><div class="card-title">🧮 Trade planner</div><div class="tk-empty">No open expiries in the snapshot.</div></div>'; return; }
     if (exps.indexOf(st.exp) < 0) st.exp = exps[0];
-    var ks = strikesFor(ch, st.exp, st.type, spot);
-    if (ks.indexOf(st.strike) < 0) st.strike = nearest(ks, st.strike || spot);
+    var ks = st.type ? strikesFor(ch, st.exp, st.type, spot) : [];
+    if (st.type && ks.indexOf(st.strike) < 0) st.strike = nearest(ks, st.strike || spot);
     var checks = T.sessionsUntil(st.exp, now);
     if (!st.check || checks.indexOf(st.check) < 0) st.check = st.check && st.check > st.exp ? st.exp : (checks[Math.min(checks.length - 1, Math.max(0, st.hold - 1))] || st.exp);
-    var q = T.quoteFor(ch, st.exp, st.strike, st.type, now);
+    var q = st.type ? T.quoteFor(ch, st.exp, st.strike, st.type, now) : null;
     var a = T.atm(ch, st.exp, spot);
     var movePct = a && a.move ? a.move / spot * 100 : null;
     var evalMs = T.closeMs(st.check);
@@ -81,12 +86,19 @@
     var h = '<div class="card pv-card tp2"><div class="pv-head"><div class="card-title">🧮 Trade planner</div><span class="pv-src">Bought calls and puts only · paper planning · estimates from the ~15-min delayed chain</span></div>';
     var lv = st.what > 0 ? st.what : null;
     if (lv) h += '<div class="tp2-pick tp2-what"><b>What if ' + esc(ctx.sym) + ' gets to $' + f2(lv) + (st.whatName ? ' (' + esc(st.whatName) + ')' : '') + '?</b> A what-if to explore, not a signal: prices to watch are levels to notice, not predictions. It starts as a ' + st.type + ' because $' + f2(lv) + ' is ' + (lv >= spot ? 'above' : 'below') + ' today\u2019s $' + f2(spot) + '; switch to a ' + (st.type === 'call' ? 'put' : 'call') + ' if you like. Pick an expiry and a day to see what the option would be worth if ' + esc(ctx.sym) + ' were at $' + f2(lv) + ' on that day. <button class="pv-more" id="tp2WhatClear">Clear the what-if</button></div>';
-    if (st.fromPick && pk) h += '<div class="tp2-pick">Filled in from ' + (pk.inTrade ? 'the open ' : 'the next ') + esc(ctx.sym) + ' ' + esc(pk.side) + ' (' + day(pk.signalDay) + ' signal): stop ' + f2(pk.stop) + ', target ' + f2(pk.target) + ', last day ' + day(pk.lastDay) + '. Change anything below.</div>';
+    if (st.fromPick && pk) h += '<div class="tp2-pick">Filled in from ' + (pk.label ? esc(pk.label) : (pk.inTrade ? 'the open ' : 'the next ') + esc(ctx.sym) + ' ' + esc(pk.side) + ' (' + day(pk.signalDay) + ' signal)') + ': stop ' + f2(pk.stop) + ', target ' + f2(pk.target) + ', last day ' + day(pk.lastDay) + '. Change anything below.</div>';
+    if (!st.type) {
+      h += '<div class="tp2-ctl"><div class="tp2-f"><label>Type</label><div class="tp2-seg"><button data-k="type" data-v="call">Call</button><button data-k="type" data-v="put">Put</button></div></div></div>'
+        + '<div class="tk-empty" style="text-align:left">Pick Call (a bet that ' + esc(ctx.sym) + ' rises) or Put (a bet that it falls) to price a contract. Nothing is picked for you here: the play card above says whether the chart points to a trade.</div></div>';
+      el.innerHTML = h;
+      el.querySelectorAll('[data-k="type"]').forEach(function (n) { n.onclick = function () { st.type = n.getAttribute('data-v'); st.strike = nearest(strikesFor(ch, st.exp, st.type, spot), spot); render(el, ctx); }; });
+      return;
+    }
     // Controls
     h += '<div class="tp2-ctl">'
       + '<div class="tp2-f"><label>Type</label><div class="tp2-seg"><button data-k="type" data-v="call" class="' + (st.type === 'call' ? 'on' : '') + '">Call</button><button data-k="type" data-v="put" class="' + (st.type === 'put' ? 'on' : '') + '">Put</button></div></div>'
-      + '<div class="tp2-f"><label>Expiry</label><select data-k="exp">' + exps.slice(0, 40).map(function (e) { return '<option value="' + e + '"' + (e === st.exp ? ' selected' : '') + '>' + day(e) + ' · ' + T.sessionsLeft(e, now) + ' trading day' + (T.sessionsLeft(e, now) === 1 ? '' : 's') + '</option>'; }).join('') + '</select></div>'
-      + '<div class="tp2-f"><label>Strike</label><select data-k="strike">' + ks.map(function (k) { return '<option value="' + k + '"' + (k === st.strike ? ' selected' : '') + '>$' + k + (Math.abs(k - spot) === Math.min.apply(null, ks.map(function (x) { return Math.abs(x - spot); })) ? ' (at the money)' : '') + '</option>'; }).join('') + '</select></div>'
+      + '<div class="tp2-f"><label>Expiry</label><select data-k="exp">' + exps.slice(0, 40).map(function (e) { return '<option value="' + e + '"' + (e === st.exp ? ' selected' : '') + '>' + day(e) + ' · ' + T.sessionsLeft(e, now) + ' trading day' + (T.sessionsLeft(e, now) === 1 ? '' : 's') + ' left</option>'; }).join('') + '</select></div>'
+      + '<div class="tp2-f"><label>Strike</label><select data-k="strike">' + ks.map(function (k) { return '<option value="' + k + '"' + (k === st.strike ? ' selected' : '') + '>$' + k + (Math.abs(k - spot) === Math.min.apply(null, ks.map(function (x) { return Math.abs(x - spot); })) ? ' · at the money' : '') + '</option>'; }).join('') + '</select></div>'
       + '<div class="tp2-f"><label>Contracts</label><input data-k="contracts" type="number" min="1" max="100" value="' + st.contracts + '"></div>'
       + '<div class="tp2-f"><label>Plan to hold</label><select data-k="hold">' + [1, 2, 3, 5, 10, 20].map(function (d) { return '<option value="' + d + '"' + (d === st.hold ? ' selected' : '') + '>' + d + ' trading day' + (d === 1 ? '' : 's') + '</option>'; }).join('') + '</select></div>'
       + '<div class="tp2-f"><label>Value it on</label><select data-k="check">' + checks.map(function (d) { return '<option value="' + d + '"' + (d === st.check ? ' selected' : '') + '>' + day(d) + ' close' + (T.HALF_DAYS.indexOf(d) >= 0 ? ' (1 PM)' : '') + (d === st.exp ? ' (expiry)' : '') + '</option>'; }).join('') + '</select></div>'
@@ -143,7 +155,7 @@
     // Expiry table
     var er = T.expiryRows(ch, spot, st.hold, now, 70).slice(0, 14);
     h += '<div class="tp2-sub" style="margin-top:12px"><b>Which expiry?</b> Nearer expiries cost less but lose value faster each day and leave less time to be right; later ones cost more but give the move room. With a ' + st.hold + '-day hold, an expiry with a few trading days to spare avoids the fastest decay at the very end. How the trade-off works, not advice.</div>'
-      + '<div class="pv-tablewrap"><table class="pv-chain tp2-table"><thead><tr><th>Expiry</th><th>Days</th><th>Trading days</th><th>Priced move</th><th>At-the-money decay a day</th><th>For your hold</th></tr></thead><tbody>'
+      + '<div class="pv-tablewrap"><table class="pv-chain tp2-table tp2-exptab"><thead><tr><th>Expiry</th><th>Days away</th><th>Trading days left (today counts)</th><th>Priced move</th><th>At-the-money decay a day</th><th>For your hold</th></tr></thead><tbody>'
       + er.map(function (r) { return '<tr class="tp2-er' + (r.exp === st.exp ? ' on' : '') + '" data-exp="' + r.exp + '"><td>' + day(r.exp) + (r.today ? ' (today, ' + (r.halfDay ? '1 PM' : '4 PM') + ')' : r.halfDay ? ' (half day)' : '') + '</td><td>' + r.calDays + '</td><td>' + r.tradingDays + '</td><td>' + (r.movePct != null ? '±' + f2(r.movePct) + '%' : '—') + '</td><td>' + (r.decayUsd != null ? '−$' + Math.abs(r.decayUsd) + ' a contract' : '—') + '</td><td class="' + (r.fit === 'short' ? 'dn' : r.fit === 'tight' || r.fit === 'exact' ? 'warn' : 'up') + '">' + esc(T.fitWords(r, st.hold)) + '</td></tr>'; }).join('')
       + '</tbody></table></div>';
     h += '<div class="tp2-foot">Paper planning only; nothing here places a trade. Values before expiry are Black-Scholes estimates from each contract\u2019s own implied volatility (no interest or dividends). Real fills, early exercise and spreads can differ. The daily pick rule and its record do not change.</div></div>';

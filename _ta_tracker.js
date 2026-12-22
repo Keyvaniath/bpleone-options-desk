@@ -7,6 +7,7 @@
    Usage: node _ta_tracker.js [bars=/tmp/ta-bars.json] [out=data/snap/ta-tracker.json] */
 const fs = require('fs');
 const P = require('./_ta_pick.js');
+const Play = require('./_play.js');
 
 const NAMES = {
   SPY: { name: 'SPDR S&P 500 ETF', tracks: 'the 500 largest US companies', vol: 'VIX' },
@@ -245,11 +246,12 @@ function buildAll(file, nowMs) {
     const rows = P.indicators(bars);
     const read = analyze(rows, vol, sym);
     if (!read) return;
+    read.play = Play.playFor(sym, bars);   // 12/22: the Pro play card's rule, side and next-close triggers
     if (sym === 'SPY' || sym === 'QQQ') tracker.names[sym] = entry(sym, rows, read, KEEP_BARS);
     names[sym] = entry(sym, rows, read, 130);
     if (!day || read.day > day) day = read.day;
     rowsOut.push({ sym, name: NAMES[sym].name, day: read.day, close: read.close, chgPct: read.chgPct, headline: read.headline, tone: read.tone,
-      ticks: read.checklist.ticks, rsi: r2(rows[rows.length - 1].rsi14), atr: read.atr, levels: read.levels, rv20: rv20(rows),
+      ticks: read.checklist.ticks, play: read.play ? read.play.side : null, rsi: r2(rows[rows.length - 1].rsi14), atr: read.atr, levels: read.levels, rv20: rv20(rows),
       setups: read.setups.map(x => ({ key: x.key, label: x.label, why: x.why })) });
   });
   return { tracker, names, screen: { updatedAt: nowMs, day, setupNames: SETUPS, rows: rowsOut } };
