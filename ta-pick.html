@@ -26,7 +26,22 @@
 .tp-table th:first-child, .tp-table td:first-child { text-align:left; }
 .tp-scroll { overflow-x:auto; }
 .c-call { color:var(--green); } .c-put { color:var(--red); } .c-none { color:#9ca3af; }
-@media (max-width: 480px) { .tp-side { font-size:22px; } }
+.tp-now { border-radius:10px; padding:14px 14px 12px; margin-bottom:10px; border:2px solid var(--border); background:var(--bg-card, #fff); }
+.tp-now.k-enter.s-put, .tp-now.k-hold.s-put { border-color:rgba(239,68,68,0.55); background:rgba(239,68,68,0.05); }
+.tp-now.k-enter.s-call, .tp-now.k-hold.s-call { border-color:rgba(16,185,129,0.6); background:rgba(16,185,129,0.06); }
+.tp-now.k-skip, .tp-now.k-none, .tp-now.k-out { border-color:rgba(156,163,175,0.6); background:rgba(156,163,175,0.07); }
+.tp-kicker { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px; }
+.tp-head { font-size:20px; font-weight:800; line-height:1.3; margin-bottom:8px; }
+.tp-line { font-size:13px; line-height:1.6; margin:0 0 6px; }
+.tp-note { margin:8px 0; padding:8px 10px; border-radius:6px; font-size:12.5px; line-height:1.55; border:1px solid rgba(59,130,246,0.45); background:rgba(59,130,246,0.07); }
+.tp-steps { margin:10px 0 4px; padding-left:22px; font-size:13px; line-height:1.55; }
+.tp-steps li { margin-bottom:6px; }
+.tp-steps b { font-weight:700; }
+.tp-pm { font-size:12px; line-height:1.55; color:var(--text-muted); margin:8px 0 0; }
+.tp-paper { margin-top:10px; font-size:12px; line-height:1.55; padding:8px 10px; border-radius:6px; border:1px solid rgba(245,158,11,0.45); background:rgba(245,158,11,0.08); }
+details.tp-more { margin-top:10px; font-size:12px; }
+details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:600; }
+@media (max-width: 480px) { .tp-side { font-size:22px; } .tp-head { font-size:18px; } }
 </style>
   <link rel="canonical" href="https://options.bpleone.com/ta-pick.html">
 </head>
@@ -44,7 +59,7 @@
     <div class="flex gap-8"><button class="btn btn-secondary" id="refreshBtn">↻ Refresh</button></div>
   </div>
 
-  <div class="tp-warn mb-16">Information only, not advice. This page never places a trade. Picks are worked out after each close from daily bars, ~15 minutes delayed, and graded on paper with an estimated option price. Short-dated options can lose most of their value in a day.</div>
+  <div class="tp-warn mb-16">Information only, not advice. This page never places a trade. Picks are worked out after each close from daily bars, checked against premarket before the open, and graded on paper with an estimated option price. Short-dated options can lose most of their value in a day.</div>
 
   <div class="tp-grid mb-24">
     <div class="card"><div class="card-header"><div class="card-title">SPY</div></div><div id="pickSPY"><div class="tp-empty">Loading…</div></div></div>
@@ -52,7 +67,12 @@
   </div>
 
   <div class="card mb-24">
-    <div class="card-header"><div class="card-title">🧾 Paper record</div></div>
+    <div class="card-header"><div class="card-title">🌅 Premarket check record</div></div>
+    <div id="pmRecord"><div class="tp-empty">Loading…</div></div>
+  </div>
+
+  <div class="card mb-24">
+    <div class="card-header"><div class="card-title">🧾 Paper record (after-close rule)</div></div>
     <div id="recordSum"><div class="tp-empty">Loading…</div></div>
     <div class="tp-scroll"><table class="tp-table" id="recordTable"></table></div>
   </div>
@@ -78,6 +98,7 @@
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/pick-open.js?v=1"></script>
+<script src="js/pick-plan.js?v=1"></script>
 <script>
 buildNav('ta-pick');
 
@@ -94,31 +115,75 @@ async function getJson(path) {
   try { const r = await fetch(path + '?b=' + Math.floor(Date.now() / 300000)); return r.ok ? await r.json() : null; } catch (e) { return null; }
 }
 
+const W = 'https://bpleone-brain-worker.brandonpleone.workers.dev';
+let LIVE = {}, LIVE_AT = 0, BT_VERDICT = null;
+function etDay(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); }
+function etTime(ms) { return new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET'; }
+function ago(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
+async function getLive() {
+  // Free feeds only: premarket (Yahoo extended hours), today's bar (its open), and the delayed last price.
+  const to = ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
+  const wj = path => fetch(W + path, { cache: 'no-store', signal: to(9000) }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [pm, bars, q] = await Promise.all([wj('/brain/premarket?syms=SPY,QQQ'), wj('/brain/bars?syms=SPY,QQQ&days=2'), wj('/brain/quotes?syms=SPY,QQQ')]);
+  const today = etDay(Date.now()), out = {};
+  ['SPY', 'QQQ'].forEach(sym => {
+    const L = { pm: pm && pm.quotes ? pm.quotes[sym] : null };
+    const tb = ((bars && bars.bars && bars.bars[sym]) || []).filter(b => b && b.ts && etDay(b.ts) === today && b.o > 0)[0];
+    if (tb) { L.open = tb.o; L.openTs = tb.ts; }
+    const qq = q && q.quotes ? (Array.isArray(q.quotes) ? q.quotes.find(x => x.symbol === sym) : q.quotes[sym]) : null;
+    if (qq && qq.last > 0 && qq.ts && etDay(qq.ts) === today) { L.last = qq.last; L.lastTs = qq.ts; }
+    out[sym] = L;
+  });
+  out.ok = !!(pm || bars || q);
+  return out;
+}
+
+function pmLine(r, L) {
+  const q = L && L.pm;
+  if (r.pm && r.pm.ok) return 'Premarket ' + esc(r.sym) + ' ' + n2(r.pm.price) + ', last trade at ' + etTime(r.pm.ts) + ' (' + ago(r.pm.ts) + '), from a free Yahoo feed.';
+  if (r.phase === 'pre') return 'No premarket call right now: ' + esc(r.pm ? r.pm.why : 'no premarket price came back') + (q && q.extTs ? ' (last extended-hours trade ' + etTime(q.extTs) + ').' : '.');
+  if (r.phase === 'open' && L && L.open) return 'Opening price ' + n2(L.open) + ' from the desk\u2019s delayed feed' + (L.last ? '; last ' + n2(L.last) + ' at ' + etTime(L.lastTs) : '') + '.';
+  return 'Premarket is read from 4:00 to 9:30 AM ET on trading days.';
+}
+
 function paintPick(sym, st) {
-  const r = st && st.latest && st.latest[sym];
-  if (!r) return set('pick' + sym, NONE);
+  const r0 = st && st.latest && st.latest[sym];
+  if (!r0 || !window.PickPlan) return set('pick' + sym, NONE);
+  const L = LIVE[sym] || {};
+  const bars = OPEN_BARS[sym] || [];
+  const r = PickPlan.plan(st, sym, bars, L, Date.now());
+  const open = ((st.picks || []).filter(p => p.sym === sym && p.status === 'open')[0]) || null;
+  const side = open ? open.side : r0.side;
   const p = (st.plan && st.plan[sym]) || {};
-  const cls = r.side === 'call' ? 'c-call' : r.side === 'put' ? 'c-put' : 'c-none';
-  let h = '<div class="tp-sub" style="margin-bottom:4px;">Rule: ' + esc(RULE_NAMES[p.rule] || p.rule || '—') + '</div><div class="tp-side ' + cls + '">' + (r.side === 'none' ? 'NO TRADE' : r.side.toUpperCase()) + '</div>'
-    + '<div class="tp-sub">from the ' + esc(day(r.day)) + ' close ' + n2(r.close) + (r.side !== 'none' ? ' · for ' + esc(day(r.entryDay)) : '') + '</div>'
-    + '<ul class="tp-why">' + (r.reasons || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
-  if (r.side !== 'none') {
-    h += '<div class="tp-row"><span>Contract</span><span>' + esc(sym) + ' ' + r.strike + (r.side === 'call' ? 'C' : 'P') + ' ~' + esc(day(r.expiry)) + '</span></div>'
-      + '<div class="tp-row"><span>Est. premium</span><span>' + (r.estPremium == null ? '—' : '~$' + n2(r.estPremium) + ' a share') + '</span></div>'
-      + '<div class="tp-row"><span>Entry</span><span>at the open</span></div>'
-      + (p.stopAtr == null
-        ? '<div class="tp-row"><span>Stop / target</span><span>none</span></div>'
-        : '<div class="tp-row"><span>Stop (' + p.stopAtr + ' ATR)</span><span>' + n2(r.stopFromClose) + ' if it opens flat</span></div>'
-          + '<div class="tp-row"><span>Target (' + p.targetAtr + ' ATR)</span><span>' + n2(r.targetFromClose) + ' if it opens flat</span></div>')
-      + '<div class="tp-row"><span>Exit</span><span>' + (p.maxHold === 1 ? 'at the close of the entry day' : 'close of day ' + p.maxHold + ' at the latest') + '</span></div>'
-      + (p.stopAtr == null ? '' : '<div class="tp-sub" style="margin-top:6px;">Stop and target are measured on ' + esc(sym) + ' itself, ' + p.stopAtr + ' and ' + p.targetAtr + ' × ATR ' + n2(r.atr) + ' from the actual open.</div>');
-  } else if (r.openPick) {
-    h += '<div class="tp-empty">A pick from an earlier day is still open, so no new one is logged.</div>';
-  } else {
-    h += '<div class="tp-empty">The signals do not line up, so the rule sits out.</div>';
-  }
-  if (r.side !== 'none' && r.openPick) h += '<div class="tp-empty">An earlier pick is still open, so this one is shown but not added to the record.</div>';
+  const kicker = r.phase === 'pre' ? 'Before the open · final call' : r.phase === 'open' ? 'Market open · what to do now' : 'Market closed · plan for the next session';
+  let h = '<div class="tp-now k-' + r.kind + ' s-' + esc(side) + '"><div class="tp-kicker">' + kicker + '</div>'
+    + '<div class="tp-head">' + esc(r.headline) + '</div>'
+    + r.lines.map(x => '<p class="tp-line">' + esc(x) + '</p>').join('');
+  if (r.note) h += '<div class="tp-note">' + esc(r.note) + '</div>';
+  if (r.steps.length) h += '<ol class="tp-steps">' + r.steps.map(x => '<li><b>' + esc(x.k) + ':</b> ' + esc(x.v) + '</li>').join('') + '</ol>';
+  h += '<div class="tp-pm">' + pmLine(r, L) + '</div></div>';
+  h += '<div class="tp-paper"><b>Paper practice only.</b> Back-test verdict: <b>no proven edge</b> after costs' + (BT_VERDICT ? ' (' + esc(BT_VERDICT) + ')' : '') + '. The premarket check is new and not back-tested. This page never places a trade.</div>';
+  // The signal itself, folded away.
+  h += '<details class="tp-more"><summary>Why this signal (' + esc(day(r0.day)) + ' close)</summary>'
+    + '<div class="tp-sub" style="margin:6px 0 4px;">Rule: ' + esc(RULE_NAMES[p.rule] || p.rule || '—') + '</div>'
+    + '<div class="tp-sub">The ' + esc(day(r0.day)) + ' close ' + n2(r0.close) + ' gave: <b class="' + (r0.side === 'call' ? 'c-call' : r0.side === 'put' ? 'c-put' : 'c-none') + '">' + (r0.side === 'none' ? 'no setup' : r0.side + ' signal') + '</b>'
+    + (r0.side !== 'none' && r0.openPick ? ' (not a new trade: an earlier pick is still open)' : '') + '</div>'
+    + '<ul class="tp-why">' + (r0.reasons || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>'
+    + (p.maxHold ? '<div class="tp-sub">Exit plan: ' + (p.stopAtr == null ? 'no stop or target, out at the close of the entry day.' : 'stop ' + p.stopAtr + ' ATR, target ' + p.targetAtr + ' ATR from the open, out by the close of day ' + p.maxHold + '.') + '</div>' : '')
+    + '</details>';
   set('pick' + sym, h);
+}
+
+function paintPmRecord(pm) {
+  if (!pm || !pm.summary) return set('pmRecord', '<div class="tp-empty">Started Dec 22, 2026. Each morning a new pick is due, the premarket price at the last check before 9:30 AM ET decides keep or skip. Not back-tested. The first entry shows after the next pick\u2019s first morning.</div>');
+  const s = pm.summary, rows = (pm.records || []).slice(-20).reverse();
+  let h = '<div class="tp-sub" style="margin-bottom:6px;">NOT BACK-TESTED. Started ' + esc(pm.startedOn || '—') + '. Keep or skip comes from premarket; the result of every pick still comes from the after-close record, so this shows whether skipping would have helped.</div>'
+    + '<div class="tp-row"><span>Checked</span><span>' + s.n + ' · kept ' + s.kept + ' · skipped ' + s.skipped + ' · graded ' + s.graded + '</span></div>'
+    + '<div class="tp-row"><span>Kept picks, option est.</span><span>' + (s.keptGraded ? 'total ' + n2(s.keptUnits) + ' premiums over ' + s.keptGraded : '—') + '</span></div>'
+    + '<div class="tp-row"><span>Skipped picks would have made</span><span>' + (s.skippedGraded ? 'total ' + n2(s.skippedUnits) + ' premiums over ' + s.skippedGraded : '—') + '</span></div>';
+  if (rows.length) h += '<div class="tp-scroll"><table class="tp-table"><tr><th>Entry day</th><th>Name</th><th>Side</th><th>Premarket</th><th>Gap</th><th>Call</th><th>Option est.</th></tr>'
+    + rows.map(x => '<tr><td>' + esc(x.entryDay) + '</td><td>' + esc(x.sym) + '</td><td class="' + (x.side === 'call' ? 'c-call' : 'c-put') + '">' + esc(String(x.side).toUpperCase()) + '</td><td>' + n2(x.pmPrice) + ' at ' + (x.pmTs ? etTime(x.pmTs) : '—') + '</td><td>' + (x.gapAtr == null ? '—' : x.gapAtr + ' ATR') + '</td><td>' + esc(x.action === 'skip' ? 'SKIP' : x.action === 'keep' ? 'KEEP' : 'no call') + '</td><td>' + (x.optPct == null ? 'after it ends' : pct(x.optPct)) + '</td></tr>').join('') + '</table></div>';
+  set('pmRecord', h);
 }
 
 let OPEN_BARS = {};
@@ -170,16 +235,18 @@ function paintBacktest(bt) {
 }
 
 async function load() {
-  const [st, bt] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/ta-backtest.json')]);
-  document.getElementById('tpAsof').textContent = st && st.lastDay ? 'last close read ' + day(st.lastDay) : 'no pick published yet';
+  const [st, bt, pmr, live] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/ta-backtest.json'), getJson('data/snap/pm-pick.json'), getLive()]);
+  LIVE = live || {}; LIVE_AT = Date.now();
+  document.getElementById('tpAsof').textContent = (st && st.lastDay ? 'last close read ' + day(st.lastDay) : 'no pick published yet') + (LIVE.ok ? ' · live check ' + etTime(LIVE_AT) : ' · live feed not reachable');
   const openSyms = [...new Set(((st && st.picks) || []).filter(p => p.status === 'open').map(p => p.sym))];
   const files = await Promise.all(openSyms.map(sy => getJson('data/snap/ta/' + sy + '.json')));
   OPEN_BARS = {}; openSyms.forEach((sy, i) => { if (files[i] && files[i].bars) OPEN_BARS[sy] = files[i].bars; });
-  paintPick('SPY', st); paintPick('QQQ', st); paintRecord(st); paintBacktest(bt);
+  paintPick('SPY', st); paintPick('QQQ', st); paintPmRecord(pmr); paintRecord(st); paintBacktest(bt);
 }
 document.getElementById('refreshBtn').addEventListener('click', load);
 load();
-setInterval(() => { if (!document.hidden) load(); }, 10 * 60 * 1000);
+setInterval(() => { if (!document.hidden) load(); }, 2 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - LIVE_AT > 60000) load(); });
 </script>
 </body>
 </html>

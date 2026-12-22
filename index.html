@@ -121,6 +121,8 @@
 <script src="js/flow-history.js?v=v248"></script>
 <script src="js/pro-options.js?v=4"></script>
 <script src="js/pro-view.js?v=6"></script>
+<script src="js/pick-open.js?v=1"></script>
+<script src="js/pick-plan.js?v=1"></script>
 <script>
 buildNav('tracker');
 const C = window.Coach;
@@ -206,11 +208,17 @@ function paintPick() {
   el.style.display = '';
   const r = TK_PICK && TK_PICK.latest && TK_PICK.latest[sym];
   if (!r) { el.innerHTML = '<div class="card-title">Daily practice pick</div><div class="tk-empty">No pick published yet. It starts after the next close.</div>'; return; }
-  const side = r.side === 'none' ? 'No trade today' : r.side === 'call' ? 'Call (a bet on a rise)' : 'Put (a bet on a fall)';
+  // One plain call (js/pick-plan.js): hold the open pick, buy at the open, skip, or no trade. Premarket and the live
+  // levels are on the Pick page, which reads the free live feeds.
+  const n = CUR;
+  const P = window.PickPlan ? PickPlan.plan(TK_PICK, sym, (n && n.bars) || [], {}, Date.now()) : null;
+  const head = P ? P.headline : (r.side === 'none' ? 'No trade today' : r.side === 'call' ? 'Call (a bet on a rise)' : 'Put (a bet on a fall)');
+  const cls = P ? (P.kind === 'enter' || P.kind === 'hold' ? (((TK_PICK.picks || []).filter(p => p.sym === sym && p.status === 'open')[0] || r).side === 'call' ? 'cb-up' : 'cb-down') : '') : (r.side === 'call' ? 'cb-up' : r.side === 'put' ? 'cb-down' : '');
   const s = TK_PICK.summary && TK_PICK.summary[sym];
-  el.innerHTML = '<div class="card-title">Daily practice pick</div><div class="cb-pickside ' + (r.side === 'call' ? 'cb-up' : r.side === 'put' ? 'cb-down' : '') + '">' + side + '</div>'
-    + '<div class="cb-sub">From the ' + esc(C.niceDate(r.day)) + ' close' + (s && s.n ? ' · paper record: ' + s.n + ' graded, direction right ' + Math.round(s.hitRate * 100) + '%' : ' · paper record just started') + '</div>'
-    + '<div class="tk-body" style="margin-top:8px">One fixed chart rule, graded on paper every day. Its back-test since 2004 shows no proven edge after costs. <a href="ta-pick.html">See the pick and record</a></div>';
+  el.innerHTML = '<div class="card-title">Daily practice pick</div><div class="cb-pickside ' + cls + '" style="font-size:18px;line-height:1.35;">' + esc(head) + '</div>'
+    + (P && P.note ? '<div class="cb-sub" style="margin-top:4px;">' + esc(P.note) + '</div>' : '')
+    + '<div class="cb-sub">' + (s && s.n ? 'Paper record: ' + s.n + ' graded, direction right ' + Math.round(s.hitRate * 100) + '%' : 'Paper record just started') + '</div>'
+    + '<div class="tk-body" style="margin-top:8px">Paper practice only: one fixed chart rule, with no proven edge after costs in its back-test since 2004. <a href="ta-pick.html">See the steps, premarket check and levels</a></div>';
 }
 
 function paintCards(n) {
