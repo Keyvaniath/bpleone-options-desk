@@ -128,6 +128,8 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
     <div class="tp-sub" style="white-space:normal;line-height:1.6;margin-top:8px;">Real-time SPY and QQQ prices from a free Alpaca account, for the account holder only: its data terms do not allow showing it to other people. Enter the access key you set in Cloudflare (not your Alpaca keys). It is saved only in this browser. Everyone else sees the free delayed prices.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><input id="liveKeyIn" type="password" autocomplete="off" placeholder="Access key" style="flex:1;min-width:180px;padding:8px;border:1px solid var(--border);border-radius:6px;"><button class="btn btn-secondary" id="liveKeySave">Save</button><button class="btn btn-secondary" id="liveKeyClear">Clear</button></div>
     <div class="tp-sub" id="liveKeyState" style="margin-top:6px;"></div>
+    <div class="tp-sub" style="white-space:normal;line-height:1.6;margin-top:12px;"><b>Phone alerts.</b> With the ntfy app on your phone and the PICK_ALERT_TOPIC secret set in Cloudflare, the site checks your real-time price each minute while the market is open and sends a push when the paper pick's signal changes, even with this page closed. The push names the signal and the levels, never the live price.</div>
+    <div style="margin-top:8px;"><button class="btn btn-secondary" id="alertTestBtn">Send a test alert to my phone</button> <span class="tp-sub" id="alertTestState"></span></div>
   </details>
 
   <div class="card">
@@ -146,7 +148,7 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/pick-open.js?v=1"></script>
-<script src="js/pick-plan.js?v=5"></script>
+<script src="js/pick-plan.js?v=6"></script>
 <script src="js/pick-score.js?v=1"></script>
 <script src="js/share-pick.js?v=1"></script>
 <script src="js/explain.js?v=1"></script>
@@ -225,13 +227,6 @@ document.addEventListener('click', e => {
   if (on && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (err) {} }
   if (on) beep();
   paintAlertBtn();
-function paintKeyState() {
-  const el = document.getElementById('liveKeyState'); if (!el) return;
-  const st = LIVE && LIVE.private;
-  el.textContent = !liveKey() ? 'No key saved: delayed prices.' : st === 'on' ? 'Private real-time prices are on.' : st === 'failed' ? 'Key saved, but the private feed did not answer (not set up yet, or the key does not match). Using delayed prices.' : 'Key saved.';
-}
-document.getElementById('liveKeySave').addEventListener('click', () => { const v = document.getElementById('liveKeyIn').value.trim(); if (!v) return; try { localStorage.setItem('tk_live_key', v); } catch (e) {} document.getElementById('liveKeyIn').value = ''; load(); });
-document.getElementById('liveKeyClear').addEventListener('click', () => { try { localStorage.removeItem('tk_live_key'); } catch (e) {} load(); });
 });
 
 function pmLine(r, L) {
@@ -417,6 +412,17 @@ function paintKeyState() {
 document.getElementById('liveKeySave').addEventListener('click', () => { const v = document.getElementById('liveKeyIn').value.trim(); if (!v) return; try { localStorage.setItem('tk_live_key', v); } catch (e) {} document.getElementById('liveKeyIn').value = ''; load(); });
 document.getElementById('liveKeyClear').addEventListener('click', () => { try { localStorage.removeItem('tk_live_key'); } catch (e) {} load(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - LIVE_AT > 60000) load(); });
+// Phone alert test (owner only): asks the Worker to send one push to the ntfy topic in PICK_ALERT_TOPIC.
+document.getElementById('alertTestBtn').addEventListener('click', async () => {
+  const el = document.getElementById('alertTestState');
+  if (!liveKey()) { el.textContent = 'Save your access key above first.'; return; }
+  el.textContent = 'Sending…';
+  try {
+    const r = await fetch(W + '/brain/pick-alert-test', { method: 'POST', cache: 'no-store', headers: { Authorization: 'Bearer ' + liveKey() } });
+    const j = await r.json().catch(() => ({}));
+    el.textContent = j.ok ? 'Sent. It should show on your phone within a few seconds.' : 'Not sent: ' + (j.why || ('the site answered ' + r.status)) + '.';
+  } catch (e) { el.textContent = 'Not sent: the site did not answer.'; }
+});
 </script>
 </body>
 </html>
