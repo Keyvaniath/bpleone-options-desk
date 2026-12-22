@@ -20,5 +20,8 @@ ok(r.missing === 1, 'rows without triggers are counted, not guessed');
 ok(N.sentence(r.near[1]) === 'A call needs a close above $468.49 (+2.1% from $458.76).', 'call sentence: ' + N.sentence(r.near[1]));
 ok(N.sentence(r.near[0]) === 'A put needs a close between $95.00 and $99.50 (−0.5% from $100.00).', 'put sentence: ' + N.sentence(r.near[0]));
 ok(N.need(100, { lo: 90, hi: 110 }).edge === 'in', 'a close already inside the range needs no move');
+const h = N.rank(rows, 5, { plays: [{ sym: 'XOM', side: 'put', status: 'open', entryDay: '2026-12-22' }, { sym: 'AMZN', side: 'call', status: 'open', entryDay: '2026-12-22' }, { sym: 'MSFT', side: 'call', status: 'done' }] });
+ok(h.held.map(x => x.sym + x.side).join() === 'AMZNcall,XOMput', 'open paper plays are listed as held');
+ok(h.now.length === 0 && h.near.map(x => x.sym).join() === 'MSFT', 'held names leave the play-now and near lists; done ones do not count');
 console.log('near play: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

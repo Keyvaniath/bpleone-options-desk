@@ -14,11 +14,16 @@
     return null;
   }
   // rows -> { now: [{sym, side, close}], near: [{sym, side, px, pct, edge, range, close}] } sorted by how far the close must move.
-  function rank(rows, maxPct) {
+  // rec (data/snap/play-record.json, optional): names with an open paper play are listed as held, since the rule holds
+  // one play per name and a new close neither adds a second one nor ends it early.
+  function rank(rows, maxPct, rec) {
     maxPct = maxPct == null ? 5 : maxPct;
-    var now = [], near = [], missing = 0;
+    var now = [], near = [], held = [], missing = 0;
+    var open = {};
+    ((rec && rec.plays) || []).forEach(function (p) { if (p && p.status === 'open') open[p.sym] = p; });
     (rows || []).forEach(function (r) {
       if (!r || SKIP[r.sym]) return;
+      if (open[r.sym]) { held.push({ sym: r.sym, side: open[r.sym].side, entryDay: open[r.sym].entryDay }); return; }
       if (r.play === 'call' || r.play === 'put') { now.push({ sym: r.sym, side: r.play, close: r.close }); return; }
       if (!r.next) { missing++; return; }
       var best = null;
@@ -30,7 +35,8 @@
     });
     near.sort(function (a, b) { return Math.abs(a.pct) - Math.abs(b.pct); });
     now.sort(function (a, b) { return a.sym < b.sym ? -1 : 1; });
-    return { now: now, near: near, missing: missing };
+    held.sort(function (a, b) { return a.sym < b.sym ? -1 : 1; });
+    return { now: now, near: near, held: held, missing: missing };
   }
   function money(x) { return '$' + Number(x).toFixed(2); }
   // One plain sentence for a near row.
