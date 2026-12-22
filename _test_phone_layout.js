@@ -14,7 +14,7 @@ ok(/\.ivs-ef \.ivs-ef-card td, \.ivs-ef \.ivs-ef-card th \{ white-space: normal;
 
 for (const f of ['options-flow.html', 'smart-money.html', 'earnings-iv-scanner.html', 'iv-skew.html']) {
   const h = read(f);
-  const i = h.indexOf('css/phone.css?v=v248'), j = h.indexOf('css/style.css');
+  const i = h.indexOf('css/phone.css?v=v249'), j = h.indexOf('css/style.css');
   ok(i > 0, f + ' links phone.css');
   ok(j >= 0 && i > j, f + ' loads phone.css after style.css');
 }

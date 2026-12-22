@@ -116,5 +116,16 @@ ok(/pick = near\[:expiry_cap\(sym\)\]/.test(pyTxt) && /MAX_EXPIRIES_ADDED = 6/.t
   ok(sm && sm.detail && Math.abs(sm.detail.iv30 - 0.42) < 1e-9, 'iv30 uses the nearest real IVs when the ATM strike has none');
 }
 
+
+// 12/22 audit: an expiry that lists only calls near the money must not be the front (META, Dec 23)
+{
+  const P2 = (type, strike, e, bid, ask) => ({ type, strike, exp: e, oi: 100, volume: 10, bid, ask, last: null, iv: 0.3 });
+  const rows = [P2('C', 100, '2026-12-16', 1.0, 1.1), P2('C', 105, '2026-12-16', 0.2, 0.3),
+    P2('C', 100, '2026-12-18', 2.0, 2.2), P2('P', 100, '2026-12-18', 1.9, 2.1), P2('C', 95, '2026-12-18', 5.5, 5.7), P2('P', 95, '2026-12-18', 0.4, 0.5)];
+  const sm = S.summarize('PART', 100, rows, now);
+  ok(sm && sm.detail && sm.detail.front === '2026-12-18', 'front skips an expiry with no put at the money, got ' + (sm && sm.detail && sm.detail.front));
+  ok(sm && sm.detail && Math.abs(sm.detail.expMove - 4.1) < 1e-9, 'expected move from the full straddle, got ' + (sm && sm.detail && sm.detail.expMove));
+}
+
 console.log('options snapshot: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

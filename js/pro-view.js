@@ -17,7 +17,7 @@
   let FILES = null, filesAt = 0;
   async function files() {
     if (FILES && Date.now() - filesAt < 5 * 60e3) return FILES;
-    const [flow, ivh, fh, crush, em] = await Promise.all([getJson('data/snap/options-flow.json'), getJson('data/snap/iv-history.json'), getJson('data/snap/flow-history.json'), getJson('data/iv-crush.json'), getJson('data/snap/em-grade.json')]);
+    const [flow, ivh, fh, crush, em] = await Promise.all([(window.OptionsSnap ? OptionsSnap.flow() : getJson('data/snap/options-flow.json')), getJson('data/snap/iv-history.json'), getJson('data/snap/flow-history.json'), getJson('data/iv-crush.json'), getJson('data/snap/em-grade.json')]);
     FILES = { flow, ivh, fh, crush, em }; filesAt = Date.now();
     return FILES;
   }
@@ -140,7 +140,7 @@
       ['Dealer gamma', v.gex ? P.money(v.gex.total) : '—', v.gex ? (v.gex.total >= 0 ? 'positive: damps moves' : 'negative: adds to moves') : ''],
       ['Call wall', v.gex && v.gex.callWall != null ? '$' + v.gex.callWall : '—', 'biggest call gamma'],
       ['Put wall', v.gex && v.gex.putWall != null ? '$' + v.gex.putWall : '—', 'biggest put gamma'],
-      ['Gamma flip', v.gex && v.gex.flip != null ? '$' + f2(v.gex.flip) : '—', 'where dealer gamma changes sign'],
+      ['Gamma flip', v.gex && v.gex.flip != null ? '$' + f2(v.gex.flip) : '—', v.gex && v.gex.flip == null ? 'no sign change near the price' : 'where dealer gamma changes sign'],
       ['Unusual contracts', v.flow ? int(v.flow.unusual) : '—', 'volume above open interest']
     ];
     // Tap-to-explain: each tile opens its panel (js/explain.js), built from the same options-flow numbers as the tile.

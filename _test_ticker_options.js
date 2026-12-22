@@ -58,7 +58,7 @@ for (const s of Object.keys(real.detail)) {
 
 // Wiring on Ticker Focus and the chain page.
 const h = fs.readFileSync('ticker.html', 'utf8');
-ok(/js\/options-snap\.js\?v=v248[\s\S]*js\/ticker-options\.js\?v=v248/.test(h), 'ticker.html loads options-snap.js then ticker-options.js');
+ok(/js\/options-snap\.js\?v=v249[\s\S]*js\/ticker-options\.js\?v=v249/.test(h), 'ticker.html loads options-snap.js then ticker-options.js');
 ok(h.includes('id="optCard"') && /loadChart\(\);\nloadOptions\(\);/.test(h), 'options card is on the page and loads');
 ok(/Informational, not advice/.test(h), 'card says informational, not advice');
 ok(!/Math\.random/.test(h + fs.readFileSync('js/ticker-options.js', 'utf8')), 'no random numbers');

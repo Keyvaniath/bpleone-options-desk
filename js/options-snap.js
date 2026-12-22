@@ -29,8 +29,17 @@
     j.ageMin = Math.max(0, Math.round(age / 60000));
     return j;
   }
+  // 12/22 audit: the site's own copy lags each snapshot by a few minutes while GitHub Pages rebuilds, while the
+  // chains come straight from the repo, so one page could show tiles from one snapshot and a chain from the next.
+  // Read the flow file straight from the repo too (same ~5 min cache as the chains); the site copy is the fallback.
+  var MAIN_RAW = 'https://raw.githubusercontent.com/Keyvaniath/bpleone-options-desk/main';
+  async function fresh(path) {
+    var a = await getJson(MAIN_RAW + path);
+    if (a && a.updatedAt) return a;
+    return await getJson(path);
+  }
   async function flow() {
-    var j = await getJson('/data/snap/options-flow.json');
+    var j = await fresh('/data/snap/options-flow.json');
     return (j && j.ok && Array.isArray(j.flows) && j.flows.length) ? withAge(j) : null;
   }
   // Daily IV30 history and IV rank per name (written by _iv_history.js once per run; history starts 12/15/2026).
@@ -38,7 +47,7 @@
     var j = await getJson('/data/snap/iv-history.json');
     return (j && j.ranks && j.updatedAt) ? j : null;
   }
-  async function tide() { return withAge(await getJson('/data/snap/options-tide.json')); }
+  async function tide() { return withAge(await fresh('/data/snap/options-tide.json')); }
   // Per-name chain (/data/snap/chain/SYM.json, compact rows) expanded to the worker's
   // /brain/options-chain contract shape: {type:'call'|'put', strike, expiration, bid, ask, mid, iv, delta, gamma, theta, oi, volume}.
   function expandChain(j) {

@@ -206,11 +206,19 @@ function summarize(sym, spot, contracts, nowMs) {
   // analytics on expiries within MAX_DTE
   const near = live.filter(c => dte(c.exp, nowMs) <= MAX_DTE);
   const exps = [...new Set(near.map(c => c.exp))].sort();
-  const front = exps.find(e => expiryMs(e) - nowMs > 12 * 3600e3) || exps[0] || null;
-
   function atmStrike(list) {
     let k = null; for (const c of list) if (k === null || Math.abs(c.strike - spot) < Math.abs(k - spot)) k = c.strike; return k;
   }
+  // 12/22 audit: some names list a few contracts on an expiry before it is fully open (META had Dec 23 calls with no
+  // puts), which left the expected move blank. The front is the first expiry more than 12 hours out whose
+  // nearest-the-money strike has both a call and a put price.
+  function hasStraddle(e) {
+    const fl = near.filter(c => c.exp === e); const k = atmStrike(fl);
+    const call = fl.find(c => c.type === 'C' && c.strike === k), put = fl.find(c => c.type === 'P' && c.strike === k);
+    return !!(call && put && mid(call) != null && mid(put) != null);
+  }
+  const later = exps.filter(e => expiryMs(e) - nowMs > 12 * 3600e3);
+  const front = later.find(hasStraddle) || later[0] || exps[0] || null;
   let expMove = null, frontIV = null, maxPainFront = null;
   const work = {};   // 12/22: the exact inputs behind each headline number, so the page can show the working
   if (front && spot > 0) {

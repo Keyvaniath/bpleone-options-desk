@@ -10,7 +10,8 @@ import json, sys, time
 SYMS = ["SPY", "QQQ", "^VIX", "^VXN"]
 # Screener + watchlist names (12/21), read by _ta_tracker.js. Keep in step with SCREEN there.
 SCREEN = ["IWM", "DIA", "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "AMD", "NFLX", "ORCL", "CRM",
-          "MU", "PLTR", "COIN", "JPM", "BAC", "GS", "XOM", "CVX", "UNH", "LLY", "COST", "WMT", "HD", "DIS", "BA", "SMH"]
+          "MU", "PLTR", "COIN", "JPM", "BAC", "GS", "XOM", "CVX", "UNH", "LLY", "COST", "WMT", "HD", "DIS", "BA", "SMH",
+          "VST", "BE", "ASML", "SMCI", "MSTR", "HOOD", "SOFI", "TSM", "ARM", "INTC", "UBER", "BABA"]
 
 
 def main(out):

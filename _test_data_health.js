@@ -59,7 +59,7 @@ const sn = fs.readFileSync(__dirname + '/.github/workflows/snapshots.yml', 'utf8
 ok(/node _stale_check\.js \. \|\| echo "::warning/.test(sn), 'snapshot runs only warn');
 ['options-flow.html', 'big-bets.html', 'earnings-iv-scanner.html', 'options-today.html'].forEach(p => {
   const s = fs.readFileSync(__dirname + '/' + p, 'utf8');
-  ok(/js\/data-health\.js\?v=v248/.test(s) && /DataHealth\.banner\(/.test(s) && s.indexOf('js/app.js') < s.indexOf('js/data-health.js'), p + ' shows the stale warning');
+  ok(/js\/data-health\.js\?v=v249/.test(s) && /DataHealth\.banner\(/.test(s) && s.indexOf('js/app.js') < s.indexOf('js/data-health.js'), p + ' shows the stale warning');
 });
 ok(!/Math\.random/.test(fs.readFileSync(__dirname + '/js/data-health.js', 'utf8')), 'no made-up numbers');
 console.log('data health: ' + pass + ' passed, ' + fail + ' failed');

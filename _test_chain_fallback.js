@@ -70,7 +70,7 @@ const S = win.OptionsSnap;
     const raw = (h.match(/options-chain\?sym=/g) || []).length;
     const wrapped = (h.match(/OptionsSnap\.chainOr\(/g) || []).length;
     ok(raw > 0 && wrapped === raw, f + ': every chain call has the fallback (' + wrapped + '/' + raw + ')');
-    const a = h.indexOf('js/app.js?v=v248'), s = h.indexOf('js/options-snap.js?v=v248');
+    const a = h.indexOf('js/app.js?v=v249'), s = h.indexOf('js/options-snap.js?v=v249');
     ok(a > 0 && s > a, f + ' loads options-snap.js after app.js');
     ok(!/CBOE CHAIN · ~15M DELAYED/.test(h), f + ' no longer promises a CBOE-only chain');
   }

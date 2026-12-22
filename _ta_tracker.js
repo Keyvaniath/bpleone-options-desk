@@ -25,6 +25,12 @@ const SCREEN = {
   LLY: ['Eli Lilly', 'drugs, incl. weight-loss'], COST: ['Costco', 'warehouse stores'], WMT: ['Walmart', 'discount stores'],
   HD: ['Home Depot', 'home improvement stores'], DIS: ['Disney', 'parks, films and streaming'], BA: ['Boeing', 'aircraft'],
   SMH: ['VanEck Semiconductor ETF', 'about 25 chip makers'],
+  // 12/22 audit: the rest of the Pro options names, so every name with an option chain also has a chart read.
+  VST: ['Vistra', 'power plants and electricity'], BE: ['Bloom Energy', 'fuel-cell power'], ASML: ['ASML', 'chip-making machines'],
+  SMCI: ['Super Micro Computer', 'AI servers'], MSTR: ['Strategy (MicroStrategy)', 'software and a large bitcoin holding'],
+  HOOD: ['Robinhood', 'a trading app'], SOFI: ['SoFi', 'online banking and loans'], TSM: ['Taiwan Semiconductor', 'makes chips for other companies'],
+  ARM: ['Arm Holdings', 'chip designs'], INTC: ['Intel', 'computer chips'], UBER: ['Uber', 'rides and food delivery'],
+  BABA: ['Alibaba', 'Chinese online shopping and cloud'],
 };
 Object.keys(SCREEN).forEach(k => { NAMES[k] = { name: SCREEN[k][0], tracks: SCREEN[k][1], vol: 'VIX' }; });
 const ALL = ['SPY', 'QQQ'].concat(Object.keys(SCREEN));
