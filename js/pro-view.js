@@ -117,6 +117,7 @@
     let html = '<div class="card pv-card"><div class="pv-head"><div class="card-title">Pro options view</div><span class="pv-src">' + esc(src) + '</span></div>'
       + '<ul class="pv-lines">' + v.lines.map(l => '<li>' + esc(l) + '</li>').join('') + (vr ? '<li>' + esc('Implied volatility is ' + vr.ratio.toFixed(2) + '× the last 20 days\' actual moves (' + pct(rv) + '): ' + vr.text + '.') + '</li>' : '') + (er ? '<li>Earnings ' + esc(er.date) + ' (' + esc(er.timing || '') + '): options price about a ±' + f2(er.impliedPct) + '% move for the report.</li>' : '') + '</ul>'
       + '<div class="pv-tiles">' + tiles.map(t => '<div class="pv-tile"><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div></div>';
+    if (ch && window.TradePlanUI) html += '<div id="pvPlanner"></div>';
 
     if (ch && exps.length) {
       const e = state.exp, st = P.straddle(ch, e, spot), mp = P.maxPain(ch, e);
@@ -188,6 +189,17 @@
         + '</div>';
     }
     host.innerHTML = html;
+    // Trade planner (12/22): starts from the open Daily Chart Pick or the next one for this name.
+    const pl = host.querySelector('#pvPlanner');
+    if (pl && ch && window.TradePlanUI) {
+      let pick = null;
+      try {
+        const stp = window.PickPlan ? await getJson('data/snap/ta-pick.json') : null;
+        const t = stp && ta && Array.isArray(ta.bars) ? PickPlan.plan(stp, sym, ta.bars, {}, Date.now()).trade : null;
+        if (t) pick = Object.assign({}, t, { holdDays: Math.max(1, TradePlan.sessionsLeft(t.lastDay, Date.now())) });
+      } catch (e) { pick = null; }
+      try { TradePlanUI.render(pl, { sym: sym, ch: ch, spot: spot, pick: pick }); } catch (e) { pl.innerHTML = ''; }
+    }
     host.querySelectorAll('.pv-exp').forEach(b => b.onclick = () => { state.exp = b.dataset.e; render(host, sym); });
     const w = host.querySelector('#pvWide'); if (w) w.onclick = () => { state.wide = !state.wide; render(host, sym); };
   }
