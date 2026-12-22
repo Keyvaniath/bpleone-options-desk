@@ -9,6 +9,7 @@ import { dailyQuoteFromChart } from './quote.js';
 import { leanToday, echoByLag, echoTest } from './lean.js';
 import { isNyseTradingDay, isNyseHolidayWeekday, nyseClosedReason } from './calendar.js';
 import { livePrivate } from './liveprivate.js';
+import { maybePickAlerts, pickAlertTest } from './pickalert.js';
 import { GUARD_TOL_AUC, GUARD_MIN_MATCHED, RECOVERY_AUC, mixStats, liveCallMap, compareOnSharedCalls, guardDecision, weeklySkill } from './guard.js';
 /* ===========================================
    BPLEONE Brain Worker — 24/7 server-side brain
@@ -2404,6 +2405,11 @@ async function handleRequest(request, env, ctx) {
   // latest extended-hours trade plus session boundaries. gapPct is measured
   // against the prior regular close (pre/regular session) or today's regular
   // close (post session), which is what a gapper scan means in each session.
+  // 12/22: owner sends himself one test phone alert (off until PICK_ALERT_TOPIC is set).
+  if (path === '/brain/pick-alert-test') {
+    const r = await pickAlertTest(request, env);
+    return new Response(JSON.stringify(r.body), { status: r.status, headers: { ...r.headers, ...CORS_HEADERS } });
+  }
   // 12/22: private live SPY/QQQ prices for the owner only (Alpaca free IEX feed; off until its secrets are set).
   if (path === '/brain/live-private') {
     const r = await livePrivate(request, env);
@@ -5370,5 +5376,7 @@ export default {
     ctx.waitUntil(maybeFinalizeBars(env));
     // Pass 257: daily delivery — post Pick of the Day to Discord (weekday AM, once)
     ctx.waitUntil(maybeDailyDigest(env));
+    // 12/22: phone alert when the open paper pick's signal changes (market hours only; off until PICK_ALERT_TOPIC is set)
+    ctx.waitUntil(maybePickAlerts(env, (event && event.scheduledTime) || Date.now()));
   }
 };

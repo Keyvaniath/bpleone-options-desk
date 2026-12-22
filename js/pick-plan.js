@@ -146,6 +146,8 @@
     out.status = liveStatus(open, sym, cfg, ph, lvO, lastDay, hit, live, nowMs);
     var pastLast = ph.today > lastDay || (ph.today === lastDay && ph.phase === 'after');
     if (hit || pastLast) {
+      // done: true so the planner does not start from a finished pick; the phone alerts still need its levels.
+      out.trade = { side: open.side, strike: open.strike || Math.round(actualOpen), expiry: expiry, lastDay: lastDay, stop: lvO.stop, target: lvO.target, signalDay: open.day, inTrade: true, entry: actualOpen, base: actualOpen, basis: 'the actual open', atr: open.atr, stopAtr: cfg.stopAtr, targetAtr: cfg.targetAtr, done: true, hit: hit || null };
       out.kind = 'out';
       out.headline = 'The ' + sym + ' ' + w.kind + ' from the ' + shortDay(open.day) + ' signal is done';
       out.lines.push(hit === 'stop' ? sym + ' reached the stop (' + lvO.stop + '), so the plan was to sell at a loss.'
@@ -244,7 +246,7 @@
 
   // Same as _ta_pick.js expiryFor: about dteCal calendar days after the entry session, moved back off a weekend.
   function expiryFor(entryDay, cfg) { var e = addDays(entryDay, cfg.dteCal || 7); while (!isSession(e)) e = addDays(e, -1); return e; }
-  function window_or_global() { return typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}); }
+  function window_or_global() { return typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : (typeof global !== 'undefined' ? global : {})); }   // globalThis: the Worker's phone alerts
   function n2(x) { return x == null || !isFinite(x) ? '—' : Number(x).toFixed(2); }
   function closeWord(d) { return 'the ' + shortDay(d) + ' close' + (HALF_DAYS.indexOf(d) >= 0 ? ' (an early close, 1:00 PM ET)' : ''); }
   function shortDay(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }

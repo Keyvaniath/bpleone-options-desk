@@ -208,7 +208,7 @@
       try {
         const stp = window.PickPlan ? await getJson('data/snap/ta-pick.json') : null;
         const t = stp && ta && Array.isArray(ta.bars) ? PickPlan.plan(stp, sym, ta.bars, {}, Date.now()).trade : null;
-        if (t) pick = Object.assign({}, t, { holdDays: Math.max(1, TradePlan.sessionsLeft(t.lastDay, Date.now())) });
+        if (t && !t.done) pick = Object.assign({}, t, { holdDays: Math.max(1, TradePlan.sessionsLeft(t.lastDay, Date.now())) });
       } catch (e) { pick = null; }
       try { TradePlanUI.render(pl, { sym: sym, ch: ch, spot: spot, pick: pick }); } catch (e) { pl.innerHTML = ''; }
     }
