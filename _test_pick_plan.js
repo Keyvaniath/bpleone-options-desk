@@ -81,6 +81,28 @@ r = P.plan(fresh, 'SPY', bars, {}, at('2026-12-22T01:30:00Z'));
 t('a half day is called out', /Thu, Dec 24 close \(an early close, 1:00 PM ET\)/.test(r.steps.find(s => s.k === 'Last day to be out').v));
 t('half day: after 1 PM ET is after the close', P.phase(at('2026-12-24T18:30:00Z')).phase === 'after');
 
+// 8. Live sell signal while the market is open (real Dec 18 put: stop 745.00, target 710.85, last day Wed Dec 23).
+const live = (last, ts, high, low) => ({ last, lastTs: at(ts), high, low });
+r = P.plan(real, 'SPY', bars, live(735, '2026-12-22T16:00:00Z', 737, 730), at('2026-12-22T16:05:00Z'));
+t('live: hold between the levels, with distances and price age', r.status.state === 'hold' && r.status.label === 'HOLD' && Math.round(r.status.toStop) === 10 && r.status.ageMin === 5);
+r = P.plan(real, 'SPY', bars, live(740, '2026-12-22T17:00:00Z', 745.2, 730), at('2026-12-22T17:02:00Z'));
+t('live: a stop touched earlier today stays a sell after the price comes back', r.status.state === 'sell_stop' && r.kind === 'out');
+r = P.plan(real, 'SPY', bars, live(715, '2026-12-22T17:00:00Z', 736, 710.5), at('2026-12-22T17:02:00Z'));
+t('live: target touched', r.status.state === 'sell_target' && /SELL NOW: target/.test(r.status.label));
+r = P.plan(real, 'SPY', bars, live(746, '2026-12-22T17:00:00Z', 746, 709), at('2026-12-22T17:02:00Z'));
+t('live: both touched counts as the stop, like the grader', r.status.state === 'sell_stop');
+r = P.plan(real, 'SPY', bars, live(735, '2026-12-22T15:00:00Z', 737, 730), at('2026-12-22T15:45:00Z'));
+t('live: a stale price never says hold', r.status.state === 'unknown');
+r = P.plan(real, 'SPY', bars, {}, at('2026-12-22T15:45:00Z'));
+t('live: no price at all never says hold', r.status.state === 'unknown');
+r = P.plan(real, 'SPY', bars.concat([{ d: '2026-12-22', o: 731, h: 735, l: 725, c: 728 }]), live(729, '2026-12-23T15:00:00Z', 731, 727), at('2026-12-23T15:05:00Z'));
+t('live: last day says sell today before the close', r.status.state === 'sell_today' && /before 4:00 PM ET/.test(r.status.label));
+r = P.plan(real, 'SPY', bars, {}, at('2026-12-22T01:30:00Z'));
+t('live: market closed', r.status.state === 'closed');
+const qqqOpen = JSON.parse(JSON.stringify(real)); qqqOpen.picks = [{ day: '2026-12-21', sym: 'QQQ', side: 'call', status: 'open', atr: 17.13, closeAtSignal: 677.99 }];
+r = P.plan(qqqOpen, 'QQQ', [], { open: 679, last: 681, lastTs: at('2026-12-22T16:00:00Z') }, at('2026-12-22T16:03:00Z'));
+t('live: QQQ (no stop or target) sells by the close on its one day', r.status.state === 'sell_today');
+
 // 7. Helpers.
 t('premarket only counts in premarket hours', P.pmQuote({ session: 'post', ext: 731, extTs: Date.now() }, Date.now()).ok === false);
 t('0.5 ATR limit', P.PM_MAX_GAP_ATR === 0.5 && P.pmCheck('call', 100, 10, 104.9).action === 'keep' && P.pmCheck('call', 100, 10, 105.1).action === 'skip');

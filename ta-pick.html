@@ -26,6 +26,22 @@
 .tp-table th:first-child, .tp-table td:first-child { text-align:left; }
 .tp-scroll { overflow-x:auto; }
 .c-call { color:var(--green); } .c-put { color:var(--red); } .c-none { color:#9ca3af; }
+.tp-alert { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.tp-live { border-radius:10px; padding:12px 14px; margin-bottom:10px; border:2px solid var(--border); }
+.tp-live-label { font-size:24px; font-weight:800; letter-spacing:.01em; }
+.tp-live-say { font-size:13px; line-height:1.5; margin:4px 0 8px; }
+.tp-live-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+.tp-live-grid div { background:rgba(255,255,255,0.6); border:1px solid var(--border); border-radius:8px; padding:8px; text-align:center; }
+.tp-live-grid span { display:block; font-size:11px; color:var(--text-muted); }
+.tp-live-grid b { display:block; font-family:var(--font-mono); font-size:18px; font-weight:800; }
+.tp-live-note { font-size:11.5px; color:var(--text-muted); margin-top:8px; line-height:1.5; }
+.ls-hold { border-color:rgba(59,130,246,0.6); background:rgba(59,130,246,0.08); } .ls-hold .tp-live-label { color:#2563eb; }
+.ls-sell { border-color:rgba(239,68,68,0.7); background:rgba(239,68,68,0.1); } .ls-sell .tp-live-label { color:var(--red); }
+.ls-win { border-color:rgba(16,185,129,0.7); background:rgba(16,185,129,0.1); } .ls-win .tp-live-label { color:var(--green); }
+.ls-today { border-color:rgba(245,158,11,0.7); background:rgba(245,158,11,0.1); } .ls-today .tp-live-label { color:#b45309; }
+.ls-unk { border-color:rgba(156,163,175,0.7); background:rgba(156,163,175,0.1); } .ls-unk .tp-live-label { color:#4b5563; }
+.ls-closed { padding:8px 12px; } .ls-closed .tp-live-label { font-size:13px; color:var(--text-muted); } .ls-closed .tp-live-say { margin:2px 0 0; font-size:12px; color:var(--text-muted); }
+@media (max-width: 480px) { .tp-live-grid { grid-template-columns:1fr 1fr 1fr; gap:4px; } .tp-live-grid b { font-size:15px; } .tp-live-label { font-size:20px; } }
 .tp-strip { padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-card, #fff); font-size:13px; line-height:1.5; }
 .tp-strip a { font-weight:600; }
 .tp-big { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:10px; }
@@ -69,6 +85,7 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
   <div class="tp-warn mb-16">Information only, not advice. This page never places a trade. Picks are worked out after each close from daily bars, checked against premarket before the open, and graded on paper with an estimated option price. Short-dated options can lose most of their value in a day.</div>
 
   <div class="tp-strip mb-16" id="scoreStrip">Score: loading…</div>
+  <div class="tp-alert mb-16"><button class="btn btn-secondary" id="alertBtn">🔕 Alerts off</button> <span id="alertNote" class="tp-sub"></span></div>
 
   <div class="tp-grid mb-24">
     <div class="card"><div class="card-header"><div class="card-title">SPY</div></div><div id="pickSPY"><div class="tp-empty">Loading…</div></div></div>
@@ -112,7 +129,7 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/pick-open.js?v=1"></script>
-<script src="js/pick-plan.js?v=1"></script>
+<script src="js/pick-plan.js?v=2"></script>
 <script src="js/pick-score.js?v=1"></script>
 <script>
 buildNav('ta-pick');
@@ -135,23 +152,49 @@ let LIVE = {}, LIVE_AT = 0, BT_VERDICT = null;
 function etDay(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); }
 function etTime(ms) { return new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET'; }
 function ago(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
-async function getLive() {
-  // Free feeds only: premarket (Yahoo extended hours), today's bar (its open), and the delayed last price.
-  const to = ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
-  const wj = path => fetch(W + path, { cache: 'no-store', signal: to(9000) }).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [pm, bars, q] = await Promise.all([wj('/brain/premarket?syms=SPY,QQQ'), wj('/brain/bars?syms=SPY,QQQ&days=2'), wj('/brain/quotes?syms=SPY,QQQ')]);
-  const today = etDay(Date.now()), out = {};
-  ['SPY', 'QQQ'].forEach(sym => {
-    const L = { pm: pm && pm.quotes ? pm.quotes[sym] : null };
-    const tb = ((bars && bars.bars && bars.bars[sym]) || []).filter(b => b && b.ts && etDay(b.ts) === today && b.o > 0)[0];
-    if (tb) { L.open = tb.o; L.openTs = tb.ts; }
-    const qq = q && q.quotes ? (Array.isArray(q.quotes) ? q.quotes.find(x => x.symbol === sym) : q.quotes[sym]) : null;
-    if (qq && qq.last > 0 && qq.ts && etDay(qq.ts) === today) { L.last = qq.last; L.lastTs = qq.ts; }
-    out[sym] = L;
-  });
-  out.ok = !!(pm || bars || q);
-  return out;
+function getLive() { return window.PickPlan ? PickPlan.fetchLive(W, ['SPY', 'QQQ']) : Promise.resolve({}); }
+
+// Live sell signal box + optional alert (sound and browser notice, only while this page is open).
+const ST_CLASS = { hold: 'ls-hold', sell_stop: 'ls-sell', sell_target: 'ls-win', sell_today: 'ls-today', unknown: 'ls-unk', closed: 'ls-closed' };
+function statusBox(sym, x) {
+  if (!x) return '';
+  let h = '<div class="tp-live ' + (ST_CLASS[x.state] || '') + '"><div class="tp-live-label">' + esc(x.label) + '</div><div class="tp-live-say">' + esc(x.say) + '</div>';
+  if (x.state !== 'closed') {
+    h += '<div class="tp-live-grid">'
+      + '<div><span>' + esc(sym) + ' now</span><b>' + (x.price ? n2(x.price) : '—') + '</b><span>' + (x.priceTs ? etTime(x.priceTs) + ', ' + x.ageMin + ' min old' : 'no price') + '</span></div>'
+      + (x.stop != null ? '<div><span>Stop (sell at a loss)</span><b>' + n2(x.stop) + '</b><span>' + (x.toStop != null ? n2(x.toStop) + ' away (' + x.toStopPct.toFixed(2) + '%)' : '') + '</span></div>'
+        + '<div><span>Target (take the win)</span><b>' + n2(x.target) + '</b><span>' + (x.toTarget != null ? n2(x.toTarget) + ' away (' + x.toTargetPct.toFixed(2) + '%)' : '') + '</span></div>' : '')
+      + '</div><div class="tp-live-note">Prices here are delayed up to about 15 minutes, so the real move may already have happened. Check ' + esc(sym) + ' on your broker before you act.</div>';
+  }
+  return h + '</div>';
 }
+let LAST_STATE = {};
+function alertOn() { try { return localStorage.getItem('tk_pick_alert') === '1'; } catch (e) { return false; } }
+function beep() {
+  try { const A = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.25].forEach(t0 => { const o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(A.destination); o.start(A.currentTime + t0); o.stop(A.currentTime + t0 + 0.18); }); } catch (e) {}
+}
+function noticeChange(sym, x) {
+  if (!x || x.state === 'closed') return;
+  const prev = LAST_STATE[sym]; LAST_STATE[sym] = x.state;
+  if (!prev || prev === x.state || !alertOn()) return;
+  beep();
+  try { if ('Notification' in window && Notification.permission === 'granted') new Notification(sym + ': ' + x.label, { body: x.say + ' Paper practice only; prices are delayed.' }); } catch (e) {}
+}
+function paintAlertBtn() {
+  const b = document.getElementById('alertBtn'); if (!b) return;
+  b.textContent = alertOn() ? '🔔 Alerts on' : '🔕 Alerts off';
+  document.getElementById('alertNote').textContent = alertOn()
+    ? 'A sound and a browser notice when a sell signal changes. It only works while this page stays open.'
+    : 'Turn on for a sound and a browser notice when a sell signal changes. Only while this page is open.';
+}
+document.addEventListener('click', e => {
+  if (!e.target || e.target.id !== 'alertBtn') return;
+  const on = !alertOn();
+  try { localStorage.setItem('tk_pick_alert', on ? '1' : '0'); } catch (err) {}
+  if (on && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (err) {} }
+  if (on) beep();
+  paintAlertBtn();
+});
 
 function pmLine(r, L) {
   const q = L && L.pm;
@@ -171,7 +214,8 @@ function paintPick(sym, st) {
   const side = open ? open.side : r0.side;
   const p = (st.plan && st.plan[sym]) || {};
   const kicker = r.phase === 'pre' ? 'Before the open · final call' : r.phase === 'open' ? 'Market open · what to do now' : 'Market closed · plan for the next session';
-  let h = '<div class="tp-now k-' + r.kind + ' s-' + esc(side) + '"><div class="tp-kicker">' + kicker + '</div>'
+  noticeChange(sym, r.status);
+  let h = statusBox(sym, r.status) + '<div class="tp-now k-' + r.kind + ' s-' + esc(side) + '"><div class="tp-kicker">' + kicker + '</div>'
     + '<div class="tp-head">' + esc(r.headline) + '</div>'
     + r.lines.map(x => '<p class="tp-line">' + esc(x) + '</p>').join('');
   if (r.note) h += '<div class="tp-note">' + esc(r.note) + '</div>';
@@ -277,7 +321,9 @@ async function load() {
 }
 document.getElementById('refreshBtn').addEventListener('click', load);
 load();
-setInterval(() => { if (!document.hidden) load(); }, 2 * 60 * 1000);
+let TICK = 0;
+setInterval(() => { TICK++; const fast = alertOn() && window.PickPlan && PickPlan.phase(Date.now()).phase === 'open'; if ((fast || TICK % 2 === 0) && (!document.hidden || alertOn())) load(); }, 60 * 1000);
+paintAlertBtn();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - LIVE_AT > 60000) load(); });
 </script>
 </body>
