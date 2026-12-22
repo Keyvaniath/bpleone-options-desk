@@ -36,7 +36,7 @@
 
   async function load() {
     if (F && Date.now() - at < 5 * 60e3) return F;
-    const [flow, ivh, crush, screen, em] = await Promise.all([getJson('data/snap/options-flow.json'), getJson('data/snap/iv-history.json'), getJson('data/iv-crush.json'), getJson('data/snap/ta-screen.json'), getJson('data/snap/em-grade.json')]);
+    const [flow, ivh, crush, screen, em] = await Promise.all([(window.OptionsSnap ? OptionsSnap.flow() : getJson('data/snap/options-flow.json')), getJson('data/snap/iv-history.json'), getJson('data/iv-crush.json'), getJson('data/snap/ta-screen.json'), getJson('data/snap/em-grade.json')]);
     const rv = {};
     ((screen && screen.rows) || []).forEach(r => { if (r.rv20 > 0) rv[r.sym] = r.rv20; });
     F = { flow, ivh, crush, rv, em }; at = Date.now();

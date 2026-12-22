@@ -147,7 +147,7 @@ async function main() {
       } catch (e) { /* leave the hole; a later run tries again */ }
     }
   }
-  if (!due && !prev && !need.length) { console.log('pm-pick: no entry day this morning and no record yet'); return; }
+  // 12/22 audit: write the empty record on the first run too, so the Pick page finds the file (it showed a 404).
   const next = step(st, prev, quotes, nowMs, backfill);
   const was = prev ? JSON.stringify(prev) : '';
   const now = JSON.stringify(next, null, 1);

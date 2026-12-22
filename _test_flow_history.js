@@ -68,7 +68,7 @@ ok(s.series.length === 2 && s.series[0].day === '2026-12-15', 'chart series is o
 const seed = JSON.parse(fs.readFileSync('data/snap/flow-history.json', 'utf8'));
 ok(JSON.stringify(seed.cols) === JSON.stringify(W.COLS) && Object.keys(seed.names).length >= 20, 'seeded history has the right columns and the basket');
 const page = fs.readFileSync('options-flow.html', 'utf8');
-ok(page.includes('id="fhSym"') && page.includes('id="fhChart"') && page.includes('js/flow-history.js?v=v248'), 'Options Flow has the Flow by day card');
+ok(page.includes('id="fhSym"') && page.includes('id="fhChart"') && page.includes('js/flow-history.js?v=v249'), 'Options Flow has the Flow by day card');
 ok(/<script>[\s\S]*loadHistory[\s\S]*<\/script>\s*<script src="js\/flow-history\.js/.test(page), 'reader loads before DOMContentLoaded fires');
 const wf = fs.readFileSync('.github/workflows/snapshots.yml', 'utf8');
 ok(/node _flow_history\.js data\/snap\/options-flow\.json data\/snap\/flow-history\.json \|\| true/.test(wf), 'snapshot run writes the history and never fails on it');

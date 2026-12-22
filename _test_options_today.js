@@ -75,7 +75,7 @@ ok(T.gradeLine(null) === null, 'no file gives null');
 
 // Page
 const page = fs.readFileSync(__dirname + '/options-today.html', 'utf8');
-ok(/buildNav\('options-today'\)/.test(page) && /js\/options-today\.js\?v=v248/.test(page) && /js\/options-snap\.js\?v=v248/.test(page), 'page loads the helpers and lights the Options menu');
+ok(/buildNav\('options-today'\)/.test(page) && /js\/options-today\.js\?v=v249/.test(page) && /js\/options-snap\.js\?v=v249/.test(page), 'page loads the helpers and lights the Options menu');
 ok(/nothing on this page is advice/i.test(page) && /not a forecast/.test(page) && /Nothing is shown rather than something made up/.test(page), 'page says what it is and is not');
 ok(['options-flow.html', 'big-bets.html', 'smart-money.html', 'earnings-iv-scanner.html', 'iv-skew.html'].every(f => page.indexOf('href="' + f + '"') >= 0), 'each card links to its full page');
 ok(!/Math\.random/.test(page) && !/Math\.random/.test(fs.readFileSync(__dirname + '/js/options-today.js', 'utf8')), 'no made-up numbers');
