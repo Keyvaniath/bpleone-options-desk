@@ -101,6 +101,86 @@ function bsTheta(type, S, K, T, iv) {
   const carry = RATE * K * Math.exp(-RATE * T);
   return (type === 'C' ? decay - carry * normCdf(b) : decay + carry * normCdf(-b)) / 365;
 }
+// 12/22 audit: Yahoo's IV disagreed between the call and the put at the same strike (SPY 727 Dec 23: call 8.9%,
+// put 12.7%) and deep in-the-money calls came back with no IV or 50%+, because Yahoo prices them off a stock quote
+// that is not the one the option quotes were made at. Fix: per expiry, read the stock price the option quotes
+// themselves imply (put-call parity on the strikes nearest the money), then solve each strike's IV from the mid of
+// its out-of-the-money side and give the call and the put that same IV. The greeks then use that implied price.
+function bsPrice(type, S, K, T, iv) {
+  const a = d1(S, K, T, iv), b = a - iv * Math.sqrt(T), df = Math.exp(-RATE * T);
+  return type === 'C' ? S * normCdf(a) - K * df * normCdf(b) : K * df * normCdf(-b) - S * normCdf(-a);
+}
+function solveIV(type, S, K, T, price) {
+  if (!(S > 0 && K > 0 && T > 0 && price > 0)) return null;
+  let lo = 0.005, hi = 4;
+  const plo = bsPrice(type, S, K, T, lo), phi = bsPrice(type, S, K, T, hi);
+  if (!(price > plo + 1e-6 && price < phi)) return null;
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (bsPrice(type, S, K, T, m) > price) hi = m; else lo = m; }
+  return (lo + hi) / 2;
+}
+function twoSided(c) { return c && c.bid > 0 && c.ask >= c.bid; }
+function impliedSpot(list, spot, T) {
+  const byK = new Map();
+  for (const c of list) { if (!twoSided(c)) continue; const e = byK.get(c.strike) || {}; e[c.type] = c; byK.set(c.strike, e); }
+  const ks = [...byK.keys()].filter(k => byK.get(k).C && byK.get(k).P && Math.abs(k / spot - 1) <= 0.05)
+    .sort((a, b) => Math.abs(a - spot) - Math.abs(b - spot)).slice(0, 5);
+  if (!ks.length) return null;
+  const df = Math.exp(-RATE * T);
+  const est = ks.map(k => { const e = byK.get(k); return (k * df + (mid(e.C) - mid(e.P))); }).sort((a, b) => a - b);
+  const sx = est[Math.floor(est.length / 2)];
+  return Math.abs(sx / spot - 1) <= 0.03 ? sx : null;   // a wild answer means bad quotes: keep the stock quote
+}
+// Rewrites c.iv in place (keeps Yahoo's as c.ivQuoted) and sets c.sx, the stock price the expiry's quotes imply.
+// CBOE chains already come with consistent IVs and deltas, so they are left as they are.
+function fixIVs(r, nowMs) {
+  if (!r || r.source === 'cboe' || !(r.spot > 0) || !Array.isArray(r.contracts)) return r;
+  const byExp = new Map();
+  for (const c of r.contracts) { if (!c.exp || !(c.strike > 0)) continue; if (!byExp.has(c.exp)) byExp.set(c.exp, []); byExp.get(c.exp).push(c); }
+  let fixed = 0;
+  for (const [exp, list] of byExp) {
+    if (expiryMs(exp) <= nowMs) continue;
+    const T = yearsTo(exp, nowMs);
+    const sx = impliedSpot(list, r.spot, T);
+    if (!sx) continue;
+    const byK = new Map();
+    for (const c of list) { const e = byK.get(c.strike) || {}; e[c.type] = c; byK.set(c.strike, e); }
+    const solved = [];   // [strike, iv]
+    for (const [k, e] of byK) {
+      const otm = k >= sx ? 'C' : 'P', itm = otm === 'C' ? 'P' : 'C';
+      let iv = null;
+      for (const t of [otm, itm]) {
+        const c = e[t]; if (!twoSided(c)) continue;
+        const m = mid(c); const intrinsic = t === 'C' ? Math.max(0, sx - k * Math.exp(-RATE * T)) : Math.max(0, k * Math.exp(-RATE * T) - sx);
+        if (!(m > intrinsic + 0.005)) continue;
+        // a spread wider than the price itself says nothing about IV
+        if (c.ask - c.bid > Math.max(m, 0.10)) continue;
+        iv = solveIV(t, sx, k, T, m);
+        if (iv != null && ivOk(iv)) break; else iv = null;
+      }
+      for (const t of ['C', 'P']) {
+        const c = e[t]; if (!c) continue;
+        c.sx = sx;
+        if (iv != null) { if (c.ivQuoted === undefined) c.ivQuoted = c.iv; c.iv = iv; c.delta = null; fixed++; }
+      }
+      if (iv != null) solved.push([k, iv]); else e.open = true;
+    }
+    // Strikes with no usable price on either side (deep in the money with a worthless out-of-the-money twin) take the
+    // IV of the nearest solved strike on the same side of the money, instead of Yahoo's junk number.
+    for (const [k, e] of byK) {
+      if (!e.open) continue;
+      const side = k >= sx;
+      let best = null;
+      for (const [k2, v] of solved) if ((k2 >= sx) === side && (best === null || Math.abs(k2 - k) < Math.abs(best[0] - k))) best = [k2, v];
+      for (const t of ['C', 'P']) {
+        const c = e[t]; if (!c) continue;
+        if (c.ivQuoted === undefined) c.ivQuoted = c.iv;
+        c.iv = best ? best[1] : (ivOk(c.iv) ? c.iv : null); c.delta = null;
+      }
+    }
+  }
+  r.ivFixed = fixed;
+  return r;
+}
 function bsDelta(type, S, K, T, iv) {
   if (!(S > 0 && K > 0 && T > 0 && iv > 0)) return null;
   const n = normCdf(d1(S, K, T, iv));
@@ -187,7 +267,7 @@ function summarize(sym, spot, contracts, nowMs) {
       unusual++;
       if (dol >= UNUSUAL_MIN_PREM) {
         const T = yearsTo(c.exp, nowMs);
-        const delta = c.delta != null ? c.delta : (ivOk(c.iv) ? bsDelta(c.type, spot, c.strike, T, c.iv) : null);
+        const delta = c.delta != null ? c.delta : (ivOk(c.iv) ? bsDelta(c.type, c.sx > 0 ? c.sx : spot, c.strike, T, c.iv) : null);
         unusualRows.push({
           sym, t: c.type, k: c.strike, exp: c.exp, dte: dte(c.exp, nowMs),
           vol: v, oi, volOi: oi > 0 ? round(v / oi, 1) : null,
@@ -396,19 +476,19 @@ function buildChainFile(r, nowMs) {
   for (const c of r.contracts) {
     if (!(c.strike > 0) || !c.exp || expiryMs(c.exp) <= nowMs) continue;
     if (Math.abs(c.strike / S - 1) > CHAIN_BAND) continue;
-    const T = yearsTo(c.exp, nowMs), iv = ivOk(c.iv) ? c.iv : null;
+    const T = yearsTo(c.exp, nowMs), iv = ivOk(c.iv) ? c.iv : null, Sx = c.sx > 0 ? c.sx : S;
     rows.push([c.type, c.strike, c.exp, round(c.bid, 2), round(c.ask, 2), round(c.last, 2), round(iv, 4),
       c.oi || 0, c.volume || 0,
-      iv ? round(bsDelta(c.type, S, c.strike, T, iv), 3) : null,
-      iv ? round(bsGamma(S, c.strike, T, iv), 5) : null,
-      iv ? round(bsTheta(c.type, S, c.strike, T, iv), 3) : null]);
+      iv ? round(bsDelta(c.type, Sx, c.strike, T, iv), 3) : null,
+      iv ? round(bsGamma(Sx, c.strike, T, iv), 5) : null,
+      iv ? round(bsTheta(c.type, Sx, c.strike, T, iv), 3) : null]);
   }
   if (!rows.length) return null;
   rows.sort((a, b) => (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : a[1] - b[1] || (a[0] < b[0] ? -1 : 1)));
   return {
     ok: true, sym: r.sym, spot: S, updatedAt: nowMs, day: nyDay(nowMs),
     provider: r.source === 'cboe' ? 'CBOE' : 'Yahoo', oiSource: r.oiSource || r.source, delayedMin: 15,
-    note: 'Free ~15-min delayed chain, strikes within 16% of spot. Greeks are Black-Scholes estimates from the quoted IV (r = 4%, no dividends).',
+    note: 'Free ~15-min delayed chain, strikes within 16% of spot. IV is solved from each strike’s bid-ask midpoint at the stock price the option quotes imply, so a call and a put at one strike share one IV; greeks are Black-Scholes estimates from it (r = 4%).',
     cols: CHAIN_COLS, rows
   };
 }
@@ -555,6 +635,8 @@ async function main() {
   if (!results || !results.length) results = await fetchAll(now, log);
   // Earnings-only names (added by _options_fetch.py for _earnings_flow.js) stay out of the basket snapshot.
   results = basketOnly(results);
+  results.forEach(r => fixIVs(r, now));
+  log('IVs re-solved from option prices: ' + results.reduce((a, r) => a + (r.ivFixed || 0), 0) + ' contracts');
   const flowFile = path.join(outDir, 'options-flow.json');
   const tideFile = path.join(outDir, 'options-tide.json');
   const snap = buildSnapshot(results, now, readJson(flowFile));
@@ -584,5 +666,5 @@ async function main() {
   log('chain files written: ' + wrote + ' (' + bytes + ' bytes)');
 }
 
-module.exports = { BASKET, basketOnly, buildChainFile, chainFileText, chainDue, bsTheta, parseOcc, bsGamma, bsDelta, bsVanna, bsCharm, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
+module.exports = { fixIVs, solveIV, bsPrice, impliedSpot, BASKET, basketOnly, buildChainFile, chainFileText, chainDue, bsTheta, parseOcc, bsGamma, bsDelta, bsVanna, bsCharm, normCdf, gexAt, gammaFlip, maxPain, summarize, buildSnapshot, updateTide, nyDay, expiryMs, dte };
 if (require.main === module) main().catch(e => { console.log('[options-snapshot] failed: ' + (e && e.message)); process.exitCode = 0; });

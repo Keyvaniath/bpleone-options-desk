@@ -127,5 +127,38 @@ ok(/pick = near\[:expiry_cap\(sym\)\]/.test(pyTxt) && /MAX_EXPIRIES_ADDED = 6/.t
   ok(sm && sm.detail && Math.abs(sm.detail.expMove - 4.1) < 1e-9, 'expected move from the full straddle, got ' + (sm && sm.detail && sm.detail.expMove));
 }
 
+// 12/22: IV re-solved from option prices at the stock price the quotes imply (Yahoo's call/put IVs disagreed)
+{
+  ok(near(S.solveIV('C', 100, 105, 30 / 365, S.bsPrice('C', 100, 105, 30 / 365, 0.31)), 0.31, 1e-6), 'solveIV inverts bsPrice (call)');
+  ok(near(S.solveIV('P', 100, 92, 30 / 365, S.bsPrice('P', 100, 92, 30 / 365, 0.42)), 0.42, 1e-6), 'solveIV inverts bsPrice (put)');
+  ok(S.solveIV('C', 100, 100, 30 / 365, 0) === null && S.solveIV('C', 100, 100, 30 / 365, 150) === null, 'solveIV refuses impossible prices');
+  const e = '2027-01-15', T = (S.expiryMs(e) - now) / (365 * 864e5), trueS = 100, ivAt = (k) => 0.20 + 0.004 * Math.abs(100 - k);
+  const mk = () => {
+    const rows = [];
+    for (let k = 80; k <= 120; k += 5) for (const t of ['C', 'P']) {
+      const px = S.bsPrice(t, trueS, k, T, ivAt(k));
+      // Yahoo-style junk: IVs worked out from a stale stock price, so calls and puts disagree
+      rows.push({ type: t, strike: k, exp: e, bid: Math.max(0, px - 0.02), ask: px + 0.02, last: null, iv: t === 'C' ? ivAt(k) + 0.06 : ivAt(k) - 0.04, oi: 100, volume: 10 });
+    }
+    return rows;
+  };
+  const r = { sym: 'FIX', spot: 99.4, source: 'yahoo', contracts: mk() };
+  S.fixIVs(r, now);
+  const at = (t, k) => r.contracts.find(c => c.type === t && c.strike === k);
+  ok(near(at('C', 100).sx, trueS, 0.02), 'implied stock price read from parity, got ' + at('C', 100).sx);
+  ok(near(at('C', 100).iv, at('P', 100).iv, 1e-9) && near(at('C', 90).iv, at('P', 90).iv, 1e-9), 'call and put at one strike share one IV');
+  ok(near(at('P', 90).iv, ivAt(90), 0.01) && near(at('C', 110).iv, ivAt(110), 0.01), 'IV recovered from the out-of-the-money side');
+  ok(near(at('C', 80).iv, ivAt(80), 0.02), 'deep in-the-money call gets a sensible IV, got ' + at('C', 80).iv);
+  ok(at('C', 100).ivQuoted === ivAt(100) + 0.06, 'Yahoo IV kept as ivQuoted');
+  const cf = S.buildChainFile(r, now), row = cf.rows.find(x => x[0] === 'C' && x[1] === 100), prow = cf.rows.find(x => x[0] === 'P' && x[1] === 100);
+  ok(near(row[9] - prow[9], 1, 0.002), 'chain deltas obey put-call parity');
+  const cb = { sym: 'CB', spot: 99.4, source: 'cboe', contracts: mk() };
+  S.fixIVs(cb, now);
+  ok(cb.contracts.every(c => c.ivQuoted === undefined && c.sx === undefined), 'CBOE chains left as they are');
+  const wild = { sym: 'W', spot: 80, source: 'yahoo', contracts: mk() };
+  S.fixIVs(wild, now);
+  ok(wild.contracts.every(c => c.sx === undefined), 'implied price far from the stock quote is ignored');
+}
+
 console.log('options snapshot: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
