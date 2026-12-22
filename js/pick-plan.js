@@ -15,6 +15,7 @@
   var PM_FRESH_MS = 20 * 60e3;   // a premarket price older than this is stale
   var HOLIDAYS = ['2026-12-25', '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18',
     '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24'];   // NYSE full closures
+  var HALF_DAYS = ['2026-12-24', '2027-11-26'];   // NYSE closes at 1:00 PM ET
 
   function r2(x) { return x == null || !isFinite(x) ? null : Math.round(x * 100) / 100; }
   function et(ms) {
@@ -33,7 +34,8 @@
   function phase(nowMs) {
     var e = et(nowMs);
     if (!isSession(e.date)) return { phase: 'closed', today: e.date, hm: e.hm };
-    return { phase: e.hm < 930 ? 'pre' : e.hm < 1600 ? 'open' : 'after', today: e.date, hm: e.hm };
+    var close = HALF_DAYS.indexOf(e.date) >= 0 ? 1300 : 1600;
+    return { phase: e.hm < 930 ? 'pre' : e.hm < close ? 'open' : 'after', today: e.date, hm: e.hm };
   }
 
   // Premarket quote -> usable price or why not.
@@ -154,7 +156,7 @@
       : 'Nothing new to buy. Hold the ' + sym + ' ' + w.kind + ' from the ' + shortDay(open.day) + ' signal';
     if (boughtToday) out.lines.push('If you missed the open, the plan does not chase it: the paper trade is priced at the opening price.');
     var dayWord = ph.phase === 'open' || ph.phase === 'pre' ? 'Today is day ' + dayN : 'The next session (' + shortDay(dayRef) + ') is day ' + dayN;
-    out.lines.push(dayWord + ' of ' + (cfg.maxHold || 1) + '. It went in at the ' + shortDay(entryDay) + ' open, ' + n2(actualOpen) + '. Last day to be out: the ' + shortDay(lastDay) + ' close.');
+    out.lines.push(dayWord + ' of ' + (cfg.maxHold || 1) + '. It went in at the ' + shortDay(entryDay) + ' open, ' + n2(actualOpen) + '. Last day to be out: ' + closeWord(lastDay) + '.');
     if (last != null) out.lines.push(sym + ' is at ' + n2(last) + ' now (delayed), ' + (open.side === 'call' ? (last >= actualOpen ? 'above' : 'below') : (last <= actualOpen ? 'below' : 'above')) + ' the entry: ' + ((open.side === 'call') === (last >= actualOpen) ? 'going its way.' : 'going against it.'));
     if ((ph.phase === 'pre') && pmq.ok && lvO.stop != null) {
       var p = pmq.price;
@@ -170,6 +172,7 @@
   function expiryFor(entryDay, cfg) { var e = addDays(entryDay, cfg.dteCal || 7); while (!isSession(e)) e = addDays(e, -1); return e; }
   function window_or_global() { return typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}); }
   function n2(x) { return x == null || !isFinite(x) ? '—' : Number(x).toFixed(2); }
+  function closeWord(d) { return 'the ' + shortDay(d) + ' close' + (HALF_DAYS.indexOf(d) >= 0 ? ' (an early close, 1:00 PM ET)' : ''); }
   function shortDay(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
 
   function entrySteps(sym, w, open, cfg, strike, expiry, prem, lv, basis, lastDay, inTrade) {
@@ -181,7 +184,7 @@
       s.push({ k: 'Sell for a loss if', v: sym + ' ' + w.lossDir + ' ' + n2(lv.stop) + ' (the stop).' });
       s.push({ k: 'Sell for the win if', v: sym + ' ' + w.winDir + ' ' + n2(lv.target) + ' (the target).' });
     }
-    s.push({ k: 'Last day to be out', v: 'The ' + shortDay(lastDay) + ' close' + (lv.stop != null ? ', if neither level is hit first.' : '.') });
+    s.push({ k: 'Last day to be out', v: closeWord(lastDay).replace(/^the/, 'The') + (lv.stop != null ? ', if neither level is hit first.' : '.') });
     if (lv.stop != null) s.push({ k: 'About the levels', v: 'They are ' + sym + '\u2019s own price, not the option\u2019s price, set ' + cfg.stopAtr + ' and ' + cfg.targetAtr + ' ATR (' + n2(open.atr) + ') from ' + basis + '.' + (basis === 'the actual open' ? ' The opening price comes from the desk\u2019s delayed feed (up to about 15 minutes).' : ' They move to the actual open once it is in.') });
     return s;
   }

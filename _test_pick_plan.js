@@ -77,6 +77,10 @@ t('after the open: hold day 1 with levels from the real open', r.kind === 'hold'
 r = P.plan(fresh, 'SPY', bars.concat([{ d: '2026-12-22', o: 732.5, h: 734, l: 727, c: 728 }]), {}, at('2026-12-23T00:30:00Z'));
 t('entry-day evening: hold, the next session is day 2', r.kind === 'hold' && /^Nothing new to buy/.test(r.headline) && r.lines.some(l => /next session \(Wed, Dec 23\) is day 2 of 3/.test(l)));
 
+r = P.plan(fresh, 'SPY', bars, {}, at('2026-12-22T01:30:00Z'));
+t('a half day is called out', /Thu, Dec 24 close \(an early close, 1:00 PM ET\)/.test(r.steps.find(s => s.k === 'Last day to be out').v));
+t('half day: after 1 PM ET is after the close', P.phase(at('2026-12-24T18:30:00Z')).phase === 'after');
+
 // 7. Helpers.
 t('premarket only counts in premarket hours', P.pmQuote({ session: 'post', ext: 731, extTs: Date.now() }, Date.now()).ok === false);
 t('0.5 ATR limit', P.PM_MAX_GAP_ATR === 0.5 && P.pmCheck('call', 100, 10, 104.9).action === 'keep' && P.pmCheck('call', 100, 10, 105.1).action === 'skip');
