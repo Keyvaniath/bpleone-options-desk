@@ -183,7 +183,7 @@
         + '</div><div class="card pv-card"><div class="card-title">Volume by strike today</div><div class="pv-sub">' + shortDay(e) + ' · where today\'s trading went</div>'
         + mirrorBars(oi, 'callVol', 'putVol', marks, { band: st, h: 200, topLabel: 'call volume', botLabel: 'put volume' }) + '</div></div>';
       const sk = P.skew(ch, e, spot, 0.1), tm = P.term(ch, spot);
-      html += '<div class="pv-grid2"><div class="card pv-card"><div class="card-title">Skew</div><div class="pv-sub">' + shortDay(e) + ' · implied volatility by strike (puts below the price, calls above). Higher on the left means downside protection costs more.</div>'
+      html += '<div class="pv-grid2"><div class="card pv-card"><div class="card-title">Skew</div><div class="pv-sub">' + shortDay(e) + ' · implied volatility by strike (puts below the price, calls above). Higher on the left means downside protection costs more. Options with no bid are left out.</div>'
         + lineChart(sk.map(p => ({ x: p.k, y: p.iv * 100, label: '$' + p.k + ' ' + p.type + ': IV ' + (p.iv * 100).toFixed(1) + '%' })), { vline: spot, left: sk.length ? '$' + sk[0].k : '', right: sk.length ? '$' + sk[sk.length - 1].k : '' })
         + '</div><div class="card pv-card"><div class="card-title">Term structure</div><div class="pv-sub">At-the-money IV by expiry. Rising to the right is normal; a hump marks an event the market is pricing.</div>'
         + lineChart(tm.map(t => ({ x: t.dte, y: t.iv * 100, label: shortDay(t.exp) + ': ' + (t.iv * 100).toFixed(1) + '%' })), { left: tm.length ? tm[0].dte + 'd' : '', right: tm.length ? tm[tm.length - 1].dte + 'd' : '' }) + '</div></div>';

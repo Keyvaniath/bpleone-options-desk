@@ -25,6 +25,7 @@ t('max pain is the strike with the smallest holder payout', P.maxPain(ch, E1) ==
 t('max pain is null for an expiry with no open interest', P.maxPain({ contracts: [C('call', 100, E1)] }, E1) === null);
 const sk = P.skew(ch, E1, 100, 0.1);
 t('skew uses puts below the price and calls at or above it', sk.map(p => p.type + p.k).join() === 'put95,call100,call105');
+t('skew leaves out options with no bid', P.skew({ contracts: ch.contracts.concat([C('put', 91, E1, { bid: 0, ask: 0.01, iv: 0.5 })]) }, E1, 100, 0.1).every(p => p.k !== 91));
 const tm = P.term(ch, 100, now);
 t('term structure gives at-the-money IV per expiry', tm.length === 2 && Math.abs(tm[0].iv - 0.205) < 1e-9 && Math.abs(tm[1].iv - 0.265) < 1e-9);
 t('same-day expiries are left out of the term structure', P.term({ expirations: ['2026-12-21', E1], contracts: [C('call', 100, '2026-12-21'), C('call', 100, E1)] }, 100, now).length === 1);
