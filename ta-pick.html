@@ -26,6 +26,11 @@
 .tp-table th:first-child, .tp-table td:first-child { text-align:left; }
 .tp-scroll { overflow-x:auto; }
 .c-call { color:var(--green); } .c-put { color:var(--red); } .c-none { color:#9ca3af; }
+.tp-feed { font-size:12.5px; line-height:1.5; padding:8px 12px; border-radius:8px; border:1px solid var(--border); }
+.tp-feed.f-live { border-color:rgba(16,185,129,0.6); background:rgba(16,185,129,0.08); }
+.tp-feed.f-drop { border-color:rgba(239,68,68,0.6); background:rgba(239,68,68,0.08); }
+.tp-feed .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:#9ca3af; vertical-align:middle; }
+.tp-feed.f-live .dot { background:#10b981; } .tp-feed.f-drop .dot { background:#ef4444; }
 .tp-alert { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .tp-live { border-radius:10px; padding:12px 14px; margin-bottom:10px; border:2px solid var(--border); }
 .tp-live-label { font-size:24px; font-weight:800; letter-spacing:.01em; }
@@ -86,6 +91,7 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
 
   <div class="tp-strip mb-16" id="scoreStrip">Score: loading…</div>
   <div class="tp-alert mb-16"><button class="btn btn-secondary" id="alertBtn">🔕 Alerts off</button> <span id="alertNote" class="tp-sub"></span></div>
+  <div class="tp-feed mb-16" id="feedLine" role="status" aria-live="polite"></div>
 
   <div class="tp-grid mb-24">
     <div class="card"><div class="card-header"><div class="card-title">SPY</div></div><div id="pickSPY"><div class="tp-empty">Loading…</div></div></div>
@@ -140,7 +146,7 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
 <script src="js/notify.js?v=v248"></script>
 <script src="js/live.js?v=v248"></script>
 <script src="js/pick-open.js?v=1"></script>
-<script src="js/pick-plan.js?v=3"></script>
+<script src="js/pick-plan.js?v=4"></script>
 <script src="js/pick-score.js?v=1"></script>
 <script src="js/share-pick.js?v=1"></script>
 <script>
@@ -162,6 +168,7 @@ async function getJson(path) {
 const W = 'https://bpleone-brain-worker.brandonpleone.workers.dev';
 let LIVE = {}, LIVE_AT = 0, BT_VERDICT = null;
 function etDay(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); }
+function etTimeSec(ms) { return new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ' ET'; }
 function etTime(ms) { return new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET'; }
 function ago(ms) { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
 function liveKey() { try { return localStorage.getItem('tk_live_key') || ''; } catch (e) { return ''; } }
@@ -174,10 +181,10 @@ function statusBox(sym, x) {
   let h = '<div class="tp-live ' + (ST_CLASS[x.state] || '') + '"><div class="tp-live-label">' + esc(x.label) + '</div><div class="tp-live-say">' + esc(x.say) + '</div>';
   if (x.state !== 'closed') {
     h += '<div class="tp-live-grid">'
-      + '<div><span>' + esc(sym) + ' now</span><b>' + (x.price ? n2(x.price) : '—') + '</b><span>' + (x.priceTs ? etTime(x.priceTs) + ', ' + x.ageMin + ' min old' : 'no price') + '</span></div>'
+      + '<div><span>' + esc(sym) + ' now</span><b>' + (x.price ? n2(x.price) : '—') + '</b><span>' + (x.priceTs ? (x.realtime ? etTimeSec(x.priceTs) + ', ' + x.ageSec + ' s old' : etTime(x.priceTs) + ', ' + x.ageMin + ' min old') : 'no price') + '</span></div>'
       + (x.stop != null ? '<div><span>Stop (sell at a loss)</span><b>' + n2(x.stop) + '</b><span>' + (x.toStop != null ? n2(x.toStop) + ' away (' + x.toStopPct.toFixed(2) + '%)' : '') + '</span></div>'
         + '<div><span>Target (take the win)</span><b>' + n2(x.target) + '</b><span>' + (x.toTarget != null ? n2(x.toTarget) + ' away (' + x.toTargetPct.toFixed(2) + '%)' : '') + '</span></div>' : '')
-      + '</div><div class="tp-live-note">' + (x.realtime ? 'Real-time price from your private feed (IEX trades only, so it can differ a little from the full market).' : 'Prices here are delayed up to about 15 minutes, so the real move may already have happened.') + ' Check ' + esc(sym) + ' on your broker before you act.</div>';
+      + '</div><div class="tp-live-note">' + (x.realtime ? 'Live price from your private feed, updated every 2 seconds. Free live prices come from one exchange (IEX), so they can differ a little from the full market; option prices are still estimates.' : 'Prices here are delayed up to about 15 minutes, so the real move may already have happened.') + ' Check ' + esc(sym) + ' on your broker before you act.</div>';
   }
   return h + '</div>';
 }
@@ -189,7 +196,7 @@ function beep() {
 function noticeChange(sym, x) {
   if (!x || x.state === 'closed') return;
   const prev = LAST_STATE[sym]; LAST_STATE[sym] = x.state;
-  if (!prev || prev === x.state || !alertOn()) return;
+  if (!prev || prev === x.state || !alertOn() || x.state.indexOf('sell') !== 0) return;   // alert when a sell signal appears
   beep();
   try { if ('Notification' in window && Notification.permission === 'granted') new Notification(sym + ': ' + x.label, { body: x.say + ' Paper practice only; prices are delayed.' }); } catch (e) {}
 }
@@ -197,8 +204,8 @@ function paintAlertBtn() {
   const b = document.getElementById('alertBtn'); if (!b) return;
   b.textContent = alertOn() ? '🔔 Alerts on' : '🔕 Alerts off';
   document.getElementById('alertNote').textContent = alertOn()
-    ? 'A sound and a browser notice when a sell signal changes. It only works while this page stays open.'
-    : 'Turn on for a sound and a browser notice when a sell signal changes. Only while this page is open.';
+    ? 'A sound and a browser notice when a sell signal appears. It only works while this page stays open; in a background tab your browser may slow checks to about once a minute.'
+    : 'Turn on for a sound and a browser notice when a sell signal appears. Only while this page is open.';
 }
 document.addEventListener('click', e => {
   if (!e.target || e.target.id !== 'alertBtn') return;
@@ -330,6 +337,51 @@ function paintBacktest(bt) {
   set('btBody', h);
 }
 
+// Private live mode (owner only): poll the worker's real-time IEX prices every 2 seconds during market hours and work the
+// sell signal out again on every price. Free plan limit is 200 requests a minute; this uses 30 per open page.
+let CUR_ST = null, FAST = null, FAST_FAIL = 0, FAST_STATE = 'off', FAST_AT = 0;
+function fastWanted() { return !!liveKey() && window.PickPlan && PickPlan.phase(Date.now()).phase === 'open' && LIVE && LIVE.private !== 'failed'; }
+async function fastTick() {
+  FAST = null;
+  if (!liveKey() || !window.PickPlan || PickPlan.phase(Date.now()).phase !== 'open') { FAST_STATE = 'off'; paintFeed(); return; }
+  const r = await PickPlan.fetchPrivate(W, liveKey(), 4000);
+  if (r && r.ok && r.quotes) {
+    FAST_FAIL = 0; FAST_STATE = 'on'; FAST_AT = Date.now();
+    ['SPY', 'QQQ'].forEach(sym => {
+      const q = r.quotes[sym]; if (!q || !(q.last > 0) || !q.ts) return;
+      const L = LIVE[sym] || (LIVE[sym] = {});
+      L.last = q.last; L.lastTs = q.ts; L.realtime = true;
+      if (q.dayHigh > 0) L.high = Math.max(L.high || 0, q.dayHigh);
+      if (q.dayLow > 0) L.low = L.low > 0 ? Math.min(L.low, q.dayLow) : q.dayLow;
+      if (!L.open && q.open > 0) L.open = q.open;
+    });
+  } else {
+    FAST_FAIL++;
+    if (FAST_FAIL >= 3 && FAST_STATE !== 'dropped') { FAST_STATE = 'dropped'; load(); }   // back to the delayed prices, clearly labelled
+  }
+  if (CUR_ST) { paintPick('SPY', CUR_ST); paintPick('QQQ', CUR_ST); }
+  paintFeed();
+  FAST = setTimeout(fastTick, FAST_STATE === 'dropped' ? 10000 : 2000);
+}
+function startFast() { if (FAST) clearTimeout(FAST); FAST = null; if (liveKey() && window.PickPlan && PickPlan.phase(Date.now()).phase === 'open') fastTick(); else { FAST_STATE = 'off'; paintFeed(); } }
+function paintFeed() {
+  const el = document.getElementById('feedLine'); if (!el) return;
+  const open = window.PickPlan && PickPlan.phase(Date.now()).phase === 'open';
+  const t = LIVE && LIVE.SPY && LIVE.SPY.lastTs;
+  if (FAST_STATE === 'on') {
+    const age = t ? Math.round((Date.now() - t) / 1000) : null;
+    el.className = 'tp-feed mb-16 ' + (age != null && age <= 90 ? 'f-live' : 'f-drop');
+    el.innerHTML = '<span class="dot"></span>' + (age != null && age <= 90 ? '<b>Live</b> (your private feed, IEX only) · last SPY trade ' + etTimeSec(t) + ', ' + age + ' s ago · updates every 2 seconds' : '<b>Live feed stalled</b> · no new SPY trade for ' + age + ' seconds, so the signal says it can\u2019t tell');
+  } else if (FAST_STATE === 'dropped') {
+    el.className = 'tp-feed mb-16 f-drop';
+    el.innerHTML = '<span class="dot"></span><b>Live feed dropped</b> · showing the delayed prices (up to about 15 minutes) until it answers again. Retrying every 10 seconds.';
+  } else {
+    el.className = 'tp-feed mb-16';
+    el.innerHTML = '<span class="dot"></span>' + (!open ? 'Market closed. Prices update while the market is open.' : liveKey() ? (LIVE && LIVE.private === 'failed' ? 'Private live feed not answering (not set up yet, or the access key does not match). Delayed prices, up to about 15 minutes.' : 'Starting the private live feed…') : 'Delayed prices (up to about 15 minutes), refreshed every 2 minutes. Real-time prices are owner only.');
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) startFast(); });
+
 async function load() {
   const [st, bt, pmr, live] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/ta-backtest.json'), getJson('data/snap/pm-pick.json'), getLive()]);
   LIVE = live || {}; LIVE_AT = Date.now();
@@ -337,7 +389,9 @@ async function load() {
   const openSyms = [...new Set(((st && st.picks) || []).filter(p => p.status === 'open').map(p => p.sym))];
   const files = await Promise.all(openSyms.map(sy => getJson('data/snap/ta/' + sy + '.json')));
   OPEN_BARS = {}; openSyms.forEach((sy, i) => { if (files[i] && files[i].bars) OPEN_BARS[sy] = files[i].bars; });
+  CUR_ST = st;
   paintKeyState(); paintScore(st); paintPick('SPY', st); paintPick('QQQ', st); paintPmRecord(pmr); paintRecord(st); paintBacktest(bt);
+  if (!FAST && FAST_STATE !== 'dropped') startFast(); else paintFeed();
 }
 document.getElementById('refreshBtn').addEventListener('click', load);
 load();

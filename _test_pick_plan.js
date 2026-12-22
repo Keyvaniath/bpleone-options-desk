@@ -103,6 +103,14 @@ const qqqOpen = JSON.parse(JSON.stringify(real)); qqqOpen.picks = [{ day: '2026-
 r = P.plan(qqqOpen, 'QQQ', [], { open: 679, last: 681, lastTs: at('2026-12-22T16:00:00Z') }, at('2026-12-22T16:03:00Z'));
 t('live: QQQ (no stop or target) sells by the close on its one day', r.status.state === 'sell_today');
 
+// Private live feed: a stall of more than 90 seconds never says hold.
+r = P.plan(real, 'SPY', bars, { last: 735, lastTs: at('2026-12-22T16:00:00Z'), high: 737, low: 730, realtime: true }, at('2026-12-22T16:01:00Z'));
+t('live feed fresh: hold, age in seconds', r.status.state === 'hold' && r.status.ageSec === 60 && r.status.realtime === true);
+r = P.plan(real, 'SPY', bars, { last: 735, lastTs: at('2026-12-22T16:00:00Z'), high: 737, low: 730, realtime: true }, at('2026-12-22T16:01:31Z'));
+t('live feed stalled over 90 s: can\u2019t tell', r.status.state === 'unknown' && r.status.stale === true && /91 seconds/.test(r.status.say));
+r = P.plan(real, 'SPY', bars, { last: 740, lastTs: at('2026-12-22T16:00:00Z'), high: 745.5, low: 730, realtime: true }, at('2026-12-22T16:05:00Z'));
+t('a stop touched today still says sell even if the feed then stalls', r.status.state === 'sell_stop');
+
 // 7. Helpers.
 t('premarket only counts in premarket hours', P.pmQuote({ session: 'post', ext: 731, extTs: Date.now() }, Date.now()).ok === false);
 t('0.5 ATR limit', P.PM_MAX_GAP_ATR === 0.5 && P.pmCheck('call', 100, 10, 104.9).action === 'keep' && P.pmCheck('call', 100, 10, 105.1).action === 'skip');
