@@ -1,0 +1,196 @@
+/* Daily Chart Pick: one plain instruction per name (12/22).
+   Turns the published pick file (data/snap/ta-pick.json), the name's daily bars (data/snap/ta/SYM.json), the
+   premarket quote and today's opening price into ONE call at the top of the card, with numbered steps.
+   Rules it follows (same as _ta_pick.js, the grader):
+   - A pick comes from one day's close and is entered at the next session's open.
+   - Stop and target are prices of the stock itself (not the option), measured in ATRs from the actual open.
+   - Out at the close of the last allowed day at the latest.
+   - While a pick is open, a new signal is not a new trade.
+   Premarket check (not back-tested, its own paper record): before the open on an entry day, if the premarket price is
+   more than PM_MAX_GAP_ATR ATRs from the signal close, the play is skipped; otherwise it is kept. Premarket never
+   creates a trade. It is information on top of the rule and never changes the after-close paper record.
+   Paper only; this never places a trade. */
+(function () {
+  var PM_MAX_GAP_ATR = 0.5;      // skip the play when premarket has already moved more than this
+  var PM_FRESH_MS = 20 * 60e3;   // a premarket price older than this is stale
+  var HOLIDAYS = ['2026-12-25', '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18',
+    '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24'];   // NYSE full closures
+  var HALF_DAYS = ['2026-12-24', '2027-11-26'];   // NYSE closes at 1:00 PM ET
+
+  function r2(x) { return x == null || !isFinite(x) ? null : Math.round(x * 100) / 100; }
+  function et(ms) {
+    var p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' }).formatToParts(new Date(ms));
+    var g = function (t) { return (p.filter(function (x) { return x.type === t; })[0] || {}).value; };
+    return { date: g('year') + '-' + g('month') + '-' + g('day'), hm: (Number(g('hour')) % 24) * 100 + Number(g('minute')), dow: g('weekday') };
+  }
+  function addDays(d, n) { var t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+  function isSession(d) { var w = new Date(d + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6 && HOLIDAYS.indexOf(d) < 0; }
+  function nextSession(d) { var x = addDays(d, 1); while (!isSession(x)) x = addDays(x, 1); return x; }
+  function nthSession(d0, n) { var x = d0; for (var i = 1; i < n; i++) x = nextSession(x); return x; }   // n=1 -> d0
+  function sessionsBetween(a, b) { if (b < a) return 0; var n = 1, x = a; while (x < b) { x = nextSession(x); n++; } return x === b ? n : n - 1; }
+
+  // Market phase now: 'pre' (before 9:30 ET on a session day), 'open', 'after' (from 4 PM), 'closed' (no session today).
+  function phase(nowMs) {
+    var e = et(nowMs);
+    if (!isSession(e.date)) return { phase: 'closed', today: e.date, hm: e.hm };
+    var close = HALF_DAYS.indexOf(e.date) >= 0 ? 1300 : 1600;
+    return { phase: e.hm < 930 ? 'pre' : e.hm < close ? 'open' : 'after', today: e.date, hm: e.hm };
+  }
+
+  // Premarket quote -> usable price or why not.
+  function pmQuote(q, nowMs) {
+    if (!q || !(q.ext > 0)) return { ok: false, why: 'no premarket price came back' };
+    if (q.session !== 'pre') return { ok: false, why: 'it is not premarket hours (4:00 to 9:30 AM ET)', session: q.session };
+    if (!q.extTs || nowMs - q.extTs > PM_FRESH_MS) return { ok: false, why: 'the last premarket trade is more than 20 minutes old', ts: q.extTs };
+    return { ok: true, price: q.ext, ts: q.extTs };
+  }
+
+  // Premarket check for an entry: keep or skip.
+  function pmCheck(side, close, atr, pmPrice) {
+    if (!(pmPrice > 0) || !(close > 0) || !(atr > 0)) return null;
+    var gap = pmPrice - close, gapAtr = gap / atr, gapPct = gap / close * 100;
+    var dirWord = gap >= 0 ? 'up' : 'down';
+    var favours = side === 'call' ? gap > 0 : gap < 0;
+    if (Math.abs(gapAtr) > PM_MAX_GAP_ATR) {
+      return { action: 'skip', gapPct: r2(gapPct), gapAtr: r2(gapAtr),
+        why: 'Premarket is ' + dirWord + ' ' + Math.abs(r2(gapPct)) + '% (' + Math.abs(r2(gapAtr)) + ' ATR) from the close, more than the ' + PM_MAX_GAP_ATR + ' ATR limit. '
+          + (favours ? 'A good part of the move the pick wanted already happened before the open, so the play is skipped.' : 'It already moved against the pick before the open, so the play is skipped.') };
+    }
+    return { action: 'keep', gapPct: r2(gapPct), gapAtr: r2(gapAtr),
+      why: 'Premarket is ' + dirWord + ' ' + Math.abs(r2(gapPct)) + '% (' + Math.abs(r2(gapAtr)) + ' ATR) from the close, inside the ' + PM_MAX_GAP_ATR + ' ATR limit, so the play stands.' };
+  }
+
+  function levelsFrom(side, base, atr, cfg) {
+    if (!(base > 0) || cfg.stopAtr == null) return { stop: null, target: null };
+    var call = side === 'call';
+    return { stop: r2(call ? base - cfg.stopAtr * atr : base + cfg.stopAtr * atr), target: r2(call ? base + cfg.targetAtr * atr : base - cfg.targetAtr * atr) };
+  }
+
+  function wordsFor(side, sym) {
+    return side === 'call'
+      ? { kind: 'call', gains: 'gains when ' + sym + ' rises', lossDir: 'falls to', winDir: 'rises to', bet: 'a bet that ' + sym + ' rises' }
+      : { kind: 'put', gains: 'gains when ' + sym + ' falls', lossDir: 'rises to', winDir: 'falls to', bet: 'a bet that ' + sym + ' falls' };
+  }
+
+  /* The call for one name.
+     st: ta-pick.json · sym · bars: daily bars from ta/SYM.json · live: { pm: premarket quote, open: today's opening price,
+     last: latest price, lastTs } · nowMs. Returns { kind, headline, lines[], steps[], note, pm } where kind is one of
+     'enter', 'hold', 'out', 'skip', 'none', 'wait'. */
+  function plan(st, sym, bars, live, nowMs) {
+    live = live || {};
+    var ph = phase(nowMs);
+    var cfg = (st && st.plan && st.plan[sym]) || {};
+    var latest = st && st.latest ? st.latest[sym] : null;
+    var open = ((st && st.picks) || []).filter(function (p) { return p.sym === sym && p.status === 'open'; })[0] || null;
+    var pmq = pmQuote(live.pm, nowMs);
+    var out = { sym: sym, phase: ph.phase, today: ph.today, lines: [], steps: [], note: null, pm: pmq, pmCall: null };
+
+    if (!open) {
+      out.kind = 'none';
+      out.headline = 'No trade for ' + sym;
+      if (latest && latest.side === 'none') out.lines.push('The ' + sym + ' rule found no setup at the ' + latest.day + ' close, so there is nothing to buy. Check again after the next close.');
+      else out.lines.push('No pick is open for ' + sym + '.');
+      return out;
+    }
+
+    var w = wordsFor(open.side, sym);
+    var entryDay = nextSession(open.day);
+    var lastDay = nthSession(entryDay, cfg.maxHold || 1);
+    var same = latest && latest.day === open.day;
+    var strikeEst = same ? latest.strike : null, expiry = same && latest.expiry ? latest.expiry : expiryFor(entryDay, cfg), prem = same ? latest.estPremium : null;
+    var sincePos = (bars || []).filter(function (b) { return b.d >= entryDay; });
+    var started = sincePos.length > 0 || (ph.today === entryDay && ph.phase !== 'pre' && ph.phase !== 'closed') || ph.today > entryDay;
+    var actualOpen = sincePos.length ? sincePos[0].o : (ph.today === entryDay && live.open > 0 ? live.open : null);
+
+    if (!started || (ph.today === entryDay && !actualOpen)) {
+      // Entry day, before the open (or right after, before the opening price is in).
+      var pre = ph.today === entryDay && ph.phase === 'pre';
+      var check = pre && pmq.ok ? pmCheck(open.side, open.closeAtSignal, open.atr, pmq.price) : null;
+      out.pmCall = check;
+      if (check && check.action === 'skip') {
+        out.kind = 'skip';
+        out.headline = 'Skip today\u2019s ' + sym + ' ' + w.kind;
+        out.lines.push(check.why);
+        out.lines.push('The after-close rule still logs this pick on paper, so the record stays comparable with its back-test. The premarket check keeps its own record.');
+        return out;
+      }
+      var base = check ? pmq.price : open.closeAtSignal;
+      var lv = levelsFrom(open.side, base, open.atr, cfg);
+      out.kind = 'enter';
+      out.headline = 'Buy a ' + sym + ' ' + w.kind + ' at the ' + (entryDay === ph.today ? 'open' : shortDay(entryDay) + ' open');
+      out.lines.push('A ' + w.kind + ' ' + w.gains + '. This is ' + w.bet + ' over the next ' + (cfg.maxHold || 1) + ' trading day' + ((cfg.maxHold || 1) === 1 ? '' : 's') + '.');
+      if (check) out.lines.push(check.why);
+      else if (pre) out.lines.push('Premarket check: no usable premarket price yet (' + pmq.why + '), so the plan uses the last close.');
+      else if (ph.today === entryDay) out.lines.push('The opening price is not in yet. The levels below are estimates until it is.');
+      else out.lines.push('Premarket is read on ' + shortDay(entryDay) + ' morning, from 4:00 AM ET. It can skip the play if ' + sym + ' moves more than ' + PM_MAX_GAP_ATR + ' ATR overnight.');
+      out.steps = entrySteps(sym, w, open, cfg, strikeEst, expiry, prem, lv, base === open.closeAtSignal ? 'the last close' : 'the premarket price', lastDay, false);
+      return out;
+    }
+
+    // In the trade.
+    var ost = window_or_global().PickOpen ? window_or_global().PickOpen.openStatus(open, bars, cfg) : null;
+    var lvO = levelsFrom(open.side, actualOpen, open.atr, cfg);
+    var dayRef = ph.phase === 'open' || ph.phase === 'pre' ? ph.today : nextSession(ph.today);
+    var dayN = Math.max(1, Math.min(sessionsBetween(entryDay, dayRef), cfg.maxHold || 1));   // pre-open / closed: the session coming up
+    var hit = ost && ost.hit;
+    var last = live.last > 0 && ph.phase === 'open' ? live.last : null;
+    if (!hit && last != null && lvO.stop != null) {
+      if (open.side === 'call' ? last <= lvO.stop : last >= lvO.stop) hit = 'stop';
+      else if (open.side === 'call' ? last >= lvO.target : last <= lvO.target) hit = 'target';
+    }
+    var pastLast = ph.today > lastDay || (ph.today === lastDay && ph.phase === 'after');
+    if (hit || pastLast) {
+      out.kind = 'out';
+      out.headline = 'The ' + sym + ' ' + w.kind + ' from the ' + shortDay(open.day) + ' signal is done';
+      out.lines.push(hit === 'stop' ? sym + ' reached the stop (' + lvO.stop + '), so the plan was to sell at a loss.'
+        : hit === 'target' ? sym + ' reached the target (' + lvO.target + '), so the plan was to sell for the win.'
+          : 'Its last day (' + shortDay(lastDay) + ') has closed, so the plan was to sell by that close.');
+      out.lines.push('The paper record grades it after the close. Nothing new to buy unless a new pick shows up after a close.');
+      return out;
+    }
+    out.kind = 'hold';
+    var boughtToday = ph.today === entryDay && ph.phase === 'open';
+    out.headline = boughtToday
+      ? 'The plan bought the ' + sym + ' ' + w.kind + ' at today\u2019s open. Now hold it'
+      : 'Nothing new to buy. Hold the ' + sym + ' ' + w.kind + ' from the ' + shortDay(open.day) + ' signal';
+    if (boughtToday) out.lines.push('If you missed the open, the plan does not chase it: the paper trade is priced at the opening price.');
+    var dayWord = ph.phase === 'open' || ph.phase === 'pre' ? 'Today is day ' + dayN : 'The next session (' + shortDay(dayRef) + ') is day ' + dayN;
+    out.lines.push(dayWord + ' of ' + (cfg.maxHold || 1) + '. It went in at the ' + shortDay(entryDay) + ' open, ' + n2(actualOpen) + '. Last day to be out: ' + closeWord(lastDay) + '.');
+    if (last != null) out.lines.push(sym + ' is at ' + n2(last) + ' now (delayed), ' + (open.side === 'call' ? (last >= actualOpen ? 'above' : 'below') : (last <= actualOpen ? 'below' : 'above')) + ' the entry: ' + ((open.side === 'call') === (last >= actualOpen) ? 'going its way.' : 'going against it.'));
+    if ((ph.phase === 'pre') && pmq.ok && lvO.stop != null) {
+      var p = pmq.price;
+      var pastStop = open.side === 'call' ? p <= lvO.stop : p >= lvO.stop, pastTgt = open.side === 'call' ? p >= lvO.target : p <= lvO.target;
+      out.lines.push('Premarket ' + n2(p) + (pastStop ? ': already past the stop, so the plan would sell at the open.' : pastTgt ? ': already past the target, so the plan would take the win at the open.' : ': between the stop and the target, so nothing changes.'));
+    }
+    if (latest && latest.day > open.day && latest.side !== 'none') out.note = 'The ' + shortDay(latest.day) + ' close gave another ' + latest.side + ' signal. It is NOT a new trade: the rule holds one ' + sym + ' pick at a time, so it is shown for reading only and not added to the record.';
+    out.steps = entrySteps(sym, w, open, cfg, open.strike || Math.round(actualOpen), expiry, prem, lvO, 'the actual open', lastDay, true);
+    return out;
+  }
+
+  // Same as _ta_pick.js expiryFor: about dteCal calendar days after the entry session, moved back off a weekend.
+  function expiryFor(entryDay, cfg) { var e = addDays(entryDay, cfg.dteCal || 7); while (!isSession(e)) e = addDays(e, -1); return e; }
+  function window_or_global() { return typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}); }
+  function n2(x) { return x == null || !isFinite(x) ? '—' : Number(x).toFixed(2); }
+  function closeWord(d) { return 'the ' + shortDay(d) + ' close' + (HALF_DAYS.indexOf(d) >= 0 ? ' (an early close, 1:00 PM ET)' : ''); }
+  function shortDay(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
+
+  function entrySteps(sym, w, open, cfg, strike, expiry, prem, lv, basis, lastDay, inTrade) {
+    var s = [];
+    s.push({ k: 'Contract', v: sym + ' ' + (strike ? strike + ' ' : '') + w.kind + (expiry ? ', expiring ' + shortDay(expiry) : ', about a week out') + ': the strike nearest the price.' });
+    s.push({ k: inTrade ? 'Entered' : 'When to buy', v: inTrade ? 'At the open, as the plan says.' : 'At the market open (9:30 AM ET). Not before: premarket fills are thin and wide.' });
+    if (prem != null) s.push({ k: 'Cost', v: 'About $' + Math.round(prem * 100) + ' per contract ($' + n2(prem) + ' a share \u00d7 100), estimated from the close. The most you can lose is what you pay.' });
+    if (lv.stop != null) {
+      s.push({ k: 'Sell for a loss if', v: sym + ' ' + w.lossDir + ' ' + n2(lv.stop) + ' (the stop).' });
+      s.push({ k: 'Sell for the win if', v: sym + ' ' + w.winDir + ' ' + n2(lv.target) + ' (the target).' });
+    }
+    s.push({ k: 'Last day to be out', v: closeWord(lastDay).replace(/^the/, 'The') + (lv.stop != null ? ', if neither level is hit first.' : '.') });
+    if (lv.stop != null) s.push({ k: 'About the levels', v: 'They are ' + sym + '\u2019s own price, not the option\u2019s price, set ' + cfg.stopAtr + ' and ' + cfg.targetAtr + ' ATR (' + n2(open.atr) + ') from ' + basis + '.' + (basis === 'the actual open' ? ' The opening price comes from the desk\u2019s delayed feed (up to about 15 minutes).' : ' They move to the actual open once it is in.') });
+    return s;
+  }
+
+  var api = { plan: plan, pmCheck: pmCheck, pmQuote: pmQuote, phase: phase, nextSession: nextSession, nthSession: nthSession, isSession: isSession,
+    levelsFrom: levelsFrom, et: et, expiryFor: expiryFor, PM_MAX_GAP_ATR: PM_MAX_GAP_ATR, PM_FRESH_MS: PM_FRESH_MS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.PickPlan = api;
+})();
