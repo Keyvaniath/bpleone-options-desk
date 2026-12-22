@@ -29,7 +29,7 @@
     if (fl) {
       v.flow = { callVol: fl.callVol, putVol: fl.putVol, pcVol: num(fl.pcVol), callDollar: fl.callDollar, putDollar: fl.putDollar,
         net: num(fl.netDollarPct), lean: leanOf(num(fl.netDollarPct)), coreNet: num(fl.coreNetDollarPct), coreLean: leanOf(num(fl.coreNetDollarPct)),
-        unusual: fl.unusualBig != null ? fl.unusualBig : (fl.unusual || 0), unusualAll: fl.unusual || 0, callOI: fl.callOI, putOI: fl.putOI };
+        unusual: fl.unusualBig != null ? fl.unusualBig : (fl.unusual || 0), unusualAll: fl.unusual || 0, unusualBigRule: fl.unusualBig != null, callOI: fl.callOI, putOI: fl.putOI };
     }
     var g = det.gex;
     if (g) v.gex = { total: num(g.total), vanna: num(g.vanna), charm: num(g.charm), callWall: num(g.callWall), putWall: num(g.putWall),

@@ -146,7 +146,7 @@
       ['Call wall', v.gex && v.gex.callWall != null ? '$' + v.gex.callWall : '—', 'biggest call gamma'],
       ['Put wall', v.gex && v.gex.putWall != null ? '$' + v.gex.putWall : '—', 'biggest put gamma'],
       ['Gamma flip', v.gex && v.gex.flip != null ? '$' + f2(v.gex.flip) : '—', v.gex && v.gex.flip == null ? 'no sign change near the price' : 'where dealer gamma changes sign'],
-      ['Unusual contracts', v.flow ? int(v.flow.unusual) : '—', 'volume above open interest, $50K+ premium']
+      ['Unusual contracts', v.flow ? int(v.flow.unusual) : '—', v.flow && v.flow.unusualBigRule ? 'volume above open interest, $50K+ premium' : 'volume above open interest']
     ];
     // Tap-to-explain: each tile opens its panel (js/explain.js), built from the same options-flow numbers as the tile.
     const XD = window.Explain ? Explain.proData(sym, F.flow, F.ivh, rv) : null;
@@ -214,7 +214,7 @@
     const un = P.unusualFor(F.flow, sym, 8);
     html += '<div class="pv-grid2"><div class="card pv-card"><div class="card-title">Dealer gamma by strike</div><div class="pv-sub">All expiries out to about two months, estimated. Green damps moves near that price, red adds to them. Solid line is the price, dashed is the gamma flip.</div>'
       + signedBars(gx, [{ x: spot, label: 'Price', color: 'var(--text-primary)' }, { x: v.gex && v.gex.flip, label: 'Gamma flip', color: 'var(--accent)', dash: '5 4' }])
-      + '</div><div class="card pv-card"><div class="card-title"><span' + xa('pxUnusual', 'un2') + '>Unusual contracts today</span></div><div class="pv-sub">Volume above open interest, biggest premium first. A daily total from the chain, not a trade tape: it cannot tell buyers from sellers.</div>'
+      + '</div><div class="card pv-card"><div class="card-title"><span' + xa('pxUnusual', 'un2') + '>Unusual contracts today</span></div><div class="pv-sub">Volume above open interest, biggest premium first' + (v.flow && v.flow.unusualBigRule && v.flow.unusual > un.length ? ' (the ' + un.length + ' biggest of ' + int(v.flow.unusual) + ')' : '') + '. A daily total from the chain, not a trade tape: it cannot tell buyers from sellers.</div>'
       + (un.length ? '<div class="pv-list">' + un.map(u => '<a class="pv-row pv-rowlink" href="' + contractHref(u) + '" data-c="' + esc(u.t + '|' + u.k + '|' + u.exp) + '" aria-label="Open the ' + esc(sym) + ' $' + u.k + ' ' + (u.t === 'C' ? 'call' : 'put') + ' expiring ' + esc(shortDay(u.exp)) + '"><span class="pv-tag ' + (u.t === 'C' ? 'c' : 'p') + '">' + (u.t === 'C' ? 'Call' : 'Put') + '</span><b>$' + u.k + '</b> ' + shortDay(u.exp) + ' <span class="pv-dim">' + u.dte + 'd</span><span class="pv-right"><b>' + P.money(u.prem) + '</b> <span class="pv-dim">vol ' + int(u.vol) + ' vs OI ' + int(u.oi) + (u.volOi ? ' (' + u.volOi + '×)' : '') + '</span></span></a>').join('') + '</div>' : '<div class="tk-empty">None today.</div>')
       + '</div></div>';
 
