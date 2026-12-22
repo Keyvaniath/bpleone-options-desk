@@ -144,9 +144,9 @@
     var lastDay = pp && held.entryDay ? pp.nthSession(held.entryDay, HOLD) : null;
     m.kind = 'hold'; m.lastDay = lastDay; m.stop = held.stop; m.target = held.target;
     var pc = lastDay ? pickContract(ch, held.side, held.strike, lastDay, nowMs) : { contract: null };
-    var k = pc.contract && pc.contract.strike === held.strike ? pc.contract : null;
+    var k = pc.contract || null;   // the listed strike nearest the record's (the record rounds the open to a strike step that may not be listed)
     m.contract = k || { side: held.side, strike: held.strike, exp: null };
-    m.headline = 'Holding: ' + sym + ' $' + held.strike + ' ' + held.side + ' (paper)' + (k ? ', expiring ' + day(k.exp) : '');
+    m.headline = 'Holding: ' + sym + ' $' + (k ? k.strike : held.strike) + ' ' + held.side + ' (paper)' + (k ? ', expiring ' + day(k.exp) : '');
     m.getIn = 'Already in on paper since the ' + day(held.entryDay) + ' open at ' + f2(held.entry) + '. The play card holds one ' + sym + ' play at a time and adds nothing new while it runs; if you are not in it, wait for the next signal after it ends.';
     m.levelsBasis = 'set 1 and 1.5 ATR (' + f2(held.atr) + ') from the actual open, ' + f2(held.entry);
     m.why.push('All four checks leaned ' + (call ? 'up' : 'down') + ' at the ' + day(held.signalDay) + ' close.');
@@ -157,9 +157,9 @@
         m.note = 'At the ' + day(pl.day) + ' close ' + (pl.side ? 'the checks point the other way' : 'the checks no longer all agree (' + nu + ' up, ' + nd + ' down)') + '. The rule does not exit early on that: it keeps the stop, the target and the last day.';
       }
     }
-    m.whyContract = k ? 'The paper record’s strike (nearest the open); ' + day(k.exp) + ' is the first expiry with at least 2 trading days to spare after the last hold day. Today’s quote is shown.'
+    m.whyContract = k ? (k.strike === held.strike ? 'The paper record’s strike (nearest the open); ' : 'The listed strike nearest the paper record’s $' + held.strike + ' (nearest the open); ') + day(k.exp) + ' is the first expiry with at least 2 trading days to spare after the last hold day. Today’s quote is shown.'
       : 'The paper record’s strike (nearest the open). No liquid expiry quote for it in the snapshot right now.';
-    m.planner = { side: held.side, strike: held.strike, expiry: k ? k.exp : null, lastDay: lastDay, stop: held.stop, target: held.target, signalDay: held.signalDay, inTrade: true, label: 'the ' + sym + ' play card (paper practice; the rule lost money in its back-test)' };
+    m.planner = { side: held.side, strike: k ? k.strike : held.strike, expiry: k ? k.exp : null, lastDay: lastDay, stop: held.stop, target: held.target, signalDay: held.signalDay, inTrade: true, label: 'the ' + sym + ' play card (paper practice; the rule lost money in its back-test)' };
     if (!k) m.planner = null;
     return finish(m, nowMs);
   }
@@ -244,7 +244,7 @@
   function oneLine(sym, ta, pick, rec) {
     var pl = ta && ta.read && ta.read.play;
     var held = sym !== 'SPY' && sym !== 'QQQ' && rec && Array.isArray(rec.plays) ? rec.plays.filter(function (p) { return p.sym === sym && p.status === 'open' && (!pl || p.signalDay < pl.day); })[0] : null;
-    if (held) return 'Pro play: holding the ' + sym + ' $' + held.strike + ' ' + held.side + ' (paper) since the ' + day(held.entryDay) + ' open.';
+    if (held) return 'Pro play: holding ' + an(sym) + sym + ' ' + held.side + ' (paper) since the ' + day(held.entryDay) + ' open.';
     if (sym === 'SPY' || sym === 'QQQ') {
       var tr = pick && pick.trade && !pick.trade.done ? pick.trade : null;
       if (pick && pick.kind === 'hold' && tr) return 'Pro play: holding the ' + sym + ' $' + tr.strike + ' ' + tr.side + ' (paper), out by ' + day(tr.lastDay) + '.';

@@ -133,7 +133,9 @@ function makeBars(n, drift, wig) {
   ok(/no longer all agree \(3 up, 1 down\)/.test(m.note) && /does not exit early/.test(m.note), 'says a split close does not end it');
   const again = C.model('XOM', { read: { day: '2026-12-22', play: Object.assign({}, split.read.play, { side: 'put' }) } }, ch, null, rec, 158, now);
   ok(again.kind === 'hold' && /NOT a new trade/.test(again.note), 'a repeat signal is not a second buy');
-  ok(/holding the XOM \$159 put \(paper\)/.test(C.oneLine('XOM', split, null, rec)), 'Simple read line says holding');
+  ok(/holding an XOM put \(paper\) since/.test(C.oneLine('XOM', split, null, rec)), 'Simple read line says holding');
+  const off = C.model('XOM', split, { updatedAt: now, spot: 158, expirations: ['2026-12-31'], contracts: [mk('2026-12-31', 160, 'put', 2.5, 2.6, 900, 400)] }, null, rec, 158, now);
+  ok(off.contract.strike === 160 && /listed strike nearest the paper record.s \$159/.test(off.whyContract) && off.planner && off.planner.strike === 160, 'an unlisted record strike uses the nearest listed one, got ' + off.contract.strike);
   const done = { plays: [Object.assign({}, rec.plays[0], { status: 'done' })] };
   ok(C.model('XOM', split, ch, null, done, 158, now).kind === 'wait', 'a finished play no longer holds the card');
 }
