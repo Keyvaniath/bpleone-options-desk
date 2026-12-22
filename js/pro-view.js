@@ -98,11 +98,11 @@
       h += '<div class="tk-body">This contract is not in the latest unusual-contracts list (as of ' + esc(asOf(flow.updatedAt)) + '), so its day\u2019s numbers are not shown here.' + (live ? ' Its row is highlighted in the chain below.' : '') + '</div></div>';
       return h;
     }
-    const sec = u.vol * u.mid * 100;
+    const midX = u.vol > 0 ? (u.prem / (u.vol * 100)).toFixed(4).replace(/0+$/, '').replace(/\.$/, '.00') : f2(u.mid);   // the unrounded mid behind the stored premium
     h += '<ul class="pv-lines">'
       + '<li><b>' + (sameDay ? 'A same-day contract' : u.dte === 0 ? 'Expired at that day\u2019s close' : u.dte + ' day' + (u.dte === 1 ? '' : 's') + ' to expiry') + '.</b> ' + (sameDay ? 'It expired at that day\u2019s 4 PM ET close, so anything still open then was settled; nothing in it carries into tomorrow.' : 'Tomorrow morning\u2019s open interest shows how much of today\u2019s volume stayed open.') + '</li>'
       + '<li><b>Why it\u2019s flagged:</b> ' + int(u.vol) + ' contracts traded that day against ' + int(u.oi) + ' open coming in' + (u.volOi ? ' (' + u.volOi + '× as many)' : '') + '. The desk flags a contract when volume is above open interest and at least 100.</li>'
-      + '<li><b>Premium ' + P.money(u.prem) + ':</b> ' + int(u.vol) + ' × $' + f2(u.mid) + ' × 100 = ' + P.money(sec) + '. $' + f2(u.mid) + ' is the middle of the bid and ask (or the last trade when there was no quote) at the desk\u2019s ' + esc(asOf(flow.updatedAt)) + ' snapshot. It is an estimate of the day\u2019s money, not what was actually paid.</li>'
+      + '<li><b>Premium ' + P.money(u.prem) + ':</b> ' + int(u.vol) + ' × $' + midX + ' × 100 = ' + P.money(u.prem) + '. $' + midX + ' is the middle of the bid and ask (or the last trade when there was no quote) at the desk\u2019s ' + esc(asOf(flow.updatedAt)) + ' snapshot. It is an estimate of the day\u2019s money, not what was actually paid.</li>'
       + (u.otm != null ? '<li><b>Strike vs price:</b> $' + u.k + ' was ' + Math.abs(u.otm) + '% ' + (u.otm > 0 ? 'out of' : 'in') + ' the money' + (u.delta != null ? ', delta ' + f2(u.delta) : '') + '.</li>' : '')
       + '<li><b>What it can\u2019t tell you:</b> it is one day\u2019s total across everyone, not one trader. The chain does not show whether people were buying or selling, or whether they closed the same day. Delayed Yahoo data, about 15 minutes.</li>'
       + '</ul>';

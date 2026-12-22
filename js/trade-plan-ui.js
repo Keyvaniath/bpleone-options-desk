@@ -51,7 +51,7 @@
     marks.forEach(function (m) {
       if (m.x == null || m.x < x0 || m.x > x1) return;
       h += '<line x1="' + X(m.x) + '" x2="' + X(m.x) + '" y1="' + Tp + '" y2="' + (H - B) + '" stroke="' + m.color + '" stroke-dasharray="' + (m.dash || '') + '" stroke-width="1"/>'
-        + '<text x="' + Math.min(W - 60, X(m.x) + 3) + '" y="' + (H - B + 14 + (m.row || 0) * 0) + '" class="tp2-ax" fill="' + m.color + '">' + esc(m.label) + '</text>';
+        + '<text x="' + Math.min(W - 60, X(m.x) + 3) + '" y="' + (m.top ? Tp + 10 : H - B + 14) + '" class="tp2-ax" fill="' + m.color + '">' + esc(m.label) + '</text>';
     });
     if (ev.atDate) h += '<path d="' + path(ev.atDate) + '" fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4"/>';
     h += '<path d="' + path(ev.atExpiry) + '" fill="none" stroke="var(--text-primary, #111)" stroke-width="2"/>';
@@ -107,7 +107,7 @@
       if (q.flags.length) h += '<ul class="tp2-flags">' + q.flags.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
       var pts = T.grid(spot, lv ? Math.max(movePct || 0, Math.abs(lv / spot - 1) * 100 / 2.2) : movePct, 41);   // wide enough to show the what-if level
       var marks = [{ x: spot, label: 'now $' + f2(spot), color: 'var(--text-muted, #666)' }, { x: ev.breakeven, label: 'break-even', color: '#b45309', dash: '4 3' }];
-      if (lv) marks.push({ x: lv, label: 'what-if $' + f2(lv), color: 'var(--accent, #5b52f0)', dash: '3 3' });
+      if (lv) marks.push({ x: lv, label: 'what-if $' + f2(lv), color: 'var(--accent, #5b52f0)', dash: '3 3', top: true });
       if (usePk) { marks.push({ x: pk.stop, label: 'stop', color: 'var(--red, #dc2626)', dash: '2 3' }); marks.push({ x: pk.target, label: 'target', color: 'var(--green, #059669)', dash: '2 3' }); }
       h += '<div class="tp2-legend"><span class="l1"></span> at expiry (' + day(st.exp) + ') <span class="l2"></span> valued at the ' + day(st.check) + ' close' + (st.ivDrop ? ', IV ' + Math.round(st.ivDrop * 100) + '% lower' : '') + '</div>' + chart(spot, pts, ev, marks);
       // Table
