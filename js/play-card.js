@@ -201,9 +201,9 @@
         + ' So this card shows what the rule would do, for practice on paper, not a trade to make with money.</div>';
     }
     if (!m.tested) h += '<div class="pc-rec"><b>Paper record of this rule</b> (all names except SPY and QQQ' + (r && r.startedOn ? ', since ' + day(r.startedOn) : '') + '): '
-      + (all && all.graded ? all.wins + ' wins, ' + all.losses + ' losses, ' + (all.paper >= 0 ? '+' : '−') + '$' + Math.abs(all.paper).toLocaleString('en-US') + ' estimated on paper' : 'nothing graded yet')
-      + (mine && (mine.graded || mine.open) ? '. ' + esc(m.sym) + ': ' + mine.wins + ' wins, ' + mine.losses + ' losses' + (mine.open ? ', 1 open' : '') : '')
-      + '. Grades wait for 30 plays before meaning anything.</div>';
+      + (all && all.graded ? all.wins + (all.wins === 1 ? ' win, ' : ' wins, ') + all.losses + (all.losses === 1 ? ' loss, ' : ' losses, ') + (all.paper >= 0 ? '+' : '−') + '$' + Math.abs(all.paper).toLocaleString('en-US') + ' estimated on paper' : 'nothing graded yet')
+      + (mine && (mine.graded || mine.open) ? '. ' + esc(m.sym) + ': ' + mine.wins + (mine.wins === 1 ? ' win, ' : ' wins, ') + mine.losses + (mine.losses === 1 ? ' loss' : ' losses') + (mine.open ? ', 1 open' : '') : '')
+      + '. Grades wait for 30 plays before meaning anything. <a class="pv-more" href="ta-pick.html#playRecord">See every play</a></div>';
     h += '<div class="pc-foot">' + (m.tested
       ? 'Paper practice only. ' + esc(m.ruleName.charAt(0).toUpperCase() + m.ruleName.slice(1)) + ' was back-tested and showed no proven edge after costs. Not advice; this site never places a trade.'
       : m.bt ? 'Paper practice only. Back-test option results are Black-Scholes estimates using each name’s 20-day realized volatility (past implied volatility is not available for single names), not fills. Not advice; this site never places a trade.'

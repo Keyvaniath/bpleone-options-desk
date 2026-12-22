@@ -116,6 +116,12 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
     <div class="tp-scroll"><table class="tp-table" id="recordTable"></table></div>
   </div>
 
+  <div class="card mb-24" id="playRecord">
+    <div class="card-header"><div class="card-title">🎯 Play card paper record (every other name)</div></div>
+    <div id="playSum"><div class="tp-empty">Loading…</div></div>
+    <div class="tp-scroll"><table class="tp-table" id="playTable"></table></div>
+  </div>
+
   <div class="card mb-24">
     <div class="card-header"><div class="card-title">🔬 Back-test</div></div>
     <div id="btBody"><div class="tp-empty">Loading…</div></div>
@@ -321,6 +327,29 @@ function paintRecord(st) {
         : '<td colspan="7" class="tp-sub" style="white-space:normal;min-width:220px;line-height:1.5;">' + openNote(p, st) + '</td>') + '</tr>').join(''));
 }
 
+// 12/22: the Pro play card's own paper record (every name but SPY and QQQ, the four-check rule), from data/snap/play-record.json.
+const PLAY_HOW = { stop: 'Hit the stop', target: 'Hit the target', time: 'Out at the day-5 close' };
+function paintPlays(pr) {
+  if (!pr || !Array.isArray(pr.plays)) { set('playSum', NONE); set('playTable', ''); return; }
+  const a = (pr.summary && pr.summary.all) || {};
+  const waiting = pr.plays.filter(p => p.status === 'waiting').length;
+  set('playSum', '<div class="tp-sub" style="margin-bottom:6px;white-space:normal;">The play card on the Pro view, for every name except SPY and QQQ: in at the open after the signal, stop 1 ATR and target 1.5 ATR away, out within 5 trading days. Since ' + esc(pr.startedOn || '—') + ': '
+    + (a.graded ? a.wins + (a.wins === 1 ? ' win, ' : ' wins, ') + a.losses + (a.losses === 1 ? ' loss, ' : ' losses, ') + usd(a.paper) + ' estimated on paper (one contract each)' : 'nothing graded yet')
+    + (a.open ? ', ' + a.open + ' open' : '') + (waiting ? ', ' + waiting + ' waiting for the open' : '')
+    + '. The rule lost money in its back-test, so this is practice, and 30 graded plays is the least that says anything. Option results are Black-Scholes estimates, not fills.</div>');
+  const rows = pr.plays.slice().sort((x, y) => (y.signalDay || '').localeCompare(x.signalDay || '') || x.sym.localeCompare(y.sym));
+  if (!rows.length) { set('playTable', '<tr><td class="tp-empty">No plays yet.</td></tr>'); return; }
+  set('playTable', '<tr><th>Signal day</th><th>Name</th><th>Side</th><th>Entry</th><th>Exit</th><th>How it ended</th><th>Stock move</th><th>Option est.</th><th>Paper $</th><th>Result</th></tr>'
+    + rows.map(p => '<tr><td>' + esc(p.signalDay) + '</td><td>' + esc(p.sym) + '</td><td class="' + (p.side === 'call' ? 'c-call' : 'c-put') + '">' + esc(String(p.side).toUpperCase()) + '</td>'
+      + (p.status === 'done'
+        ? '<td>' + esc(p.entryDay || '') + ' ' + n2(p.entry) + '</td><td>' + esc(p.exitDay || '') + ' ' + n2(p.exitPx) + '</td><td>' + esc(PLAY_HOW[p.how] || p.how) + '</td><td>' + pct(p.movePct, 2) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '">' + pct(p.optPct) + '</td><td>' + usd(p.paper) + '</td><td class="' + (p.win ? 'c-call' : 'c-put') + '"><b>' + (p.win ? 'WIN' : 'LOSS') + '</b></td>'
+        : '<td colspan="7" class="tp-sub" style="white-space:normal;min-width:220px;line-height:1.5;">'
+          + (p.status === 'open'
+            ? 'open · in since the ' + esc(p.entryDay) + ' open at ' + n2(p.entry) + ' · stop ' + n2(p.stop) + ', target ' + n2(p.target) + ' · ' + (p.daysDone || 1) + ' of 5 days done · graded on paper when it ends'
+            : 'waiting · signal at the ' + esc(p.signalDay) + ' close (' + n2(p.signalClose) + '); it takes the next open, and the record fills that in after the close')
+          + '</td>') + '</tr>').join(''));
+}
+
 function paintBacktest(bt) {
   if (!bt || !bt.daily) return set('btBody', '<div class="tp-empty">The back-test file is not published yet.</div>');
   let h = '<div class="tp-warn" style="margin-bottom:8px;"><strong>Verdict: no proven edge.</strong> ' + esc(bt.note || '') + '</div>';
@@ -389,14 +418,14 @@ function paintFeed() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) startFast(); });
 
 async function load() {
-  const [st, bt, pmr, live] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/ta-backtest.json'), getJson('data/snap/pm-pick.json'), getLive()]);
+  const [st, bt, pmr, live, plays] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/ta-backtest.json'), getJson('data/snap/pm-pick.json'), getLive(), getJson('data/snap/play-record.json')]);
   LIVE = live || {}; LIVE_AT = Date.now();
   document.getElementById('tpAsof').textContent = (st && st.lastDay ? 'last close read ' + day(st.lastDay) : 'no pick published yet') + (LIVE.ok ? ' · live check ' + etTime(LIVE_AT) : ' · live feed not reachable');
   const openSyms = [...new Set(((st && st.picks) || []).filter(p => p.status === 'open').map(p => p.sym))];
   const files = await Promise.all(openSyms.map(sy => getJson('data/snap/ta/' + sy + '.json')));
   OPEN_BARS = {}; openSyms.forEach((sy, i) => { if (files[i] && files[i].bars) OPEN_BARS[sy] = files[i].bars; });
   CUR_ST = st;
-  paintKeyState(); paintScore(st); paintPick('SPY', st); paintPick('QQQ', st); paintPmRecord(pmr); paintRecord(st); paintBacktest(bt);
+  paintKeyState(); paintScore(st); paintPick('SPY', st); paintPick('QQQ', st); paintPmRecord(pmr); paintRecord(st); paintPlays(plays); paintBacktest(bt);
   if (!FAST && FAST_STATE !== 'dropped') startFast(); else paintFeed();
 }
 document.getElementById('refreshBtn').addEventListener('click', load);
