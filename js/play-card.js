@@ -233,8 +233,11 @@
       var k = m.contract || {};
       h += '<div class="pc-grid">'
         + cell('Contract', esc(m.sym + ' $' + k.strike + ' ' + k.side), k.exp ? 'expires ' + day(k.exp) : 'no liquid expiry quoted')
-        + cell('Cost', usd0(m.cost), k.ask > 0 ? '1 contract at the ask, $' + f2(k.ask) + ' × 100' : 'no ask in the snapshot')
-        + cell('Most you can lose', usd0(m.maxLoss), 'what you pay')
+        + (m.kind === 'hold'
+          ? cell('To buy it now', usd0(m.cost), k.ask > 0 ? 'today\u2019s ask, $' + f2(k.ask) + ' × 100 (not what the paper play paid)' : 'no ask in the snapshot')
+            + cell('Most you can lose', usd0(m.maxLoss), 'if bought now: what you pay')
+          : cell('Cost', usd0(m.cost), k.ask > 0 ? '1 contract at the ask, $' + f2(k.ask) + ' × 100' : 'no ask in the snapshot')
+            + cell('Most you can lose', usd0(m.maxLoss), 'what you pay'))
         + cell('Get out if wrong', '$' + f2(m.stop), m.sym + ' share price ' + (k.side === 'call' ? 'falls to' : 'rises to') + ' this')
         + cell('Take the win', '$' + f2(m.target), m.sym + ' share price ' + (k.side === 'call' ? 'rises to' : 'falls to') + ' this')
         + cell('Last day to hold', day(m.lastDay), 'sell by the close if neither level is hit')
