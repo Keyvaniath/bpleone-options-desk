@@ -99,12 +99,13 @@
 
   function ivOk(x) { return typeof x === 'number' && x > 0.01 && x < 3; }
 
-  // Skew for one expiry: out-of-the-money IV by strike (puts below spot, calls at or above).
+  // Skew for one expiry: out-of-the-money IV by strike (puts below spot, calls at or above). 12/22: an option with
+  // no bid has no price to read an IV from (the desk fills its IV from the nearest priced strike), so it is left out.
   function skew(ch, exp, spot, band) {
     if (!ch || !Array.isArray(ch.contracts) || !(spot > 0)) return [];
     band = band || 0.1;
     return ch.contracts.filter(function (c) {
-      return c.expiration === exp && Math.abs(c.strike - spot) <= band * spot && ivOk(c.iv)
+      return c.expiration === exp && Math.abs(c.strike - spot) <= band * spot && ivOk(c.iv) && !(c.bid != null && c.bid <= 0)
         && ((c.type === 'put' && c.strike < spot) || (c.type === 'call' && c.strike >= spot));
     }).map(function (c) { return { k: c.strike, iv: c.iv, type: c.type }; }).sort(function (a, b) { return a.k - b.k; });
   }
