@@ -26,6 +26,13 @@
 .tp-table th:first-child, .tp-table td:first-child { text-align:left; }
 .tp-scroll { overflow-x:auto; }
 .c-call { color:var(--green); } .c-put { color:var(--red); } .c-none { color:#9ca3af; }
+.tp-strip { padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-card, #fff); font-size:13px; line-height:1.5; }
+.tp-strip a { font-weight:600; }
+.tp-big { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:10px; }
+.tp-big div { border:1px solid var(--border); border-radius:8px; padding:10px; text-align:center; }
+.tp-big b { display:block; font-size:22px; font-weight:800; font-family:var(--font-mono); }
+.tp-big span { font-size:11px; color:var(--text-muted); }
+@media (max-width: 480px) { .tp-big { grid-template-columns:repeat(2, 1fr); } .tp-big b { font-size:19px; } }
 .tp-now { border-radius:10px; padding:14px 14px 12px; margin-bottom:10px; border:2px solid var(--border); background:var(--bg-card, #fff); }
 .tp-now.k-enter.s-put, .tp-now.k-hold.s-put { border-color:rgba(239,68,68,0.55); background:rgba(239,68,68,0.05); }
 .tp-now.k-enter.s-call, .tp-now.k-hold.s-call { border-color:rgba(16,185,129,0.6); background:rgba(16,185,129,0.06); }
@@ -61,9 +68,16 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
 
   <div class="tp-warn mb-16">Information only, not advice. This page never places a trade. Picks are worked out after each close from daily bars, checked against premarket before the open, and graded on paper with an estimated option price. Short-dated options can lose most of their value in a day.</div>
 
+  <div class="tp-strip mb-16" id="scoreStrip">Score: loading…</div>
+
   <div class="tp-grid mb-24">
     <div class="card"><div class="card-header"><div class="card-title">SPY</div></div><div id="pickSPY"><div class="tp-empty">Loading…</div></div></div>
     <div class="card"><div class="card-header"><div class="card-title">QQQ</div></div><div id="pickQQQ"><div class="tp-empty">Loading…</div></div></div>
+  </div>
+
+  <div class="card mb-24" id="scoreboard">
+    <div class="card-header"><div class="card-title">🏁 Scoreboard</div></div>
+    <div id="scoreBody"><div class="tp-empty">Loading…</div></div>
   </div>
 
   <div class="card mb-24">
@@ -99,6 +113,7 @@ details.tp-more summary { cursor:pointer; color:var(--text-muted); font-weight:6
 <script src="js/live.js?v=v248"></script>
 <script src="js/pick-open.js?v=1"></script>
 <script src="js/pick-plan.js?v=1"></script>
+<script src="js/pick-score.js?v=1"></script>
 <script>
 buildNav('ta-pick');
 
@@ -175,15 +190,34 @@ function paintPick(sym, st) {
 }
 
 function paintPmRecord(pm) {
-  if (!pm || !pm.summary) return set('pmRecord', '<div class="tp-empty">Started Dec 22, 2026. Each morning a new pick is due, the premarket price at the last check before 9:30 AM ET decides keep or skip. Not back-tested. The first entry shows after the next pick\u2019s first morning.</div>');
+  if (!pm || !pm.summary) return set('pmRecord', '<div class="tp-empty">Not back-tested. On each morning a new pick starts, the premarket price at the last check before 9:30 AM ET decides keep or skip, and it is saved whether or not anyone opens this page. The first entry shows on the next new pick\u2019s first morning.</div>');
   const s = pm.summary, rows = (pm.records || []).slice(-20).reverse();
-  let h = '<div class="tp-sub" style="margin-bottom:6px;">NOT BACK-TESTED. Started ' + esc(pm.startedOn || '—') + '. Keep or skip comes from premarket; the result of every pick still comes from the after-close record, so this shows whether skipping would have helped.</div>'
-    + '<div class="tp-row"><span>Checked</span><span>' + s.n + ' · kept ' + s.kept + ' · skipped ' + s.skipped + ' · graded ' + s.graded + '</span></div>'
-    + '<div class="tp-row"><span>Kept picks, option est.</span><span>' + (s.keptGraded ? 'total ' + n2(s.keptUnits) + ' premiums over ' + s.keptGraded : '—') + '</span></div>'
-    + '<div class="tp-row"><span>Skipped picks would have made</span><span>' + (s.skippedGraded ? 'total ' + n2(s.skippedUnits) + ' premiums over ' + s.skippedGraded : '—') + '</span></div>';
-  if (rows.length) h += '<div class="tp-scroll"><table class="tp-table"><tr><th>Entry day</th><th>Name</th><th>Side</th><th>Premarket</th><th>Gap</th><th>Call</th><th>Option est.</th></tr>'
-    + rows.map(x => '<tr><td>' + esc(x.entryDay) + '</td><td>' + esc(x.sym) + '</td><td class="' + (x.side === 'call' ? 'c-call' : 'c-put') + '">' + esc(String(x.side).toUpperCase()) + '</td><td>' + n2(x.pmPrice) + ' at ' + (x.pmTs ? etTime(x.pmTs) : '—') + '</td><td>' + (x.gapAtr == null ? '—' : x.gapAtr + ' ATR') + '</td><td>' + esc(x.action === 'skip' ? 'SKIP' : x.action === 'keep' ? 'KEEP' : 'no call') + '</td><td>' + (x.optPct == null ? 'after it ends' : pct(x.optPct)) + '</td></tr>').join('') + '</table></div>';
+  let h = '<div class="tp-sub" style="margin-bottom:6px;white-space:normal;line-height:1.6;">NOT BACK-TESTED. Started ' + esc(pm.startedOn || '—') + '. On each morning a new pick starts, the premarket price decides keep or skip. Every pick is still graded by the after-close record, skipped ones too, so this shows whether listening to premarket would have helped.</div>'
+    + '<div class="tp-big"><div><b>' + s.kept + '</b><span>kept</span></div><div><b>' + s.skipped + '</b><span>skipped</span></div>'
+    + '<div><b class="' + (s.followUsd > 0 ? 'c-call' : s.followUsd < 0 ? 'c-put' : '') + '">' + (s.graded ? usd(s.followUsd) : '—') + '</b><span>following premarket (kept only)</span></div>'
+    + '<div><b class="' + (s.ignoreUsd > 0 ? 'c-call' : s.ignoreUsd < 0 ? 'c-put' : '') + '">' + (s.graded ? usd(s.ignoreUsd) : '—') + '</b><span>ignoring it (every pick)</span></div></div>'
+    + '<div class="tp-sub" style="white-space:normal;">' + (s.graded ? 'So far: ' + esc(s.verdict) + '. ' : 'No checked pick is graded yet. ') + 'Paper dollars, one contract a pick, estimated.' + (s.noCall ? ' ' + s.noCall + ' morning' + (s.noCall === 1 ? '' : 's') + ' had no usable premarket price.' : '') + '</div>';
+  if (rows.length) h += '<div class="tp-scroll" style="margin-top:8px;"><table class="tp-table"><tr><th>Entry day</th><th>Name</th><th>Side</th><th>Premarket</th><th>Gap</th><th>Call</th><th>Option est.</th><th>Paper $</th></tr>'
+    + rows.map(x => '<tr><td>' + esc(x.entryDay) + '</td><td>' + esc(x.sym) + '</td><td class="' + (x.side === 'call' ? 'c-call' : 'c-put') + '">' + esc(String(x.side).toUpperCase()) + '</td><td>' + n2(x.pmPrice) + ' at ' + (x.pmTs ? etTime(x.pmTs) : '—') + (x.source && /after the open/.test(x.source) ? ' (read after the open)' : '') + '</td><td>' + (x.gapAtr == null ? '—' : x.gapAtr + ' ATR') + '</td><td><b>' + esc(x.action === 'skip' ? 'SKIP' : x.action === 'keep' ? 'KEEP' : 'no call') + '</b></td><td>' + (x.optPct == null ? 'after it ends' : pct(x.optPct)) + '</td><td>' + (x.optPct == null ? '—' : usd(x.usdPerContract)) + '</td></tr>').join('') + '</table></div>';
   set('pmRecord', h);
+}
+
+function usd(x) { return x == null ? '—' : (x > 0 ? '+$' : x < 0 ? '−$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US'); }
+function dueText(sc) {
+  if (!sc.next) return 'The first grade comes after the first pick ends.';
+  return 'The next grade lands after the ' + day(sc.next.day) + ' close' + (sc.next.canEndSooner ? ', or sooner if ' + esc(sc.next.sym) + ' touches its stop or target' : '') + '.';
+}
+function paintScore(st) {
+  if (!st || !window.PickScore) { set('scoreBody', NONE); set('scoreStrip', 'Score: not available right now.'); return; }
+  const sc = PickScore.score(st), a = sc.all;
+  set('scoreStrip', a.graded
+    ? '<b>Score so far:</b> ' + a.wins + ' win' + (a.wins === 1 ? '' : 's') + ', ' + a.losses + ' loss' + (a.losses === 1 ? '' : 'es') + ' · ' + usd(a.usd) + ' on paper (one contract a pick, estimated) · <a href="#scoreboard">Scoreboard</a>'
+    : '<b>Score so far:</b> nothing graded yet. ' + dueText(sc) + ' <a href="#scoreboard">Scoreboard</a>');
+  const row = (lbl, x) => '<tr><td>' + lbl + '</td><td>' + x.graded + '</td><td>' + x.wins + '</td><td>' + x.losses + '</td><td>' + (x.winRate == null ? '—' : x.winRate + '%') + '</td><td class="' + (x.usd > 0 ? 'c-call' : x.usd < 0 ? 'c-put' : '') + '">' + usd(x.graded ? x.usd : null) + '</td><td>' + x.open + '</td></tr>';
+  set('scoreBody', '<div class="tp-big"><div><b>' + a.wins + '</b><span>wins</span></div><div><b>' + a.losses + '</b><span>losses</span></div><div><b>' + (a.winRate == null ? '—' : a.winRate + '%') + '</b><span>win rate</span></div><div><b class="' + (a.usd > 0 ? 'c-call' : a.usd < 0 ? 'c-put' : '') + '">' + usd(a.graded ? a.usd : null) + '</b><span>paper $, 1 contract a pick</span></div></div>'
+    + '<div class="tp-scroll"><table class="tp-table"><tr><th>Name</th><th>Graded</th><th>Wins</th><th>Losses</th><th>Win rate</th><th>Paper $ (est.)</th><th>Open</th></tr>' + row('All', a) + row('SPY', sc.SPY) + row('QQQ', sc.QQQ) + '</table></div>'
+    + '<div class="tp-sub" style="margin-top:8px;white-space:normal;line-height:1.6;">' + (sc.counting ? 'STILL COUNTING: the verdict waits for ' + sc.minGraded + ' graded picks, so a short streak either way proves nothing. ' : '') + dueText(sc)
+    + ' A win means the estimated option result was above zero after a 3% trading cost. Dollars are paper estimates for one contract (100 shares) priced with Black-Scholes, not real fills. Graded automatically after each close; the rule itself never changes.</div>');
 }
 
 let OPEN_BARS = {};
@@ -198,18 +232,16 @@ function openNote(p, st) {
 }
 function paintRecord(st) {
   if (!st || !st.summary) { set('recordSum', NONE); set('recordTable', ''); return; }
-  const line = (label, s) => '<div class="tp-row"><span>' + label + '</span><span>' + s.n + ' graded' + (s.open ? ', ' + s.open + ' open' : '')
-    + (s.n ? ' · direction right ' + Math.round(s.hitRate * 100) + '% · option up ' + Math.round(s.optWinRate * 100) + '% · avg ' + pct(s.avgOptPct) + ' · total ' + n2(s.totalUnits) + ' premiums · worst run ' + n2(s.maxDrawdownUnits) : '') + '</span></div>';
   const a = st.summary.all;
-  set('recordSum', '<div class="tp-sub" style="margin-bottom:6px;">' + (a.status === 'ACCRUING' ? 'STILL COUNTING: the verdict waits for 30 graded picks.' : 'GRADED') + ' Started ' + esc(st.startedOn || '—') + '. "Total" adds each pick\'s option result as a share of one premium.</div>'
-    + line('All', a) + line('SPY', st.summary.SPY) + line('QQQ', st.summary.QQQ));
-  const rows = (st.picks || []).slice(-30).reverse();
+  set('recordSum', '<div class="tp-sub" style="margin-bottom:6px;white-space:normal;">' + (a.status === 'ACCRUING' ? 'STILL COUNTING. ' : '') + 'Every pick since ' + esc(st.startedOn || '—') + ', newest first. Nothing is ever removed or rewritten; open picks get their result after the close on the day they end.</div>');
+  const rows = (st.picks || []).slice().reverse();
   if (!rows.length) { set('recordTable', '<tr><td class="tp-empty">No picks yet.</td></tr>'); return; }
-  set('recordTable', '<tr><th>Signal day</th><th>Name</th><th>Side</th><th>Entry</th><th>Exit</th><th>How</th><th>Move</th><th>Option est.</th></tr>'
+  const HOW = (window.PickScore && PickScore.HOW) || {};
+  set('recordTable', '<tr><th>Signal day</th><th>Name</th><th>Side</th><th>Entry</th><th>Exit</th><th>How it ended</th><th>SPY/QQQ move</th><th>Option est.</th><th>Paper $</th><th>Result</th></tr>'
     + rows.map(p => '<tr><td>' + esc(p.day) + '</td><td>' + esc(p.sym) + '</td><td class="' + (p.side === 'call' ? 'c-call' : 'c-put') + '">' + esc(p.side.toUpperCase()) + '</td>'
       + (p.status === 'done'
-        ? '<td>' + n2(p.entry) + '</td><td>' + n2(p.exit) + '</td><td>' + esc(p.how) + '</td><td>' + pct(p.underPct, 2) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '">' + pct(p.optPct) + '</td>'
-        : '<td colspan="5" class="tp-sub" style="white-space:normal;min-width:220px;line-height:1.5;">' + openNote(p, st) + '</td>') + '</tr>').join(''));
+        ? '<td>' + esc(p.entryDay || '') + ' ' + n2(p.entry) + '</td><td>' + esc(p.exitDay || '') + ' ' + n2(p.exit) + '</td><td>' + esc(HOW[p.how] || p.how) + '</td><td>' + pct(p.underPct, 2) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '">' + pct(p.optPct) + '</td><td>' + usd(p.usdPerContract) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '"><b>' + (p.optPct > 0 ? 'WIN' : 'LOSS') + '</b></td>'
+        : '<td colspan="7" class="tp-sub" style="white-space:normal;min-width:220px;line-height:1.5;">' + openNote(p, st) + '</td>') + '</tr>').join(''));
 }
 
 function paintBacktest(bt) {
@@ -241,7 +273,7 @@ async function load() {
   const openSyms = [...new Set(((st && st.picks) || []).filter(p => p.status === 'open').map(p => p.sym))];
   const files = await Promise.all(openSyms.map(sy => getJson('data/snap/ta/' + sy + '.json')));
   OPEN_BARS = {}; openSyms.forEach((sy, i) => { if (files[i] && files[i].bars) OPEN_BARS[sy] = files[i].bars; });
-  paintPick('SPY', st); paintPick('QQQ', st); paintPmRecord(pmr); paintRecord(st); paintBacktest(bt);
+  paintScore(st); paintPick('SPY', st); paintPick('QQQ', st); paintPmRecord(pmr); paintRecord(st); paintBacktest(bt);
 }
 document.getElementById('refreshBtn').addEventListener('click', load);
 load();

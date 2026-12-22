@@ -161,7 +161,9 @@ function grade(pick, rows, volBars, cfg) {
   const p0 = bs(S0, K, T0, iv0, call), p1 = bs(exit, K, T1, iv1, call);
   Object.assign(pick, { status: 'done', entryDay: e.d, entry: round(S0, 2), stop: round(stop, 2), target: round(tgt, 2), strike: K,
     exitDay: rows[j].d, exit: round(exit, 2), how, right: call ? exit > S0 : exit < S0,
-    underPct: round((exit / S0 - 1) * 100, 2), optPct: p0 > 0.05 ? round(((p1 - p0) / p0 - cfg.cost) * 100, 1) : 0 });
+    underPct: round((exit / S0 - 1) * 100, 2), optPct: p0 > 0.05 ? round(((p1 - p0) / p0 - cfg.cost) * 100, 1) : 0,
+    // Paper dollars for one contract (100 shares), same estimate as optPct: Black-Scholes in and out, less the cost.
+    estPremIn: round(p0, 2), estPremOut: round(p1, 2), usdPerContract: p0 > 0.05 ? Math.round(((p1 - p0) - cfg.cost * p0) * 100) : 0 });
   return true;
 }
 
@@ -174,6 +176,8 @@ function summarize(picks) {
     optWinRate: n ? round(done.filter(p => p.optPct > 0).length / n, 3) : null,
     avgOptPct: n ? round(done.reduce((a, p) => a + p.optPct, 0) / n, 1) : null,
     totalUnits: round(eq, 2), maxDrawdownUnits: round(dd, 2), profitFactor: loss > 0 ? round(win / loss, 2) : null,
+    wins: done.filter(p => p.optPct > 0).length, losses: done.filter(p => !(p.optPct > 0)).length,
+    totalUsd: done.every(p => p.usdPerContract != null) ? done.reduce((a, p) => a + p.usdPerContract, 0) : null,
     status: n < MIN_GRADED ? 'ACCRUING' : 'GRADED' };
 }
 

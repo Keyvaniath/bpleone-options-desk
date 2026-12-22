@@ -68,6 +68,12 @@ ok(!P.grade(pk, g.slice(0, 2), gv, cfg) && pk.status === 'open', 'stays open unt
 // QQQ's plan has no stop or target: out at the first close, however far it ran
 pk = { day: '2025-01-06', sym: 'QQQ', side: 'call', status: 'open', atr: 0.5, vol: 15 };
 ok(P.grade(pk, g2, gv, P.CFG.QQQ) && pk.how === 'time' && pk.exitDay === '2025-01-07' && pk.exit === 102 && pk.right, 'no-stop plan exits at the first close');
+// paper dollars for one contract match the option estimate
+pk = { day: '2025-01-06', sym: 'SPY', side: 'call', status: 'open', atr: 2, vol: 15 };
+P.grade(pk, g, gv, cfg);
+ok(pk.estPremIn > 0 && Math.abs(pk.usdPerContract - (pk.estPremOut - pk.estPremIn - cfg.cost * pk.estPremIn) * 100) <= 1.5 && Math.abs(pk.usdPerContract / (pk.estPremIn * 100) * 100 - pk.optPct) < 1, 'dollars per contract match the option estimate');
+const sm = P.summarize([pk, Object.assign({}, pk, { optPct: -40, usdPerContract: -120 }), { status: 'open' }]);
+ok(sm.wins === 1 && sm.losses === 1 && sm.totalUsd === pk.usdPerContract - 120 && sm.n === 2 && sm.open === 1, 'summary wins, losses and paper dollars');
 ok(P.CFG.SPY.rule === 'rsi2_pullback' && P.CFG.QQQ.rule === 'macd_cross', 'rules picked from the 2004-2018 back-test');
 
 // update: one read per day, picks logged and graded across runs
