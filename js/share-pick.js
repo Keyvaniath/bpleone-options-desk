@@ -104,7 +104,7 @@
   function html(st, bt, nowMs) {
     if (!st || !st.names) return '<div class="card"><div class="tp-empty">The share rule’s record is not available right now. Nothing is shown rather than something made up.</div></div>';
     return '<div class="page-title" style="font-size:22px;margin:8px 0 4px;">📈 Second rule: shares after a weak close</div>'
-      + '<div class="tp-paper mb-16"><b>Paper only, and not proven.</b> This rule trades shares, not options, and keeps its own score apart from the picks above. In tests it made less than simply holding, and luck is still a possible reason it made money at all. This page never places a trade.</div>'
+      + '<div class="tp-paper mb-16"><b>Paper only, and not proven.</b> This rule trades shares, not options, and keeps its own score apart from the picks above. In tests since 2019 it made less than simply holding, and luck could explain what it did make. This page never places a trade.</div>'
       + '<div class="tp-grid mb-24">' + card(st, bt, 'SPY', nowMs) + card(st, bt, 'QQQ', nowMs) + '</div>'
       + '<div class="card mb-24"><div class="card-header"><div class="card-title">🏁 Share rule scoreboard</div></div>' + board(st) + '</div>'
       + '<div class="card mb-24"><div class="card-header"><div class="card-title">🔬 Share rule back-test</div></div>' + backtest(bt) + '</div>';
