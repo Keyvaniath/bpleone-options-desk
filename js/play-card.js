@@ -12,6 +12,7 @@
   function usd0(x) { return x == null || !isFinite(x) ? '—' : '$' + Math.round(x).toLocaleString('en-US'); }
   function day(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
   function T() { return g.TradePlan; } function PP() { return g.PickPlan; }
+  function an(sym) { return /^[AEFHILMNORSX]/.test(sym) ? 'an ' : 'a '; }   // said letter by letter: an SPY, an MSFT, a QQQ
 
   var HOLD = 5, STOP_ATR = 1, TARGET_ATR = 1.5;
   var LIQ = { minOI: 100, minActivity: 300, maxSpreadPct: 10, okSpread: 0.05 };
@@ -209,12 +210,12 @@
     if (sym === 'SPY' || sym === 'QQQ') {
       var tr = pick && pick.trade && !pick.trade.done ? pick.trade : null;
       if (pick && pick.kind === 'hold' && tr) return 'Pro play: holding the ' + sym + ' $' + tr.strike + ' ' + tr.side + ' (paper), out by ' + day(tr.lastDay) + '.';
-      if (pick && pick.kind === 'enter' && tr) return 'Pro play: a ' + sym + ' ' + tr.side + ' at the next open (paper).';
+      if (pick && pick.kind === 'enter' && tr) return 'Pro play: ' + an(sym) + sym + ' ' + tr.side + ' at the next open (paper).';
       return 'Pro play: no trade, wait.';
     }
     if (!pl) return null;
     if (!pl.side) return 'Pro play: no trade, wait. The four checks don\u2019t agree.';
-    return 'Pro play: a ' + sym + ' ' + pl.side + ' (paper, untested rule). Contract, levels and last day in Pro.';
+    return 'Pro play: ' + an(sym) + sym + ' ' + pl.side + ' (paper, untested rule). Contract, levels and last day in Pro.';
   }
 
   var api = { model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
