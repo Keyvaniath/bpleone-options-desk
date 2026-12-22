@@ -147,7 +147,7 @@
       return { title: '30-day implied volatility', value: pct(d.det.iv30 * 100), kind: 'calc',
         compare: 'The front expiry\u2019s IV, ' + pct(d.det.frontIV * 100) + '.', meaning: 'The yearly swing option prices imply. ' + pct(d.det.iv30 * 100) + ' a year is about ±' + pct(d.det.iv30 * 100 / Math.sqrt(252), 2) + ' on a normal day.',
         flip: 'Rises when traders pay up for protection, falls when they relax.',
-        formula: 'IV 30 = the average implied volatility of the at-the-money call and put on the expiry closest to 30 days out. The IV of each contract is quoted with the chain.',
+        formula: 'IV 30 = the average implied volatility of the at-the-money call and put on the expiry closest to 30 days out. The desk works out each strike\u2019s IV from the middle of its bid and ask, at the stock price the option prices imply, so the call and the put agree.',
         work: x != null ? ['Expiry ' + dayStr(w.exp) + ' (' + w.dte + ' days), $' + w.k + ' strike: (' + w.ivs.map(function (v) { return pct(v * 100, 2); }).join(' + ') + ') ÷ ' + w.ivs.length + ' = ' + pct(x * 100)] : null,
         sources: [SRC.chain(d.sym, w ? w.exp : null), SRC.desk('data/snap/options-flow.json')], asOfMs: d.updatedAt, lesson: ['learn.html#l5', 'Lesson 5 · How much it swings'] };
     },
