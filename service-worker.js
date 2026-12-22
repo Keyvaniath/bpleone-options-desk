@@ -15,7 +15,7 @@
 // WHOLE origin including localStorage = the brain journal/model). The bump
 // clears the old caches on activate, and putPruned() below keeps exactly one
 // cached copy per asset path going forward.
-const VERSION = 'v1.4';
+const VERSION = 'v1.5';
 const CACHE_SHELL = 'bpleone-shell-' + VERSION;
 const CACHE_RUNTIME = 'bpleone-runtime-' + VERSION;
 
@@ -84,9 +84,14 @@ self.addEventListener('fetch', e => {
   if (url.protocol === 'wss:' || url.protocol === 'ws:') return;
 
   // HTML: network-first with cache fallback
+  // v1.5 (12/22): ask the server whether the page changed (cache: 'no-cache') instead of taking the browser's
+  // own copy, which GitHub Pages lets it keep for 10 minutes. A returning visitor then gets a new version on a
+  // normal load, without a hard refresh.
   if (req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html')) {
+    let fresh;
+    try { fresh = new Request(req, { cache: 'no-cache' }); } catch (err) { fresh = req; }
     e.respondWith(
-      fetch(req).then(resp => {
+      fetch(fresh).catch(() => fetch(req)).then(resp => {
         const copy = resp.clone();
         putPruned(req, copy);
         return resp;

@@ -26,15 +26,23 @@
     return F;
   }
 
+  // Tap-to-explain: a cell opens the same panel as the Pro view tile for that name (js/explain.js).
+  const XD = {};
+  function xa(sym, k, ok) {
+    if (!window.Explain || !ok) return '';
+    if (!XD[sym]) XD[sym] = Explain.proData(sym, F.flow, F.ivh, F.rv[sym] || null);
+    return XD[sym] ? Explain.attr(k, XD[sym], 'ps-' + sym + '-' + k) : '';
+  }
   function leanCell(r) {
     if (r.net == null) return '<td>—</td>';
     const cls = r.lean === 'calls' ? 'tk-up' : r.lean === 'puts' ? 'tk-down' : '';
-    return '<td class="' + cls + '">' + signed(r.net) + ' ' + (r.lean === 'balanced' ? 'even' : r.lean) + '</td>';
+    return '<td class="' + cls + '"' + xa(r.sym, 'pxNet', true) + '>' + signed(r.net) + ' ' + (r.lean === 'balanced' ? 'even' : r.lean) + '</td>';
   }
 
   function paint() {
     const flow = F && F.flow;
     if (!flow || !flow.detail || !Object.keys(flow.detail).length) { HOST.innerHTML = '<div class="card pv-card"><div class="tk-empty">The options snapshot is not published yet. It updates about every 15 minutes in market hours.</div></div>'; return; }
+    Object.keys(XD).forEach(k => delete XD[k]);
     const rows = P.sortBoard(P.board(flow, F.ivh, F.rv, F.em && F.em.summary), sortKey);
     const net = flow.agg_net_dollar_pct;
     const lean = P.leanOf(net);
@@ -46,15 +54,15 @@
       + '<div class="pv-tablewrap" style="margin-top:10px;"><table class="pv-chain ps-table"><thead><tr><th>Name</th><th>Price</th><th>Exp. move</th><th>IV 30d</th><th>IV ÷ real</th><th>IV rank</th><th>P/C OI</th><th>Premium</th><th>Net lean</th><th>Dealer gamma</th><th>Unusual</th><th>Move held</th></tr></thead><tbody>'
       + rows.map(r => '<tr><td class="ps-sym"><a href="index.html?sym=' + encodeURIComponent(r.sym) + '">' + esc(r.sym) + '</a></td>'
         + '<td>' + f2(r.spot) + '</td>'
-        + '<td>' + (r.movePct == null ? '—' : '±' + f2(r.movePct) + '%') + '</td>'
-        + '<td>' + pct(r.iv30) + '</td>'
-        + '<td class="' + (r.ivRv == null ? '' : r.ivRv >= 1.25 ? 'tk-down' : r.ivRv <= 0.85 ? 'tk-up' : '') + '">' + (r.ivRv == null ? '—' : r.ivRv.toFixed(2) + '×') + '</td>'
-        + '<td>' + (r.ivRank == null ? '<span class="pv-dim">' + r.ivDays + '/20 d</span>' : Math.round(r.ivRank)) + '</td>'
-        + '<td>' + f2(r.pcOI) + '</td>'
+        + '<td' + xa(r.sym, 'pxMove', r.movePct != null) + '>' + (r.movePct == null ? '—' : '±' + f2(r.movePct) + '%') + '</td>'
+        + '<td' + xa(r.sym, 'pxIv30', r.iv30 != null) + '>' + pct(r.iv30) + '</td>'
+        + '<td class="' + (r.ivRv == null ? '' : r.ivRv >= 1.25 ? 'tk-down' : r.ivRv <= 0.85 ? 'tk-up' : '') + '"' + xa(r.sym, 'pxIvRv', r.ivRv != null) + '>' + (r.ivRv == null ? '—' : r.ivRv.toFixed(2) + '×') + '</td>'
+        + '<td' + xa(r.sym, 'pxIvRank', true) + '>' + (r.ivRank == null ? '<span class="pv-dim">' + r.ivDays + '/20 d</span>' : Math.round(r.ivRank)) + '</td>'
+        + '<td' + xa(r.sym, 'pxPcOI', r.pcOI != null) + '>' + f2(r.pcOI) + '</td>'
         + '<td>' + (r.prem == null ? '—' : P.money(r.prem)) + '</td>'
         + leanCell(r)
-        + '<td class="' + (r.gex == null ? '' : r.gex >= 0 ? 'tk-up' : 'tk-down') + '">' + (r.gex == null ? '—' : P.money(r.gex)) + '</td>'
-        + '<td>' + int(r.unusual) + '</td>'
+        + '<td class="' + (r.gex == null ? '' : r.gex >= 0 ? 'tk-up' : 'tk-down') + '"' + xa(r.sym, 'pxGamma', r.gex != null) + '>' + (r.gex == null ? '—' : P.money(r.gex)) + '</td>'
+        + '<td' + xa(r.sym, 'pxUnusual', r.unusual != null) + '>' + int(r.unusual) + '</td>'
         + '<td class="pv-dim">' + P.emText(r.em, F.em && F.em.minN) + '</td></tr>').join('')
       + '</tbody></table></div>'
       + '<div class="pv-sub" style="margin-top:10px;">Exp. move is the front-expiry straddle. IV ÷ real is 30-day implied volatility over the actual moves of the last 20 days: above 1.25 options price bigger swings than recent ones (red), below 0.85 smaller (green); it fills in for the chart-read names after each close. IV rank needs 20 days of history. Premium is volume × mid × 100. Dealer gamma is $ per 1% move: green tends to damp moves, red tends to add to them. Move held counts how often the close stayed inside the range the straddle priced, saved before the sessions it covers; it shows a count until there are 20, then a rate. Tap a name for its chain, skew and gamma levels.</div></div>';

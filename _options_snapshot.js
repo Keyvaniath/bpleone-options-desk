@@ -133,6 +133,21 @@ function gammaFlip(contracts, spot, nowMs) {
   return best;
 }
 
+// What holders of these contracts would be owed per share-unit at expiry if the stock closed at s (x100 for dollars).
+function payAt(contracts, s) {
+  let pay = 0;
+  for (const c of contracts) { const oi = c.oi || 0; if (oi) pay += oi * (c.type === 'C' ? Math.max(0, s - c.strike) : Math.max(0, c.strike - s)); }
+  return pay;
+}
+// The two grid points either side of the flip level: [price, dealer gamma] below and above.
+function flipBracket(contracts, spot, nowMs) {
+  const f = gammaFlip(contracts, spot, nowMs);
+  if (f == null) return null;
+  const step = spot * 0.005, i = Math.floor((f - spot * (1 - 24 * 0.005)) / step);
+  const s0 = spot * (1 + (i - 24) * 0.005), s1 = s0 + step;
+  return { below: [round(s0, 2), Math.round(gexAt(contracts, s0, nowMs))], above: [round(s1, 2), Math.round(gexAt(contracts, s1, nowMs))] };
+}
+
 // Strike that minimises the total in-the-money value paid to holders at expiry.
 function maxPain(contracts) {
   const strikes = [...new Set(contracts.map(c => c.strike))].sort((a, b) => a - b);
@@ -197,6 +212,7 @@ function summarize(sym, spot, contracts, nowMs) {
     let k = null; for (const c of list) if (k === null || Math.abs(c.strike - spot) < Math.abs(k - spot)) k = c.strike; return k;
   }
   let expMove = null, frontIV = null, maxPainFront = null;
+  const work = {};   // 12/22: the exact inputs behind each headline number, so the page can show the working
   if (front && spot > 0) {
     const fl = near.filter(c => c.exp === front);
     const k = atmStrike(fl);
@@ -206,6 +222,9 @@ function summarize(sym, spot, contracts, nowMs) {
     const ivs = [call && call.iv, put && put.iv].filter(x => x > 0);
     if (ivs.length) frontIV = ivs.reduce((a, b) => a + b, 0) / ivs.length;
     maxPainFront = maxPain(fl);
+    work.expMove = { front, k, callMid: round(cm, 4), putMid: round(pm, 4), callBid: call ? call.bid : null, callAsk: call ? call.ask : null, putBid: put ? put.bid : null, putAsk: put ? put.ask : null };
+    work.frontIV = { k, callIV: call ? round(call.iv, 4) : null, putIV: put ? round(put.iv, 4) : null };
+    if (maxPainFront != null) work.maxPain = { front, strike: maxPainFront, owedAtMaxPain: Math.round(payAt(fl, maxPainFront) * 100), atmStrike: k, owedAtAtm: Math.round(payAt(fl, k) * 100), contracts: fl.filter(c => c.oi > 0).length };
   }
   // ~30-day ATM IV
   let iv30 = null;
@@ -223,6 +242,7 @@ function summarize(sym, spot, contracts, nowMs) {
       });
     }
     if (ivs.length) iv30 = ivs.reduce((a, b) => a + b, 0) / ivs.length;
+    if (ivs.length) work.iv30 = { exp: e30, dte: dte(e30, nowMs), k, ivs: ivs.map(x => round(x, 4)) };
   }
 
   // GEX by strike (current spot), walls, flip
@@ -249,6 +269,7 @@ function summarize(sym, spot, contracts, nowMs) {
       gex = {
         total: Math.round(total), vanna: Math.round(vTot), charm: Math.round(cTot), callWall, putWall,
         flip: round(gammaFlip(gexSet, spot, nowMs), 2),
+        flipWork: flipBracket(gexSet, spot, nowMs), contracts: gexSet.length, band: GEX_BAND,
         byStrike: ks.slice(lo, hi).map(k => [k].concat(byK.get(k).map(Math.round)))  // [strike, gamma, vanna, charm]
       };
     }
@@ -273,7 +294,8 @@ function summarize(sym, spot, contracts, nowMs) {
       expMove: round(expMove, 2), expMovePct: expMove != null && spot > 0 ? round(expMove / spot * 100, 2) : null,
       frontIV: round(frontIV, 3), iv30: round(iv30, 3), maxPain: maxPainFront,
       pcOI: callOI > 0 ? round(putOI / callOI, 2) : null,
-      gex, contracts: live.length
+      gex, contracts: live.length,
+      work: Object.assign(work, { pcOI: { callOI, putOI }, rule: { itmMax: ITM_MAX, unusualMinVol: UNUSUAL_MIN_VOL, unusualMinPrem: UNUSUAL_MIN_PREM, maxDte: MAX_DTE, rate: RATE } })
     },
     unusualRows
   };

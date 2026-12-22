@@ -112,11 +112,23 @@
       ['Gamma flip', v.gex && v.gex.flip != null ? '$' + f2(v.gex.flip) : '—', 'where dealer gamma changes sign'],
       ['Unusual contracts', v.flow ? int(v.flow.unusual) : '—', 'volume above open interest']
     ];
+    // Tap-to-explain: each tile opens its panel (js/explain.js), built from the same options-flow numbers as the tile.
+    const XD = window.Explain ? Explain.proData(sym, F.flow, F.ivh, rv) : null;
+    const XK = ['pxMove', 'pxIv30', 'pxIvRv', 'pxIvRank', 'pxMaxPain', 'pxPcOI', 'pxPcVol', 'pxNet', 'pxGamma', 'pxCallWall', 'pxPutWall', 'pxFlip', 'pxUnusual'];
+    const xa = (k, id) => XD && t1(k) ? Explain.attr(k, XD, 'pv-' + id) : '';
+    function t1(k) { const g = XD.det.gex || {}; return k === 'pxGamma' ? g.total != null : k === 'pxCallWall' ? g.callWall != null : k === 'pxPutWall' ? g.putWall != null : k === 'pxFlip' ? g.flip != null : k === 'pxMove' ? XD.det.expMove != null : true; }
+    const TH = { Bid: ['Bid', 'The highest price a buyer is offering right now. Selling at the market gets about this.'], Ask: ['Ask', 'The lowest price a seller is asking. Buying at the market pays about this.'],
+      IV: ['Implied volatility (IV)', 'The yearly swing the option\u2019s price implies, worked back from its price with Black-Scholes by the data provider.'], 'Δ': ['Delta (Δ)', 'About how much the option moves for a $1 move in the stock, and roughly the chance it ends in the money.'],
+      'Γ': ['Gamma (Γ)', 'How much delta changes for a $1 move in the stock.'], 'Θ': ['Theta (Θ)', 'About how much value the option loses per day from time passing, other things equal.'],
+      OI: ['Open interest (OI)', 'Contracts still open at the start of the day.'], Vol: ['Volume', 'Contracts traded today.'] };
+    const thx = (h, side) => window.Explain ? Explain.attr('col', { title: TH[h][0], value: '', kind: h === 'Bid' || h === 'Ask' || h === 'OI' || h === 'Vol' || h === 'IV' ? 'quote' : 'model', meaning: TH[h][1],
+      formula: h === 'Δ' || h === 'Γ' || h === 'Θ' ? 'Model estimate: Black-Scholes with the contract\u2019s own IV and a 4% rate, worked out by the desk from the quoted price.' : 'Quoted with the option chain.',
+      sources: [Explain.SRC.chain(sym, state.exp)], asOfMs: ch ? (ch.updatedAt || ch.ts) : null }, 'th-' + side + '-' + h.charCodeAt(0)) : '';
     const er = F.crush && Array.isArray(F.crush.rows) ? F.crush.rows.filter(r => r.sym === sym)[0] : null;
     const src = (ch ? OptionsSnap.sourceText(ch) : 'Yahoo chain snapshot · as of ' + asOf(v.updatedAt)) + ' · ~15 min delayed. Greeks and gamma are Black-Scholes estimates; gamma uses the usual convention that dealers own the calls and are short the puts.';
     let html = '<div class="card pv-card"><div class="pv-head"><div class="card-title">Pro options view</div><span class="pv-src">' + esc(src) + '</span></div>'
       + '<ul class="pv-lines">' + v.lines.map(l => '<li>' + esc(l) + '</li>').join('') + (vr ? '<li>' + esc('Implied volatility is ' + vr.ratio.toFixed(2) + '× the last 20 days\' actual moves (' + pct(rv) + '): ' + vr.text + '.') + '</li>' : '') + (er ? '<li>Earnings ' + esc(er.date) + ' (' + esc(er.timing || '') + '): options price about a ±' + f2(er.impliedPct) + '% move for the report.</li>' : '') + '</ul>'
-      + '<div class="pv-tiles">' + tiles.map(t => '<div class="pv-tile"><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div></div>';
+      + '<div class="pv-tiles">' + tiles.map((t, i) => '<div class="pv-tile xp-b"' + xa(XK[i], i) + '><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div></div>';
     if (ch && window.TradePlanUI) html += '<div id="pvPlanner"></div>';
 
     if (ch && exps.length) {
@@ -140,7 +152,7 @@
       html += '<div class="card pv-card"><div class="pv-head"><div class="card-title">Option chain · ' + shortDay(e) + '</div><button class="pv-more" id="pvWide">' + (state.wide ? 'Fewer strikes' : 'More strikes') + '</button></div>'
         + '<div class="pv-sub">Bid, ask, implied volatility, delta, gamma, theta (per day), open interest and today\'s volume. Shaded rows are in the money; the bold strike is nearest the price.</div>'
         + '<div class="pv-tablewrap"><table class="pv-chain"><thead><tr><th colspan="8" style="text-align:center;color:var(--green)">Calls</th><th></th><th colspan="8" style="text-align:center;color:var(--red)">Puts</th></tr><tr>'
-        + ['Bid', 'Ask', 'IV', 'Δ', 'Γ', 'Θ', 'OI', 'Vol'].map(h => '<th>' + h + '</th>').join('') + '<th>Strike</th>' + ['Bid', 'Ask', 'IV', 'Δ', 'Γ', 'Θ', 'OI', 'Vol'].map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>'
+        + ['Bid', 'Ask', 'IV', 'Δ', 'Γ', 'Θ', 'OI', 'Vol'].map(h => '<th' + thx(h, 'c') + '>' + h + '</th>').join('') + '<th>Strike</th>' + ['Bid', 'Ask', 'IV', 'Δ', 'Γ', 'Θ', 'OI', 'Vol'].map(h => '<th' + thx(h, 'p') + '>' + h + '</th>').join('') + '</tr></thead><tbody>'
         + rows.map(r => {
           const side = (o, itm) => ['bid', 'ask'].map(k => '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, k, f2) + '</td>').join('')
             + '<td class="' + (itm ? 'itm' : '') + '">' + cell(o, 'iv', x => pct(x)) + '</td>'
@@ -158,7 +170,7 @@
     const un = P.unusualFor(F.flow, sym, 8);
     html += '<div class="pv-grid2"><div class="card pv-card"><div class="card-title">Dealer gamma by strike</div><div class="pv-sub">All expiries out to about two months, estimated. Green damps moves near that price, red adds to them. Solid line is the price, dashed is the gamma flip.</div>'
       + signedBars(gx, [{ x: spot, label: 'Price', color: 'var(--text-primary)' }, { x: v.gex && v.gex.flip, label: 'Gamma flip', color: 'var(--accent)', dash: '5 4' }])
-      + '</div><div class="card pv-card"><div class="card-title">Unusual contracts today</div><div class="pv-sub">Volume above open interest, biggest premium first. A daily total from the chain, not a trade tape: it cannot tell buyers from sellers.</div>'
+      + '</div><div class="card pv-card"><div class="card-title"><span' + xa('pxUnusual', 'un2') + '>Unusual contracts today</span></div><div class="pv-sub">Volume above open interest, biggest premium first. A daily total from the chain, not a trade tape: it cannot tell buyers from sellers.</div>'
       + (un.length ? '<div class="pv-list">' + un.map(u => '<div class="pv-row"><span class="pv-tag ' + (u.t === 'C' ? 'c' : 'p') + '">' + (u.t === 'C' ? 'Call' : 'Put') + '</span><b>$' + u.k + '</b> ' + shortDay(u.exp) + ' <span class="pv-dim">' + u.dte + 'd</span><span class="pv-right"><b>' + P.money(u.prem) + '</b> <span class="pv-dim">vol ' + int(u.vol) + ' vs OI ' + int(u.oi) + (u.volOi ? ' (' + u.volOi + '×)' : '') + '</span></span></div>').join('') + '</div>' : '<div class="tk-empty">None today.</div>')
       + '</div></div>';
 

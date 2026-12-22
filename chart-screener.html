@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
 <link rel="stylesheet" href="css/style.css?v=v248">
-<link rel="stylesheet" href="css/coach.css?v=5">
+<link rel="stylesheet" href="css/coach.css?v=6">
 <link rel="stylesheet" href="css/tracker.css?v=v248">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
@@ -71,7 +71,8 @@
 <script src="js/live.js?v=v248"></script>
 <script src="js/ta-live.js?v=v248"></script>
 <script src="js/pro-options.js?v=4"></script>
-<script src="js/pro-screen.js?v=4"></script>
+<script src="js/explain.js?v=1"></script>
+<script src="js/pro-screen.js?v=5"></script>
 <script>
 buildNav('chart-screener');
 let SC_DATA = null, SC_Q = null, scFilter = localStorage.getItem('sc_filter') || 'all';
@@ -102,6 +103,24 @@ function nowLine(r) {
   if (!L) return '';
   return '<div class="tk-sub">Right now ~' + L.price.toFixed(2) + ' (' + pc(L.fromClosePct) + ' from the close' + (L.flips.length ? '; ' + esc(L.flips.map(f => f.text.split('. ')[0]).join('; ')) : '') + ')</div>';
 }
+// Tap-to-explain (js/explain.js) for the table's numbers. The screener row has the close, RSI, levels and the box count;
+// the MACD box is the count minus the three boxes worked out from those numbers.
+const XA = (k, d, id) => (window.Explain && d) ? Explain.attr(k, d, id) : '';
+function scX(r) {
+  const L = r.levels || {}, b200 = r.close > L.s200, b20 = r.close > L.e20, bR = r.rsi >= 50 && r.rsi <= 70, bM = r.ticks - (b200 ? 1 : 0) - (b20 ? 1 : 0) - (bR ? 1 : 0) === 1;
+  const prev = r.close / (1 + r.chgPct / 100), S = window.Explain ? Explain.SRC : null;
+  if (!S) return {};
+  const src = [S.bars(r.sym), S.desk('data/snap/ta-screen.json')], yn = v => v ? 'Yes' : 'No';
+  return {
+    close: ['line', { which: 'price', sym: r.sym, value: r.close, close: r.close, s50: L.s50, s200: L.s200, day: r.day }],
+    day: ['col', { title: r.sym + ' change on the day', value: pc(r.chgPct), kind: 'calc', compare: 'The close before, ' + prev.toFixed(2) + '.', meaning: 'How far the last session moved.', formula: 'Day change = close ÷ the previous close − 1.', work: [r.close.toFixed(2) + ' ÷ ' + prev.toFixed(2) + ' − 1 = ' + pc(r.chgPct)], sources: src, asOf: r.day, lesson: ['learn.html#l1', 'Lesson 1 · Reading a price bar'] }],
+    rsi: ['chkRsi', { sym: r.sym, rsi: r.rsi, yes: bR, hist: null, day: r.day }],
+    boxes: ['col', { title: r.sym + ': ' + r.ticks + ' of 4 checks say up', value: r.ticks + ' of 4', kind: 'calc', compare: 'The four checks on Today.', meaning: r.headline,
+      formula: 'One point for each Yes: close above the 200-day average, close above the 20-day average, RSI 14 from 50 to 70, MACD above its signal line.',
+      work: ['200-day: ' + r.close.toFixed(2) + ' vs ' + L.s200 + ' → ' + yn(b200), '20-day: ' + r.close.toFixed(2) + ' vs ' + L.e20 + ' → ' + yn(b20), 'RSI ' + (r.rsi == null ? '—' : r.rsi.toFixed(1)) + ' → ' + yn(bR), 'MACD above signal → ' + yn(bM) + ' (from the count)', 'Total = ' + r.ticks + ' of 4'],
+      sources: src, asOf: r.day, lesson: ['learn.html#l7', 'Lesson 7 · Putting it together'] }]
+  };
+}
 function star(s) { const on = SC_WATCH.indexOf(s) >= 0; return '<button class="sc-star" data-w="' + s + '">' + (on ? '★ Watching' : '☆ Watch') + '</button>'; }
 
 function paint() {
@@ -123,7 +142,7 @@ function paint() {
     + '</div>').join('') : '<div class="tk-empty">No name shows a setup after the last close.</div>';
   const all = SC_DATA.rows.slice().sort((a, b) => b.ticks - a.ticks || b.chgPct - a.chgPct);
   document.getElementById('table').innerHTML = '<tr><th>Name</th><th>Read</th><th>Close</th><th>Day</th><th>RSI</th><th>Boxes</th><th></th></tr>'
-    + all.map(r => '<tr><td><a href="index.html?sym=' + r.sym + '">' + r.sym + '</a></td><td class="' + tone(r.tone) + '" style="white-space:normal;min-width:150px;">' + esc(r.headline) + '</td><td>' + r.close.toFixed(2) + '</td><td class="' + (r.chgPct >= 0 ? 'tk-up' : 'tk-down') + '">' + pc(r.chgPct) + '</td><td>' + (r.rsi == null ? '—' : r.rsi.toFixed(0)) + '</td><td>' + r.ticks + '/4</td><td>' + star(r.sym) + '</td></tr>').join('');
+    + all.map(r => '<tr><td><a href="index.html?sym=' + r.sym + '">' + r.sym + '</a></td><td class="' + tone(r.tone) + '" style="white-space:normal;min-width:150px;">' + esc(r.headline) + '</td><td' + XA(...(scX(r).close || []), 'sc-c-' + r.sym) + '>' + r.close.toFixed(2) + '</td><td class="' + (r.chgPct >= 0 ? 'tk-up' : 'tk-down') + '"' + XA(...(scX(r).day || []), 'sc-d-' + r.sym) + '>' + pc(r.chgPct) + '</td><td' + (r.rsi == null ? '' : XA(...(scX(r).rsi || []), 'sc-r-' + r.sym)) + '>' + (r.rsi == null ? '—' : r.rsi.toFixed(0)) + '</td><td' + XA(...(scX(r).boxes || []), 'sc-b-' + r.sym) + '>' + r.ticks + '/4</td><td>' + star(r.sym) + '</td></tr>').join('');
   document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
     const s = b.dataset.w; SC_WATCH = SC_WATCH.indexOf(s) >= 0 ? SC_WATCH.filter(x => x !== s) : SC_WATCH.concat([s]);
     localStorage.setItem('tk_watch', JSON.stringify(SC_WATCH)); paint();
