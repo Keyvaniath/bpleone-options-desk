@@ -122,7 +122,7 @@
 <script src="js/pro-options.js?v=4"></script>
 <script src="js/pro-view.js?v=6"></script>
 <script src="js/pick-open.js?v=1"></script>
-<script src="js/pick-plan.js?v=1"></script>
+<script src="js/pick-plan.js?v=2"></script>
 <script>
 buildNav('tracker');
 const C = window.Coach;
@@ -211,11 +211,16 @@ function paintPick() {
   // One plain call (js/pick-plan.js): hold the open pick, buy at the open, skip, or no trade. Premarket and the live
   // levels are on the Pick page, which reads the free live feeds.
   const n = CUR;
-  const P = window.PickPlan ? PickPlan.plan(TK_PICK, sym, (n && n.bars) || [], {}, Date.now()) : null;
+  const P = window.PickPlan ? PickPlan.plan(TK_PICK, sym, (n && n.bars) || [], (TK_LIVE && TK_LIVE[sym]) || {}, Date.now()) : null;
   const head = P ? P.headline : (r.side === 'none' ? 'No trade today' : r.side === 'call' ? 'Call (a bet on a rise)' : 'Put (a bet on a fall)');
   const cls = P ? (P.kind === 'enter' || P.kind === 'hold' ? (((TK_PICK.picks || []).filter(p => p.sym === sym && p.status === 'open')[0] || r).side === 'call' ? 'cb-up' : 'cb-down') : '') : (r.side === 'call' ? 'cb-up' : r.side === 'put' ? 'cb-down' : '');
   const s = TK_PICK.summary && TK_PICK.summary[sym];
-  el.innerHTML = '<div class="card-title">Daily practice pick</div><div class="cb-pickside ' + cls + '" style="font-size:18px;line-height:1.35;">' + esc(head) + '</div>'
+  const x = P && P.status && P.status.state !== 'closed' ? P.status : null;
+  const XC = { hold: '#2563eb', sell_stop: 'var(--down)', sell_target: 'var(--up)', sell_today: '#b45309', unknown: '#4b5563' };
+  const live = x ? '<div style="margin:6px 0 4px;padding:8px 10px;border-radius:8px;border:2px solid ' + (XC[x.state] || 'var(--border)') + ';">'
+    + '<div style="font-weight:800;font-size:18px;color:' + (XC[x.state] || 'inherit') + ';">' + esc(x.label) + '</div>'
+    + '<div class="cb-sub">' + esc(sym) + ' ' + (x.price ? x.price.toFixed(2) + ' (' + x.ageMin + ' min old)' : 'no fresh price') + (x.stop != null ? ' · stop ' + x.stop.toFixed(2) + ' · target ' + x.target.toFixed(2) : '') + '. Delayed prices: the real move may already have happened.</div></div>' : '';
+  el.innerHTML = '<div class="card-title">Daily practice pick</div>' + live + '<div class="cb-pickside ' + cls + '" style="font-size:18px;line-height:1.35;">' + esc(head) + '</div>'
     + (P && P.note ? '<div class="cb-sub" style="margin-top:4px;">' + esc(P.note) + '</div>' : '')
     + '<div class="cb-sub">' + (s && s.n ? 'Paper record: ' + s.n + ' graded, direction right ' + Math.round(s.hitRate * 100) + '%' : 'Paper record just started') + '</div>'
     + '<div class="tk-body" style="margin-top:8px">Paper practice only: one fixed chart rule, with no proven edge after costs in its back-test since 2004. <a href="ta-pick.html">See the steps, premarket check and levels</a></div>';
@@ -277,10 +282,21 @@ async function paint() {
   paintMode();
 }
 
+let TK_LIVE = null;
 async function load() {
   [TK_PICK, TK_SCREEN] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/snap/ta-screen.json')]);
   paint();
+  refreshPickLive();
 }
+// Live sell signal for the open pick (free delayed feed), refreshed every 2 minutes while the market is open.
+async function refreshPickLive() {
+  if (!window.PickPlan || !TK_PICK) return;
+  const ph = PickPlan.phase(Date.now()).phase;
+  if (ph !== 'open' && TK_LIVE) return;
+  TK_LIVE = await PickPlan.fetchLive('https://bpleone-brain-worker.brandonpleone.workers.dev', ['SPY', 'QQQ']);
+  if (CUR) paintPick();
+}
+setInterval(() => { if (!document.hidden) refreshPickLive(); }, 2 * 60 * 1000);
 hello(); load();
 document.getElementById('chartMore').addEventListener('toggle', drawChart);
 let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(drawChart, 200); });

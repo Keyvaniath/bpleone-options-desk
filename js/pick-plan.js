@@ -135,10 +135,14 @@
     var dayN = Math.max(1, Math.min(sessionsBetween(entryDay, dayRef), cfg.maxHold || 1));   // pre-open / closed: the session coming up
     var hit = ost && ost.hit;
     var last = live.last > 0 && ph.phase === 'open' ? live.last : null;
-    if (!hit && last != null && lvO.stop != null) {
-      if (open.side === 'call' ? last <= lvO.stop : last >= lvO.stop) hit = 'stop';
-      else if (open.side === 'call' ? last >= lvO.target : last <= lvO.target) hit = 'target';
+    // Today's touches count like the grader's: a stop or target touched at any point today stays touched.
+    var hi = ph.phase === 'open' ? Math.max(live.high || 0, last || 0) : 0;
+    var lo = ph.phase === 'open' ? Math.min(live.low > 0 ? live.low : Infinity, last != null ? last : Infinity) : Infinity;
+    if (!hit && lvO.stop != null && (hi > 0 || lo < Infinity)) {
+      if (open.side === 'call' ? lo <= lvO.stop : hi >= lvO.stop) hit = 'stop';
+      else if (open.side === 'call' ? hi >= lvO.target : lo <= lvO.target) hit = 'target';
     }
+    out.status = liveStatus(open, sym, cfg, ph, lvO, lastDay, hit, live, nowMs);
     var pastLast = ph.today > lastDay || (ph.today === lastDay && ph.phase === 'after');
     if (hit || pastLast) {
       out.kind = 'out';
@@ -168,6 +172,50 @@
     return out;
   }
 
+
+  /* The live sell signal while the market is open, for a pick that is in the trade.
+     hold · sell_stop · sell_target · sell_today · unknown (no fresh price) · closed (market not open). */
+  var STALE_MS = 20 * 60e3;
+  function liveStatus(open, sym, cfg, ph, lv, lastDay, hit, live, nowMs) {
+    var st = { stop: lv.stop, target: lv.target, price: live.last > 0 ? live.last : null, priceTs: live.lastTs || null, side: open.side };
+    st.ageMin = st.priceTs ? Math.max(0, Math.round((nowMs - st.priceTs) / 60000)) : null;
+    var closeAt = HALF_DAYS.indexOf(ph.today) >= 0 ? '1:00 PM ET' : '4:00 PM ET';
+    if (ph.phase !== 'open') { st.state = 'closed'; st.label = 'Market closed'; st.say = 'The live sell signal runs from 9:30 AM ET while the market is open.'; return st; }
+    if (hit === 'stop') { st.state = 'sell_stop'; st.label = 'SELL NOW: stop hit'; st.say = sym + ' reached the stop (' + n2(lv.stop) + ') today. The rule sells at a loss here, and it stays a sell even if the price comes back.'; return st; }
+    if (hit === 'target') { st.state = 'sell_target'; st.label = 'SELL NOW: target hit'; st.say = sym + ' reached the target (' + n2(lv.target) + ') today. The rule takes the win here, and it stays a sell even if the price comes back.'; return st; }
+    if (!st.price || !st.priceTs || nowMs - st.priceTs > STALE_MS) { st.state = 'unknown'; st.label = 'CAN\u2019T TELL right now'; st.say = 'No fresh ' + sym + ' price (none newer than 20 minutes), so the page cannot say hold or sell. Check ' + sym + ' on your broker against the levels below.'; return st; }
+    if (ph.today >= lastDay) { st.state = 'sell_today'; st.label = 'SELL TODAY, before ' + closeAt; st.say = 'Today is the last day for this pick. If neither level is hit, the rule sells before the ' + closeAt + ' close.'; }
+    else { st.state = 'hold'; st.label = 'HOLD'; st.say = 'Neither level is hit. Keep holding and watch the two prices below.'; }
+    if (lv.stop != null) {
+      st.toStop = Math.abs(lv.stop - st.price); st.toTarget = Math.abs(lv.target - st.price);
+      st.toStopPct = st.toStop / st.price * 100; st.toTargetPct = st.toTarget / st.price * 100;
+    }
+    return st;
+  }
+
+  // Free live inputs for the page: premarket, today's bar (open, high, low) and the delayed last price.
+  function fetchLive(worker, syms) {
+    var to = function (ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; };
+    var wj = function (path) { return fetch(worker + path, { cache: 'no-store', signal: to(9000) }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
+    var list = syms.join(',');
+    return Promise.all([wj('/brain/premarket?syms=' + list), wj('/brain/bars?syms=' + list + '&days=2'), wj('/brain/quotes?syms=' + list)]).then(function (r) {
+      var pm = r[0], bars = r[1], q = r[2], now = Date.now(), today = et(now).date, out = { ok: !!(pm || bars || q) };
+      syms.forEach(function (sym) {
+        var L = { pm: pm && pm.quotes ? pm.quotes[sym] : null };
+        var tb = ((bars && bars.bars && bars.bars[sym]) || []).filter(function (b) { return b && b.ts && et(b.ts).date === today && b.o > 0; })[0];
+        if (tb) { L.open = tb.o; L.openTs = tb.ts; if (tb.h > 0) L.high = tb.h; if (tb.l > 0) L.low = tb.l; }
+        var qq = q && q.quotes ? q.quotes[sym] : null;
+        if (qq && qq.last > 0 && qq.ts && et(qq.ts).date === today) {
+          L.last = qq.last; L.lastTs = qq.ts;
+          if (qq.dayHigh > 0) L.high = Math.max(L.high || 0, qq.dayHigh);
+          if (qq.dayLow > 0) L.low = L.low > 0 ? Math.min(L.low, qq.dayLow) : qq.dayLow;
+        }
+        out[sym] = L;
+      });
+      return out;
+    });
+  }
+
   // Same as _ta_pick.js expiryFor: about dteCal calendar days after the entry session, moved back off a weekend.
   function expiryFor(entryDay, cfg) { var e = addDays(entryDay, cfg.dteCal || 7); while (!isSession(e)) e = addDays(e, -1); return e; }
   function window_or_global() { return typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : {}); }
@@ -190,7 +238,7 @@
   }
 
   var api = { plan: plan, pmCheck: pmCheck, pmQuote: pmQuote, phase: phase, nextSession: nextSession, nthSession: nthSession, isSession: isSession,
-    levelsFrom: levelsFrom, et: et, expiryFor: expiryFor, PM_MAX_GAP_ATR: PM_MAX_GAP_ATR, PM_FRESH_MS: PM_FRESH_MS };
+    levelsFrom: levelsFrom, et: et, expiryFor: expiryFor, liveStatus: liveStatus, fetchLive: fetchLive, STALE_MS: STALE_MS, PM_MAX_GAP_ATR: PM_MAX_GAP_ATR, PM_FRESH_MS: PM_FRESH_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PickPlan = api;
 })();
