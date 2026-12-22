@@ -1,0 +1,224 @@
+/* Pro play card (12/22). One play a beginner can follow for the picked name, at the top of the Pro view:
+   either "No trade, wait" with the exact next closes that would change it, or one contract with when to get in,
+   where to get out if it goes wrong, where to take the win and the last day to hold.
+   SPY and QQQ: the Daily Chart Pick (js/pick-plan.js), so this card never disagrees with the Pick page.
+   Every other name: the four-check rule worked out after each close (_play.js, read.play in data/snap/ta/SYM.json).
+   That rule is NOT back-tested; the card says so. Contracts too thin to fill well are never the play.
+   Paper only: this page never places a trade. Works in the browser (window.PlayCard) and in Node for tests. */
+(function () {
+  var g = typeof window !== 'undefined' ? window : globalThis;
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function f2(x) { return x == null || !isFinite(x) ? '—' : Number(x).toFixed(2); }
+  function usd0(x) { return x == null || !isFinite(x) ? '—' : '$' + Math.round(x).toLocaleString('en-US'); }
+  function day(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
+  function T() { return g.TradePlan; } function PP() { return g.PickPlan; }
+  function an(sym) { return /^[AEFHILMNORSX]/.test(sym) ? 'an ' : 'a '; }   // said letter by letter: an SPY, an MSFT, a QQQ
+
+  var HOLD = 5, STOP_ATR = 1, TARGET_ATR = 1.5;
+  var LIQ = { minOI: 100, minActivity: 300, maxSpreadPct: 10, okSpread: 0.05 };
+  var CHECK_UP = ['Close above the 200-day average', 'Close above the 20-day average', 'RSI(14) between 50 and 70', 'MACD above its signal line'];
+  var CHECK_DN = ['Close below the 200-day average', 'Close below the 20-day average', 'RSI(14) between 30 and 50', 'MACD below its signal line'];
+  var RULE_NAME = { rsi2_pullback: 'SPY\u2019s Pick rule (an RSI(2) pullback inside the 200-day trend)', macd_cross: 'QQQ\u2019s Pick rule (a MACD cross above the 50-day average)', four_checks: 'the four checks' };
+
+  // A liquid contract on this side: expiry with at least 2 trading days to spare after the last hold day (45 days at most),
+  // strike among the 3 nearest the price, open interest 100+, open interest plus volume 300+, spread 10% of the mid or $0.05.
+  function pickContract(ch, side, spot, lastDay, nowMs) {
+    var t = T(); if (!ch || !t || !(spot > 0)) return { contract: null, tried: 0 };
+    var left = t.sessionsLeft(lastDay, nowMs);
+    var exps = (ch.expirations || []).filter(function (e) { return t.stillOpen(e, nowMs) && e > lastDay && t.sessionsLeft(e, nowMs) - left >= 2 && t.calDays(e, nowMs) <= 45; }).slice(0, 3);
+    var tried = 0, why = [];
+    for (var i = 0; i < exps.length; i++) {
+      var ks = (ch.contracts || []).filter(function (c) { return c.expiration === exps[i] && c.type === side; }).map(function (c) { return c.strike; })
+        .sort(function (a, b) { return Math.abs(a - spot) - Math.abs(b - spot); }).slice(0, 3);
+      for (var j = 0; j < ks.length; j++) {
+        tried++;
+        var q = t.quoteFor(ch, exps[i], ks[j], side, nowMs);
+        if (!q) continue;
+        var spreadOk = q.bid > 0 && q.ask > 0 && (q.spreadPct <= LIQ.maxSpreadPct || q.spread <= LIQ.okSpread);
+        var ok = q.price > 0 && q.basis === 'ask' && spreadOk && q.oi >= LIQ.minOI && (q.oi + q.volume) >= LIQ.minActivity && q.iv > 0;
+        if (ok) return { contract: { side: side, strike: ks[j], exp: exps[i], ask: q.ask, bid: q.bid, oi: q.oi, volume: q.volume, spread: q.spread, spreadPct: q.spreadPct, iv: q.iv, nearest: j === 0 }, tried: tried };
+        why.push('$' + ks[j] + ' ' + day(exps[i]) + ': ' + (!spreadOk ? 'spread too wide' : q.oi < LIQ.minOI ? 'only ' + q.oi + ' open' : 'little trading'));
+      }
+    }
+    return { contract: null, tried: tried, why: why.slice(0, 3), noExpiry: !exps.length };
+  }
+  function quoteOf(ch, side, strike, exp, nowMs) { var t = T(); return t && ch ? t.quoteFor(ch, exp, strike, side, nowMs) : null; }
+
+  function rangeText(r) {
+    if (!r) return null;
+    if (r.lo != null && r.hi != null) return 'between $' + f2(r.lo) + ' and $' + f2(r.hi);
+    if (r.lo != null) return 'above $' + f2(r.lo);
+    if (r.hi != null) return 'below $' + f2(r.hi);
+    return null;
+  }
+
+  // Build the card's content. ta = data/snap/ta/SYM.json, ch = expanded chain, pick = PickPlan.plan(...) for SPY/QQQ,
+  // rec = data/snap/play-record.json, spot = latest price.
+  function model(sym, ta, ch, pick, rec, spot, nowMs) {
+    var pp = PP(), t = T();
+    var pl = ta && ta.read && ta.read.play;
+    var m = { sym: sym, kind: 'wait', tested: !!(pl && pl.tested), rule: pl ? pl.rule : (sym === 'SPY' ? 'rsi2_pullback' : sym === 'QQQ' ? 'macd_cross' : 'four_checks'), why: [], record: null };
+    m.ruleName = RULE_NAME[m.rule] || 'the rule';
+    var today = pp ? pp.et(nowMs).date : new Date(nowMs).toISOString().slice(0, 10);
+    var readDay = (pl && pl.day) || (ta && ta.read && ta.read.day) || null;
+    m.readDay = readDay;
+    m.nextClose = readDay && pp ? pp.nextSession(readDay) : null;
+    if (rec && rec.summary) m.record = { all: rec.summary.all, mine: rec.summary.bySym && rec.summary.bySym[sym] || null, startedOn: rec.startedOn };
+
+    // ---- SPY and QQQ: the Daily Chart Pick, word for word ----
+    if (sym === 'SPY' || sym === 'QQQ') {
+      m.tested = true; m.pickPage = true;
+      var tr = pick && pick.trade && !pick.trade.done ? pick.trade : null;
+      if (pick && (pick.kind === 'hold' || pick.kind === 'enter') && tr) {
+        m.kind = pick.kind === 'hold' ? 'hold' : 'play';
+        var q = quoteOf(ch, tr.side, tr.strike, tr.expiry, nowMs);
+        m.contract = { side: tr.side, strike: tr.strike, exp: tr.expiry, ask: q && q.ask, bid: q && q.bid, oi: q && q.oi, volume: q && q.volume, iv: q && q.iv };
+        m.headline = pick.kind === 'hold' ? 'Holding: ' + sym + ' $' + tr.strike + ' ' + tr.side + ', expiring ' + day(tr.expiry) : pick.headline;
+        m.getIn = pick.kind === 'hold' ? 'Already in on paper since the ' + day(tr.signalDay && pp ? pp.nextSession(tr.signalDay) : tr.signalDay) + ' open at ' + f2(tr.entry) + '. The rule holds one ' + sym + ' pick at a time and adds nothing new mid-trade; if you are not in it, waiting for the next signal is the rule.' : 'At the ' + (pp && pp.nextSession(tr.signalDay) === today ? 'open today' : day(pp ? pp.nextSession(tr.signalDay) : tr.signalDay) + ' open') + ', after the premarket check on the Pick page.';
+        m.stop = tr.stop; m.target = tr.target; m.lastDay = tr.lastDay;
+        m.levelsBasis = 'set from ' + (tr.basis || 'the open');
+        m.why.push('Direction: ' + m.ruleName + ' gave a ' + tr.side + ' signal at the ' + day(tr.signalDay) + ' close. This is the same pick as the Pick page.');
+        m.whyContract = 'The Pick rule\u2019s own contract: the strike nearest the price, about a week out.';
+        m.planner = { side: tr.side, strike: tr.strike, expiry: tr.expiry, lastDay: tr.lastDay, stop: tr.stop, target: tr.target, signalDay: tr.signalDay, inTrade: !!tr.inTrade, label: 'the ' + sym + ' play card (the Daily Chart Pick)' };
+        if (pick.note) m.note = pick.note;
+        return finish(m, nowMs);
+      }
+      m.kind = 'wait';
+      m.headline = 'No trade, wait';
+      m.why.push(pick && pick.headline ? pick.headline + '.' : 'The Pick rule has no ' + sym + ' trade right now.');
+      m.next = pl ? pl.next : null;
+      return finish(m, nowMs);
+    }
+
+    // ---- Every other name: the four checks (untested) ----
+    if (!pl) { m.kind = 'nodata'; m.headline = 'No play yet'; m.why.push('The chart read for ' + sym + ' does not have the play rule yet. It is worked out after each close.'); return m; }
+    var c = pl.checks;
+    if (c) m.checks = { up: c.up, down: c.down, nums: c };
+    if (!pl.side) {
+      m.kind = 'wait'; m.headline = 'No trade, wait';
+      var nu = c ? c.up.filter(Boolean).length : 0, nd = c ? c.down.filter(Boolean).length : 0;
+      m.why.push('The four checks do not agree at the ' + day(pl.day) + ' close: ' + nu + ' of 4 lean up and ' + nd + ' of 4 lean down. The play needs all four one way.');
+      m.next = pl.next;
+      return finish(m, nowMs);
+    }
+    // A signal: in at the next session's open.
+    var entryDay = pp ? pp.nextSession(pl.day) : null;
+    var lastDay = pp && entryDay ? pp.nthSession(entryDay, HOLD) : null;
+    var mine = rec && Array.isArray(rec.plays) ? rec.plays.filter(function (p) { return p.sym === sym && p.signalDay === pl.day; })[0] : null;
+    var entry = mine && mine.entry ? mine.entry : null;
+    var base = entry || pl.close;
+    var call = pl.side === 'call';
+    m.stop = Math.round((call ? base - STOP_ATR * pl.atr : base + STOP_ATR * pl.atr) * 100) / 100;
+    m.target = Math.round((call ? base + TARGET_ATR * pl.atr : base - TARGET_ATR * pl.atr) * 100) / 100;
+    m.levelsBasis = entry ? 'set 1 and 1.5 ATR (' + f2(pl.atr) + ') from the actual open, ' + f2(entry) : 'set 1 and 1.5 ATR (' + f2(pl.atr) + ') from the ' + day(pl.day) + ' close, ' + f2(pl.close) + '; the paper record resets them from the actual open';
+    m.lastDay = lastDay;
+    var ph = pp ? pp.phase(nowMs) : { phase: 'closed' };
+    var started = entryDay && (entryDay < today || (entryDay === today && ph.phase !== 'pre'));
+    m.getIn = !started ? 'At the ' + (entryDay === today ? 'open today' : day(entryDay) + ' open') + ' (9:30 AM ET). Skip it if ' + sym + ' opens past the stop or the target.'
+      : entry ? 'On paper it went in at the ' + day(entryDay) + ' open, ' + f2(entry) + '. Getting in later means a different price; check it against the stop and target first.'
+      : 'This play started at the ' + (entryDay === today ? 'open today' : day(entryDay) + ' open') + '. The paper record takes it at the open price after the close. Getting in later means a different price; check it against the stop and target first.';
+    var pc = pickContract(ch, pl.side, spot || pl.close, lastDay, nowMs);
+    var why1 = call ? 'All four checks lean up at the ' + day(pl.day) + ' close' : 'All four checks lean down at the ' + day(pl.day) + ' close';
+    if (c) why1 += ': close ' + f2(pl.close) + (call ? ' above' : ' below') + ' the 200-day (' + f2(c.s200) + ') and the 20-day (' + f2(c.e20) + '), RSI ' + f2(c.rsi) + ', MACD ' + f2(c.macd) + (call ? ' above' : ' below') + ' its signal ' + f2(c.sig) + '.';
+    m.why.push(why1);
+    if (!pc.contract) {
+      m.kind = 'thin'; m.headline = 'No trade: no contract liquid enough';
+      m.why.push(pc.noExpiry ? 'No expiry in the next 45 days leaves 2 trading days to spare after the last hold day.' : 'The ' + pl.side + 's near the price are too thin to fill well (' + (pc.why || []).join('; ') + '). A play you cannot get out of cleanly is not a play.');
+      return finish(m, nowMs);
+    }
+    var k = pc.contract;
+    m.kind = 'play'; m.contract = k;
+    m.headline = (started ? 'Play: ' : 'Buy ') + sym + ' $' + k.strike + ' ' + pl.side + ', expiring ' + day(k.exp);
+    m.whyContract = (k.nearest ? 'The strike nearest the price' : 'Near the price (the nearest strike was too thin)') + '; ' + day(k.exp) + ' is the first expiry with at least 2 trading days to spare after the last hold day, so the fastest time decay is avoided; '
+      + k.oi.toLocaleString('en-US') + ' open and ' + k.volume.toLocaleString('en-US') + ' traded today, spread $' + f2(k.spread) + ' (' + Math.round(k.spreadPct) + '% of the mid).';
+    m.planner = { side: pl.side, strike: k.strike, expiry: k.exp, lastDay: lastDay, stop: m.stop, target: m.target, signalDay: pl.day, inTrade: !!entry, label: 'the ' + sym + ' play card (paper, untested rule)' };
+    return finish(m, nowMs);
+  }
+  function finish(m, nowMs) {
+    var k = m.contract;
+    if (k && k.ask > 0) { m.cost = k.ask * 100; m.maxLoss = m.cost; }
+    if (m.planner && T()) m.planner.holdDays = Math.max(1, T().sessionsLeft(m.planner.lastDay, nowMs));
+    return m;
+  }
+
+  function nextLines(m) {
+    var out = [], n = m.next || {};
+    var when = m.nextClose ? 'the ' + day(m.nextClose) + ' close' : 'the next close';
+    var c = rangeText(n.call), p = rangeText(n.put);
+    if (m.rule === 'four_checks') {
+      if (c) out.push('A close ' + c + ' at ' + when + ' turns all four checks up: a call play from the next open.');
+      if (p) out.push('A close ' + p + ' at ' + when + ' turns all four checks down: a put play from the next open.');
+      if (!c && !p) out.push('No single close within 20% turns all four checks the same way at ' + when + '; it needs more days.');
+    } else {
+      if (c) out.push('A close ' + c + ' at ' + when + ' gives ' + m.ruleName + ' a call signal.');
+      if (p) out.push('A close ' + p + ' at ' + when + ' gives it a put signal.');
+      if (!c && !p) out.push('No close within 20% gives ' + m.ruleName + ' a signal at ' + when + '.');
+    }
+    return out;
+  }
+
+  function html(m) {
+    var h = '<div class="card pv-card pc-card pc-' + m.kind + '" id="pvPlay"><div class="pv-head"><div class="card-title">🎯 The play</div><span class="pv-src">'
+      + (m.tested ? 'Same as the Pick page · paper only' : 'Untested rule · paper only') + '</span></div>';
+    h += '<div class="pc-head">' + esc(m.headline) + '</div>';
+    if (m.kind === 'play' || m.kind === 'hold') {
+      var k = m.contract || {};
+      h += '<div class="pc-grid">'
+        + cell('Contract', esc(m.sym + ' $' + k.strike + ' ' + k.side), 'expires ' + day(k.exp))
+        + cell('Cost', usd0(m.cost), k.ask > 0 ? '1 contract at the ask, $' + f2(k.ask) + ' × 100' : 'no ask in the snapshot')
+        + cell('Most you can lose', usd0(m.maxLoss), 'what you pay')
+        + cell('Get out if wrong', '$' + f2(m.stop), m.sym + ' share price ' + (k.side === 'call' ? 'falls to' : 'rises to') + ' this')
+        + cell('Take the win', '$' + f2(m.target), m.sym + ' share price ' + (k.side === 'call' ? 'rises to' : 'falls to') + ' this')
+        + cell('Last day to hold', day(m.lastDay), 'sell by the close if neither level is hit')
+        + '</div>';
+      h += '<ul class="pc-list"><li><b>When to get in:</b> ' + esc(m.getIn) + '</li>'
+        + '<li><b>Why ' + esc(k.side === 'call' ? 'a call' : 'a put') + ':</b> ' + esc(m.why.join(' ')) + '</li>'
+        + (m.whyContract ? '<li><b>Why this contract:</b> ' + esc(m.whyContract) + '</li>' : '')
+        + '<li><b>About the levels:</b> they are ' + esc(m.sym) + '\u2019s share price, not the option\u2019s, ' + esc(m.levelsBasis) + '.</li>'
+        + (m.note ? '<li>' + esc(m.note) + '</li>' : '') + '</ul>';
+      h += '<div class="pc-actions"><button class="pv-more pc-open" id="pcOpen">Open this play in the planner</button>'
+        + (m.pickPage ? ' <a class="pv-more" href="ta-pick.html">Full steps on the Pick page</a>' : '') + '</div>';
+    } else {
+      h += '<ul class="pc-list">' + m.why.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+      if (m.checks) {
+        h += '<div class="pc-checks">' + [0, 1, 2, 3].map(function (i) {
+          var u = m.checks.up[i], d = m.checks.down[i];
+          var txt = u ? CHECK_UP[i] : d ? CHECK_DN[i] : (i === 2 ? 'RSI(14) outside 30 to 70 (' + f2(m.checks.nums.rsi) + '): neither side' : CHECK_UP[i] + ': neither side');
+          return '<div class="pc-chk ' + (u ? 'up' : d ? 'dn' : '') + '"><span>' + (u ? '↑' : d ? '↓' : '·') + '</span>' + esc(txt) + '</div>';
+        }).join('') + '</div>';
+      }
+      var nl = m.kind === 'wait' ? nextLines(m) : [];
+      if (nl.length) h += '<div class="pc-sub"><b>What would change it</b></div><ul class="pc-list">' + nl.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+      if (m.pickPage) h += '<div class="pc-actions"><a class="pv-more" href="ta-pick.html">See the Pick page</a></div>';
+    }
+    // Record and honesty
+    var r = m.record, mine = r && r.mine, all = r && r.all;
+    if (!m.tested) h += '<div class="pc-rec"><b>Paper record of this rule</b> (all names except SPY and QQQ' + (r && r.startedOn ? ', since ' + day(r.startedOn) : '') + '): '
+      + (all && all.graded ? all.wins + ' wins, ' + all.losses + ' losses, ' + (all.paper >= 0 ? '+' : '−') + '$' + Math.abs(all.paper).toLocaleString('en-US') + ' estimated on paper' : 'nothing graded yet')
+      + (mine && (mine.graded || mine.open) ? '. ' + esc(m.sym) + ': ' + mine.wins + ' wins, ' + mine.losses + ' losses' + (mine.open ? ', 1 open' : '') : '')
+      + '. Grades wait for 30 plays before meaning anything.</div>';
+    h += '<div class="pc-foot">' + (m.tested
+      ? 'Paper practice only. ' + esc(m.ruleName.charAt(0).toUpperCase() + m.ruleName.slice(1)) + ' was back-tested and showed no proven edge after costs. Not advice; this site never places a trade.'
+      : 'Paper practice only. The four-check rule has not been back-tested on ' + esc(m.sym) + ' or any other name; a similar trend rule lost money on SPY and QQQ after costs. Option results on paper are Black-Scholes estimates, not fills. Not advice; this site never places a trade.') + '</div></div>';
+    return h;
+  }
+  function cell(k, v, s) { return '<div class="pv-tile"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + esc(s) + '</div></div>'; }
+
+  // One line for the Simple read.
+  function oneLine(sym, ta, pick) {
+    var pl = ta && ta.read && ta.read.play;
+    if (sym === 'SPY' || sym === 'QQQ') {
+      var tr = pick && pick.trade && !pick.trade.done ? pick.trade : null;
+      if (pick && pick.kind === 'hold' && tr) return 'Pro play: holding the ' + sym + ' $' + tr.strike + ' ' + tr.side + ' (paper), out by ' + day(tr.lastDay) + '.';
+      if (pick && pick.kind === 'enter' && tr) return 'Pro play: ' + an(sym) + sym + ' ' + tr.side + ' at the next open (paper).';
+      return 'Pro play: no trade, wait.';
+    }
+    if (!pl) return null;
+    if (!pl.side) return 'Pro play: no trade, wait. The four checks don\u2019t agree.';
+    return 'Pro play: ' + an(sym) + sym + ' ' + pl.side + ' (paper, untested rule). Contract, levels and last day in Pro.';
+  }
+
+  var api = { model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.PlayCard = api;
+})();

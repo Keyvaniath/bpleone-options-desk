@@ -110,6 +110,7 @@
     return h;
   }
   async function render(host, sym, focus) {
+    if (focus && focus.play) { host.dataset.want = 'play'; focus = null; }   // from the Simple read's "See the play"
     if (focus) FOCUS[sym] = focus;
     host.innerHTML = '<div class="card pv-card">Loading the options data for ' + esc(sym) + '…</div>';
     const F = await files();
@@ -120,7 +121,11 @@
         + '</div></div>';
       return;
     }
-    const [ch, ta] = await Promise.all([chain(sym), getJson('data/snap/ta/' + encodeURIComponent(sym) + '.json')]);
+    const [ch, ta, stp, prec] = await Promise.all([chain(sym), getJson('data/snap/ta/' + encodeURIComponent(sym) + '.json'),
+      window.PickPlan ? getJson('data/snap/ta-pick.json') : null, window.PlayCard ? getJson('data/snap/play-record.json') : null]);
+    // Daily Chart Pick plan for SPY and QQQ (the play card and the planner both use it, so they agree with the Pick page).
+    let pickOut = null;
+    try { if (stp && ta && Array.isArray(ta.bars) && (sym === 'SPY' || sym === 'QQQ')) pickOut = PickPlan.plan(stp, sym, ta.bars, {}, Date.now()); } catch (e) { pickOut = null; }
     const rv = ta && Array.isArray(ta.bars) ? P.realizedVol(ta.bars.map(b => b.c), 20) : null;
     const vr = P.volRead(v.iv30, rv);
     const exps = P.expiries(ch);
@@ -157,7 +162,10 @@
       sources: [Explain.SRC.chain(sym, state.exp)], asOfMs: ch ? (ch.updatedAt || ch.ts) : null }, 'th-' + side + '-' + h.charCodeAt(0)) : '';
     const er = F.crush && Array.isArray(F.crush.rows) ? F.crush.rows.filter(r => r.sym === sym)[0] : null;
     const src = (ch ? OptionsSnap.sourceText(ch) : 'Yahoo chain snapshot · as of ' + asOf(v.updatedAt)) + ' · ~15 min delayed. Greeks and gamma are Black-Scholes estimates; gamma uses the usual convention that dealers own the calls and are short the puts.';
-    let html = '<div class="card pv-card"><div class="pv-head"><div class="card-title">Pro options view</div><span class="pv-src">' + esc(src) + '</span></div>'
+    // The play (12/22): one call, put or "wait" a beginner can follow, at the top of Pro.
+    let play = null;
+    try { if (window.PlayCard) play = PlayCard.model(sym, ta, ch, pickOut, prec, spot, Date.now()); } catch (e) { play = null; }
+    let html = (play ? PlayCard.html(play) : '') + '<div class="card pv-card"><div class="pv-head"><div class="card-title">Pro options view</div><span class="pv-src">' + esc(src) + '</span></div>'
       + '<ul class="pv-lines">' + v.lines.map(l => '<li>' + esc(l) + '</li>').join('') + (vr ? '<li>' + esc('Implied volatility is ' + vr.ratio.toFixed(2) + '× the last 20 days\' actual moves (' + pct(rv) + '): ' + vr.text + '.') + '</li>' : '') + (er ? '<li>Earnings ' + esc(er.date) + ' (' + esc(er.timing || '') + '): options price about a ±' + f2(er.impliedPct) + '% move for the report.</li>' : '') + '</ul>'
       + '<div class="pv-tiles">' + tiles.map((t, i) => '<div class="pv-tile xp-b"' + xa(XK[i], i) + '><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div></div>';
     if (fc) html += contractCard(sym, fc, ((F.flow && F.flow.unusualContracts) || []).filter(u => u.sym === sym && u.t === fc.t && u.k === fc.k && u.exp === fc.exp)[0] || null, F.flow, exps);
@@ -242,13 +250,21 @@
     if (pl && ch && window.TradePlanUI) {
       let pick = null;
       try {
-        const stp = window.PickPlan ? await getJson('data/snap/ta-pick.json') : null;
-        const t = stp && ta && Array.isArray(ta.bars) ? PickPlan.plan(stp, sym, ta.bars, {}, Date.now()).trade : null;
+        const t = pickOut ? pickOut.trade : null;
         if (t && !t.done) pick = Object.assign({}, t, { holdDays: Math.max(1, TradePlan.sessionsLeft(t.lastDay, Date.now())) });
+        else if (play && play.kind === 'play' && play.planner) pick = play.planner;   // other names: the play card's contract
       } catch (e) { pick = null; }
       const wf = FOCUS[sym] && FOCUS[sym].level ? FOCUS[sym] : null;
       try { TradePlanUI.render(pl, { sym: sym, ch: ch, spot: spot, pick: wf ? null : pick, what: wf ? { level: wf.level, name: wf.levelName, fresh: !wf.used } : null, onClearWhat: () => { delete FOCUS[sym]; render(host, sym); } }); if (wf) wf.used = true; } catch (e) { pl.innerHTML = ''; }
     }
+    // "Open this play in the planner": start the planner over from the play and bring it into view.
+    const po = host.querySelector('#pcOpen');
+    if (po && play && play.planner && window.TradePlanUI) po.onclick = () => {
+      const pl2 = host.querySelector('#pvPlanner'); if (!pl2) return;
+      delete TradePlanUI._state[sym]; delete FOCUS[sym];
+      TradePlanUI.render(pl2, { sym: sym, ch: ch, spot: spot, pick: play.planner, what: null });
+      pl2.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    };
     // Open a contract from this page's own list without a reload; close the contract card.
     host.querySelectorAll('.pv-rowlink').forEach(a => a.onclick = ev => { const c = parseContract(a.dataset.c); if (!c) return; ev.preventDefault(); FOCUS[sym] = { contract: c }; render(host, sym).then(() => scrollFocus(host)); });
     const fx = host.querySelector('#pvFocusClose'); if (fx) fx.onclick = () => { delete FOCUS[sym]; render(host, sym); };
@@ -256,7 +272,8 @@
     const w = host.querySelector('#pvWide'); if (w) w.onclick = () => { state.wide = !state.wide; render(host, sym); };
   }
   function scrollFocus(host) {
-    const el = host.querySelector('#pvContract') || host.querySelector('#pvPlanner');
+    const el = host.querySelector('#pvContract') || (host.dataset.want === 'play' && host.querySelector('#pvPlay')) || host.querySelector('#pvPlanner');
+    delete host.dataset.want;
     if (el) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); try { el.focus({ preventScroll: true }); } catch (e) {} }
   }
   async function covered() { const F = await files(); return F.flow && F.flow.detail ? Object.keys(F.flow.detail) : []; }
