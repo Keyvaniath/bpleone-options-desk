@@ -169,9 +169,9 @@
     var er = m._er; delete m._er;
     if (!er || (m.kind !== 'play' && m.kind !== 'hold')) return;
     var row = Array.isArray(er.rows) ? er.rows.filter(function (r) { return r.sym === m.sym; })[0] : null;
-    var until = (m.contract && m.contract.exp) || m.lastDay;
+    var until = (m.contract && m.contract.exp) || m.lastDay;   // inHold: a report after the last day's close comes after the play is sold
     if (row && row.date && until && row.date <= until) {
-      m.earn = { date: row.date, timing: row.timing, inHold: !!(m.lastDay && (row.date < m.lastDay || (row.date === m.lastDay && row.timing !== 'amc'))),   // a report after the last day's close comes after the play is sold impliedPct: row.impliedPct, crushPct: row.crushPct };
+      m.earn = { date: row.date, timing: row.timing, inHold: !!(m.lastDay && (row.date < m.lastDay || (row.date === m.lastDay && row.timing !== 'amc'))), impliedPct: row.impliedPct, crushPct: row.crushPct };
     } else if (!row && er.windowDays && until) {
       m.earnNote = 'Earnings dates are checked ' + er.windowDays + ' days ahead; none falls in that window for ' + m.sym + '.';
     }
