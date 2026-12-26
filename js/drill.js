@@ -192,7 +192,7 @@
       Array.prototype.forEach.call(el.querySelectorAll('.dr-ch'), function (b) {
         b.onclick = function () { if (picked != null) return; picked = +b.getAttribute('data-i'); P = record(P, today, q.type, picked === q.answer, daily); saveP(P, store); draw(); };
       });
-      var nx = el.querySelector('#drNext'); if (nx) nx.onclick = function () { idx++; picked = null; draw(); if (el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+      var nx = el.querySelector('#drNext'); if (nx) nx.onclick = function () { idx++; picked = null; draw(); if (el.getBoundingClientRect && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' }); };
     }
     draw();
     return { rounds: qs };
