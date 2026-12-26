@@ -98,9 +98,9 @@ function etParts(ms) {
 }
 const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const dow = d => new Date(d + 'T12:00:00Z').getUTCDay();
-function nextWeekday(d) { let x = addDays(d, 1); while (dow(x) === 0 || dow(x) === 6) x = addDays(x, 1); return x; }
-// Expiry about dteCal days after the next session, moved back to Friday if it lands on a weekend (holidays not handled).
-function expiryFor(day, cfg) { let e = addDays(nextWeekday(day), cfg.dteCal); while (dow(e) === 0 || dow(e) === 6) e = addDays(e, -1); return e; }
+// Expiry about dteCal days after the next session, moved back to the last trading day before it if it lands on a weekend or
+// an NYSE holiday (12/26: it used to land on Dec 25 and Jan 1). Same function the Pick page uses (js/pick-plan.js).
+function expiryFor(day, cfg) { const PP = require('./js/pick-plan.js'); return PP.expiryFor(PP.nextSession(day), cfg); }
 
 // Drop the last bar while its session is still running (before 16:15 ET on that day).
 function finished(bars, nowMs) {
@@ -132,7 +132,7 @@ function readFor(rows, volBars, cfg) {
     out.stopFromClose = cfg.stopAtr == null ? null : round(call ? r.c - cfg.stopAtr * r.atr14 : r.c + cfg.stopAtr * r.atr14, 2);
     out.targetFromClose = cfg.targetAtr == null ? null : round(call ? r.c + cfg.targetAtr * r.atr14 : r.c - cfg.targetAtr * r.atr14, 2);
     out.estPremium = vol ? round(bs(r.c, out.strike, cfg.dteCal / 365, vol / 100 * cfg.ivMult, call), 2) : null;
-    out.entryDay = nextWeekday(r.d);
+    out.entryDay = require('./js/pick-plan.js').nextSession(r.d);   // skips NYSE holidays (a Dec 24 signal enters Dec 28, not Dec 25)
   }
   return out;
 }

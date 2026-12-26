@@ -81,7 +81,8 @@ jobs:
         id: optwin
         run: |
           dow=$(TZ=America/New_York date +%u); hm=$((10#$(TZ=America/New_York date +%H%M)))
-          if [ "$dow" -le 5 ] && [ "$hm" -ge 935 ] && [ "$hm" -le 1645 ] || [ ! -f data/snap/options-flow.json ]; then
+          mkt=$(node _closed_days.js --today 2>/dev/null || echo open)   # NYSE calendar: on Christmas 2026 this step saved a fake session
+          if [ "$dow" -le 5 ] && [ "$mkt" = open ] && [ "$hm" -ge 935 ] && [ "$hm" -le 1645 ] || [ ! -f data/snap/options-flow.json ]; then
             echo "run=1" >> "$GITHUB_OUTPUT"
           else
             echo "Outside market hours: options snapshot left as is."
@@ -115,6 +116,7 @@ jobs:
           FLOW_ALERT_MIN: ${{ vars.FLOW_ALERT_MIN }}
         run: |
           pip install -q yfinance
+          node _closed_days.js data/snap || true   # take any market-holiday session back out of the history files
           python -I _options_fetch.py /tmp/chains.json
           node _options_snapshot.js data/snap --from /tmp/chains.json --chain-dir /tmp/snapdata/chain
           node _flow_alerts.js data/snap/options-flow.json data/flow-alerts-state.json /tmp/flow-alert.md || true
@@ -213,8 +215,8 @@ jobs:
         run: |
           dow=$(TZ=America/New_York date +%u)                  # 1 = Monday ... 7 = Sunday
           hm=$((10#$(TZ=America/New_York date +%H%M)))         # base 10: 0830 is not octal
-          if [ "$dow" -gt 5 ] || [ "$hm" -ge 1700 ]; then
-            echo "Outside weekdays before 17:00 ET ($(TZ=America/New_York date '+%a %H:%M')): the chain stops here."
+          if [ "$dow" -gt 5 ] || [ "$hm" -ge 1700 ] || [ "$(node _closed_days.js --today 2>/dev/null || echo open)" = closed ]; then
+            echo "Outside weekdays before 17:00 ET, or a market holiday ($(TZ=America/New_York date '+%a %H:%M')): the chain stops here."
             exit 0
           fi
           wait=$(( 900 - ($(date +%s) - RUN_T0) - 30 ))        # ~15 min run to run; the successor needs ~30 s to start
