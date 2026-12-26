@@ -36,7 +36,7 @@
   <div class="page-header">
     <div>
       <div class="page-title">🔎 Chart Screener</div>
-      <div class="page-subtitle">32 big names read after every close · <span id="asof">Loading…</span></div>
+      <div class="page-subtitle"><span id="nNames">44</span> names read after every close · <span id="asof">Loading…</span></div>
     </div>
     <div class="cb-mode" role="tablist" aria-label="View"><button data-m="simple">Simple read</button><button data-m="pro">Pro options</button></div>
   </div>
@@ -44,6 +44,12 @@
   <div id="pro" hidden></div>
 
   <div class="tk-new mb-16">The screener looks for the patterns the <a href="learn.html">lessons</a> teach and says why each name was flagged. A flag means "worth a look on the chart", not "buy" or "sell": the back-test on <a href="ta-pick.html">Pick &amp; Record</a> found no simple chart rule that beats trading costs on its own. Tap ☆ to add a name to your watchlist on the Tracker.</div>
+
+  <div class="card mb-16" id="nearCard">
+    <div class="card-title">🎯 Close to a play</div>
+    <div class="tk-sub" style="margin:4px 0 8px;white-space:normal;">The Pro play card turns a name into a call or a put only when all four checks agree at a close. These are the names one close away, with the exact closing price each needs. Paper practice only: the rule lost money in its back-test. SPY and QQQ follow the <a href="ta-pick.html">Pick page</a>.</div>
+    <div id="near"><div class="tk-empty">Loading…</div></div>
+  </div>
 
   <div class="card mb-16">
     <div class="card-title">Setups found</div>
@@ -71,13 +77,14 @@
 <script src="js/live.js?v=v249"></script>
 <script src="js/ta-live.js?v=v249"></script>
 <script src="js/options-snap.js?v=v249"></script>
-<script src="js/pro-options.js?v=5"></script>
+<script src="js/pro-options.js?v=6"></script>
 <script src="js/explain.js?v=2"></script>
 <script src="js/table-tools.js?v=1"></script>
+<script src="js/near-play.js?v=1"></script>
 <script src="js/pro-screen.js?v=7"></script>
 <script>
 buildNav('chart-screener');
-let SC_DATA = null, SC_Q = null, scFilter = localStorage.getItem('sc_filter') || 'all';
+let SC_DATA = null, SC_Q = null, SC_PLAYS = null, scFilter = localStorage.getItem('sc_filter') || 'all';
 let SC_WATCH = JSON.parse(localStorage.getItem('tk_watch') || '[]');
 const SC_NAMES = { pullback: 'Pullback in an uptrend', breakout: 'Breakout', breakdown: 'Breakdown', overbought: 'Stretched up', oversold: 'Stretched down', macd_up: 'Momentum turned up', macd_down: 'Momentum turned down', golden: 'Golden cross', death: 'Death cross', big_move: 'Big move' };
 const SC_MEANS = {
@@ -135,9 +142,35 @@ const SC_COLS = [
 ];
 function star(s) { const on = SC_WATCH.indexOf(s) >= 0; return '<button class="sc-star" data-w="' + s + '">' + (on ? '★ Watching' : '☆ Watch') + '</button>'; }
 
+// 12/22: names one close away from a play-card call or put (js/near-play.js).
+function paintNear() {
+  const el = document.getElementById('near'); if (!el) return;
+  if (!window.NearPlay) { el.innerHTML = ''; return; }
+  const R = NearPlay.rank(SC_DATA.rows, 5, SC_PLAYS);
+  const href = s => 'index.html?sym=' + encodeURIComponent(s) + '&view=pro&focus=play';
+  const qFresh = SC_Q && SC_Q.quotes && SC_Q.updatedAt && Date.now() - SC_Q.updatedAt < 36 * 3600e3;
+  const nowTxt = n => {
+    const q = qFresh && SC_Q.quotes[n.sym]; const px = q && (q.price || q.last || q.c);
+    if (!(px > 0)) return '';
+    if (q.ts && new Date(q.ts).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) <= SC_DATA.day) return '';   // same session as the close: nothing new
+    const inside = (n.range.lo == null || px >= n.range.lo) && (n.range.hi == null || px <= n.range.hi);
+    return ' <span class="tk-sub">Right now ~$' + px.toFixed(2) + (inside ? ', inside the range; only the close counts' : '') + '.</span>';
+  };
+  let h = '';
+  if (R.held.length) h += '<div class="tk-sub" style="margin-bottom:6px;white-space:normal;"><b>Holding on paper:</b> ' + R.held.map(n => '<a href="' + href(n.sym) + '">' + esc(n.sym) + '</a> <span class="' + (n.side === 'call' ? 'tk-up' : 'tk-down') + '">' + n.side + '</span>').join(', ') + '. One play per name at a time, so these wait until their play ends (<a href="ta-pick.html#playRecord">every play</a>).</div>';
+  if (R.now.length) h += '<div class="tk-sub" style="margin-bottom:6px;white-space:normal;"><b>New play from the ' + esc(day(SC_DATA.day)) + ' close (in at the next open):</b> '
+    + R.now.map(n => '<a href="' + href(n.sym) + '">' + esc(n.sym) + '</a> <span class="' + (n.side === 'call' ? 'tk-up' : 'tk-down') + '">' + n.side + '</span>').join(', ') + '. Tap a name for the contract, stop, target and last day.</div>';
+  h += R.near.length ? R.near.map(n => '<div class="sc-row"><div class="sc-head"><div><a class="sc-sym" href="' + href(n.sym) + '">' + esc(n.sym) + '</a> <span class="' + (n.side === 'call' ? 'tk-up' : 'tk-down') + '">' + n.side + '</span></div><div class="tk-sub">' + (n.pct > 0 ? '+' : '−') + Math.abs(n.pct).toFixed(1) + '% away</div></div>'
+      + '<div class="sc-why">' + esc(NearPlay.sentence(n)) + nowTxt(n) + '</div></div>').join('')
+    : '<div class="tk-empty">' + (R.missing ? 'The exact closes are worked out after the next close.' : 'No name is within 5% of a play.') + '</div>';
+  el.innerHTML = h;
+}
+
 function paint() {
   if (!SC_DATA || !SC_DATA.rows || !SC_DATA.rows.length) { document.getElementById('list').innerHTML = '<div class="tk-empty">The screener file is not published yet. It is written after each close.</div>'; document.getElementById('asof').textContent = 'no data yet'; return; }
   document.getElementById('asof').textContent = 'last close read ' + day(SC_DATA.day);
+  document.getElementById('nNames').textContent = SC_DATA.rows.length;
+  paintNear();
   const counts = {}; SC_DATA.rows.forEach(r => r.setups.forEach(x => { counts[x.key] = (counts[x.key] || 0) + 1; }));
   if (scFilter !== 'all' && !counts[scFilter]) scFilter = 'all';
   const total = SC_DATA.rows.filter(r => r.setups.length).length;
@@ -166,7 +199,7 @@ function paint() {
   });
 }
 document.getElementById('legend').innerHTML = Object.keys(SC_MEANS).map(k => '<div class="tk-box"><b>' + esc(SC_NAMES[k]) + ':</b> ' + esc(SC_MEANS[k]) + '</div>').join('');
-async function load() { [SC_DATA, SC_Q] = await Promise.all([getJson('data/snap/ta-screen.json'), getJson('data/snap/quotes.json')]); paint(); }
+async function load() { [SC_DATA, SC_Q, SC_PLAYS] = await Promise.all([getJson('data/snap/ta-screen.json'), getJson('data/snap/quotes.json'), getJson('data/snap/play-record.json')]); paint(); }
 let MODE = localStorage.getItem('tk_mode') === 'pro' ? 'pro' : 'simple';
 function paintMode() {
   document.querySelectorAll('.cb-mode [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === MODE));
