@@ -11,7 +11,10 @@ const rec = { plays: [{ sym: 'XOM', side: 'put', signalDay: '2026-12-21', status
 // Before 9:45 ET on the entry day: nothing yet.
 let t = at('2026-12-22T14:35:00Z');   // 9:35 ET
 let f = Q.step(null, rec, { XOM: chainAt(t - 60e3, 159.2, 2.4, 2.5) }, t);
-ok(!f.plays['XOM|2026-12-21'].contract, 'no entry quote before 9:45 AM ET');
+ok(!f.plays['XOM|2026-12-21'].contract, 'no entry quote before 10:00 AM ET');
+t = at('2026-12-22T14:50:00Z');   // 9:50 ET: still the opening rush in a ~15-min delayed quote
+f = Q.step(f, rec, { XOM: chainAt(t - 60e3, 159.2, 2.4, 2.5) }, t);
+ok(!f.plays['XOM|2026-12-21'].contract, 'no entry quote at 9:50 AM ET either');
 t = at('2026-12-22T15:00:00Z');       // 10:00 ET
 f = Q.step(f, rec, { XOM: chainAt(t - 60e3, 159.4, 2.4, 2.5) }, t);
 let q = f.plays['XOM|2026-12-21'];
@@ -38,5 +41,18 @@ ok(f.plays['XOM|2026-12-21'].final.bid === 5, 'a settled play never changes');
 // A stale chain is ignored.
 const s = Q.step(null, rec, { XOM: chainAt(at('2026-12-22T13:00:00Z'), 159, 2, 2.1) }, at('2026-12-22T15:00:00Z'));
 ok(!s.plays['XOM|2026-12-21'].contract, 'a chain older than 45 minutes is not used');
+
+// Half day (Dec 24, 1:00 PM close) and a missing bid: quotes after 1:00 PM and a 0 bid never count.
+{
+  const r = { plays: [{ sym: 'XOM', side: 'put', signalDay: '2026-12-21', status: 'open', entryDay: '2026-12-22' }] };
+  let g = Q.step(null, r, { XOM: chainAt(at('2026-12-22T15:05:00Z'), 159.4, 2.4, 2.5) }, at('2026-12-22T15:06:00Z'));
+  g = Q.step(g, r, { XOM: chainAt(at('2026-12-24T17:50:00Z'), 158, 3.0, 3.1) }, at('2026-12-24T17:51:00Z'));   // 12:50 ET
+  g = Q.step(g, r, { XOM: chainAt(at('2026-12-24T19:30:00Z'), 158, 0, 0.05) }, at('2026-12-24T19:31:00Z'));   // 2:30 ET, after the half-day close, bid 0
+  const h = g.plays['XOM|2026-12-21'];
+  ok(h.closes['2026-12-24'] === 3 && h.last.bid === 3, 'half day: the 12:50 bid stands; a 0 bid after the 1:00 PM close is ignored');
+  const d = { plays: [Object.assign({}, r.plays[0], { status: 'done', exitDay: '2026-12-24', how: 'time' })] };
+  g = Q.step(g, d, {}, at('2026-12-24T19:40:00Z'));
+  ok(g.plays['XOM|2026-12-21'].final && g.plays['XOM|2026-12-21'].final.bid === 3, 'settles at the half-day close bid, not -100%');
+}
 console.log('play quotes: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -115,6 +115,8 @@ function makeBars(n, drift, wig) {
   ok(/2004 to 2018: −3\.2%/.test(h) && /at random on the same names, graded the same way, lost 3\.6% a play over the same years, so the four checks did no better than chance/.test(h), 'card says the early figure and that the signal matched random picks');
   const h0 = C.html(C.model('MSFT', ta, null, null, null, 100, now, Object.assign({}, bt, { random: null })));
   ok(!/at random/.test(h0), 'no random sentence when the back-test file has no baseline');
+  const hb = C.html(C.model('MSFT', ta, null, null, null, 100, now, Object.assign({}, bt, { random: { late: { plays: 5, avgOpt: -9 } } })));
+  ok(/did 4\.9 points better, which a back-test can still show by luck/.test(hb) && !/no better than chance/.test(hb), 'the sentence follows the numbers when the rule beats random picks');
   const bars = makeBars(500, 0.0005, 0.012);
   const t = BT.run('X', bars);
   const R0 = require('./_play_record.js'), bb = makeBars(30, 0, 0.01);
@@ -160,6 +162,9 @@ function makeBars(n, drift, wig) {
   ok(/Earnings:/.test(C.html(m)), 'card shows the earnings line');
   const none = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [] });
   ok(!none.earn && /checked 14 days ahead/.test(none.earnNote) && !('_er' in none), 'no report in the window says how far it looked');
+  const lastAmc = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [{ sym: 'MSFT', date: '2026-12-29', timing: 'amc' }] });
+  const lastBmo = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [{ sym: 'MSFT', date: '2026-12-29', timing: 'bmo' }] });
+  ok(lastAmc.earn && !lastAmc.earn.inHold && lastBmo.earn && lastBmo.earn.inHold, 'a report after the close on the last hold day comes after the play is sold; before the open it is inside');
   const late = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [{ sym: 'MSFT', date: '2027-01-05', timing: 'bmo' }] });
   ok(!late.earn, 'a report after expiry is not flagged');
 }
