@@ -191,7 +191,7 @@ function updateTickerItem(sym, q) {
 
 // 12/21 (design B): the five Chart Tracker pages get the light "coach" look: a simple header, no ticker tape or
 // status badges, a short footer and the phone tab bar. css/coach.css holds the look; every older page is unchanged.
-const COACH_PAGES = ['tracker', 'chart-screener', 'practice', 'learn', 'ta-pick'];
+const COACH_PAGES = ['tracker', 'chart-screener', 'practice', 'learn', 'ta-pick', 'disclosures', 'about'];   // disclosures and about use the coach header too (12/26: they showed the old desk header)
 function isCoachPage() { try { return document.documentElement.classList.contains('coach'); } catch (e) { return false; } }
 
 function buildNav(activePage) {
