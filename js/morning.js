@@ -44,7 +44,7 @@
   }
 
   function render(el, M) {
-    el.innerHTML = '<div class="mm-card"><div class="mm-title">Your morning in a minute</div>'
+    el.innerHTML = '<div class="mm-card"><div class="mm-title">Today in a minute</div>'
       + M.lines.map(function (l) {
         return '<a class="mm-row" href="' + esc(l.href) + '"><span class="mm-ic" aria-hidden="true">' + l.icon + '</span><span class="mm-tx"><b>' + esc(l.text) + '</b>'
           + (l.sub ? '<span>' + esc(l.sub) + '</span>' : '') + '</span><span class="mm-go">' + esc(l.cta) + ' ›</span></a>';
