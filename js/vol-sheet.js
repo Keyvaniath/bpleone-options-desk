@@ -104,7 +104,8 @@
   ];
   function cell(x, k) {
     switch (k) {
-      case 'sym': return '<a href="index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro">' + esc(x.sym) + '</a>' + (x.earnings ? ' <span class="vs-tag e" title="Earnings ' + esc(x.earnings) + '">ER</span>' : '');
+      case 'sym': return '<a href="index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro">' + esc(x.sym) + '</a>' + (x.earnings ? ' <span class="vs-tag e" title="Earnings ' + esc(x.earnings) + '">ER</span>' : '')
+        + (typeof window !== 'undefined' && window.Share ? ' <button class="vs-sh" type="button" data-sym="' + esc(x.sym) + '" aria-label="Share the ' + esc(x.sym) + ' row">\u2197</button>' : '');
       case 'movePct': return '±' + x.movePct.toFixed(2) + '%<div class="vs-sub">' + m(x.straddle) + ' straddle</div>';
       case 'range': return m(x.lo) + ' to ' + m(x.hi) + '<div class="vs-sub">$' + esc(x.strike) + ' · ' + dd(x.weekExp) + '</div>';
       case 'ivWeek': return x.ivWeek != null ? x.ivWeek.toFixed(1) + '%' : '—';
@@ -120,7 +121,7 @@
     return '<div class="vs-scroll"><table class="vs-table"><thead><tr>' + COLS.map(function (c) {
       return '<th><button data-k="' + c[0] + '" aria-label="Sort by ' + esc(c[1]) + '">' + esc(c[1]) + (sortKey === c[0] ? (dir > 0 ? ' ▲' : ' ▼') : '') + '</button></th>';
     }).join('') + '</tr></thead><tbody>' + rows.map(function (x) {
-      return '<tr' + (x.thin ? ' class="vs-thin"' : '') + '>' + COLS.map(function (c, i) { return '<td' + (i === 0 ? ' class="vs-name"' : '') + '>' + cell(x, c[0]) + '</td>'; }).join('') + '</tr>';
+      return '<tr id="' + esc(x.sym) + '"' + (x.thin ? ' class="vs-thin"' : '') + '>' + COLS.map(function (c, i) { return '<td' + (i === 0 ? ' class="vs-name"' : '') + '>' + cell(x, c[0]) + '</td>'; }).join('') + '</tr>';
     }).join('') + '</tbody></table></div>';
   }
   function tile(title, list, fmt, empty) {
@@ -153,11 +154,16 @@
         + '<li><b>Spread:</b> both quote spreads as a share of the straddle\u2019s price. Above 15% (marked, row faded) the price is rough and fills would be poor.</li>'
         + '<li>Free Yahoo quotes, about 15 minutes delayed when taken. Implied volatility is solved from each quote\u2019s midpoint. Reading only: nothing here is advice or places a trade.</li></ul></details>'
         + (opts.foot ? '<p class="vs-foot">' + opts.foot + '</p>' : '');
+      Array.prototype.forEach.call(el.querySelectorAll('.vs-sh'), function (b) {
+        b.addEventListener('click', function () { var x = M.rows.filter(function (r) { return r.sym === b.getAttribute('data-sym'); })[0]; if (x) window.Share.open(window.Share.volRow(x)); });
+      });
       Array.prototype.forEach.call(el.querySelectorAll('th button'), function (b) {
         b.addEventListener('click', function () { var k = b.getAttribute('data-k'); state.dir = state.k === k ? -state.dir : (k === 'sym' ? 1 : -1); state.k = k; draw(); });
       });
     }
     draw();
+    // A shared link (vol-sheet.html#SYM) lands on that row and marks it.
+    if (typeof location !== 'undefined' && /^#[A-Z]{1,6}$/.test(location.hash) && el.querySelector) { var tr = el.querySelector(location.hash); if (tr) { tr.classList.add('sh-hit'); if (tr.scrollIntoView) tr.scrollIntoView({ block: 'center' }); } }
   }
 
   var api = { model: model, one: one, quoteDay: quoteDay, render: render, summary: summary, weekKey: weekKey };
