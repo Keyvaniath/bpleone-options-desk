@@ -15,6 +15,12 @@ const { chromium } = require('playwright');
       console.log('UNUSUAL', w, s, await p.evaluate(() => { const t = [...document.querySelectorAll('.pv-tile')].find(x => /Unusual contracts/.test(x.innerText)); const l = [...document.querySelectorAll('.card-title')].find(x => /Unusual contracts today/.test(x.innerText)); return (t ? t.innerText.replace(/\s+/g, ' ') : 'no tile') + ' || ' + (l ? l.closest('.card').innerText.replace(/\s+/g, ' ').slice(0, 160) : 'no list'); }));
       console.log('BT', w, s, await p.evaluate(() => { const b = document.querySelector('.pc-bt'); return b ? b.innerText.replace(/\s+/g, ' ').slice(0, 520) : 'no bt'; }));
       console.log('LINE', w, s, await p.evaluate(() => (document.querySelector('.cb-playline') || {}).innerText || 'none'));
+      const hasBox = await p.evaluate(() => { const d = document.querySelector('.pc-how'); if (!d) return false; d.open = true; return true; });
+      if (hasBox) {
+        await p.waitForTimeout(300);
+        console.log('BOX', w, s, await p.evaluate(() => document.querySelector('.pc-how').innerText.replace(/\s+/g, ' ').slice(0, 900)));
+        if (s === 'AAPL' || s === 'HD') { const f = '/tmp/shots/box-' + w + '-' + s + '.jpg'; await (await p.$('#pvPlay')).screenshot({ path: f, type: 'jpeg', quality: 70 }); console.log('=====FILE ' + f); console.log(require('zlib').gzipSync(require('fs').readFileSync(f)).toString('base64')); }
+      } else console.log('BOX', w, s, 'none');
       await ov('pro-' + s);
     }
     for (const pg of ['practice.html', 'learn.html', 'disclosures.html']) { await p.goto('http://localhost:8080/' + pg); await p.waitForTimeout(2500); await ov(pg); }
