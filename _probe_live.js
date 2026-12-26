@@ -9,8 +9,9 @@ const pages = [
   //['live-learn', LIVE + 'learn.html', ['lesson']],
   //['live-disclosures', LIVE + 'disclosures.html', ['Today', 'Pick']],
   //['live-about', LIVE + 'about.html', []],
-  ['board', 'http://localhost:8080/open-plays.html', ['paper plays open', 'Take the win']],
-  ['preview', 'http://localhost:8080/_probe_preview.html', ['paper plays open', 'Thu Dec 24']],
+  ['vs', 'http://localhost:8080/vol-sheet.html', ['options expect the biggest swings', 'Put skew']],
+  ['vs-preview', 'http://localhost:8080/_probe_vs_preview.html', ['options expect the biggest swings', 'Dec 24']],
+  ['screener-pro', 'http://localhost:8080/chart-screener.html?view=pro', []],
 ];
 (async () => {
   const b = await chromium.launch(); fs.mkdirSync('/tmp/shots', { recursive: true });
@@ -26,7 +27,7 @@ const pages = [
       const info = await pg.evaluate((must) => ({ over: document.documentElement.scrollWidth - innerWidth, height: document.documentElement.scrollHeight,
         nav: !!document.querySelector('.coach-nav'), missing: must.filter(s => !document.body.innerText.includes(s)), loading: (document.body.innerText.match(/Loading/g) || []).length }), must);
       console.log('PAGE ' + tag + ' ' + name + ' status=' + st + ' ms=' + (Date.now() - t0) + ' over=' + info.over + ' h=' + info.height + ' coachnav=' + info.nav + ' loading=' + info.loading + ' missing=' + JSON.stringify(info.missing) + ' errs=' + JSON.stringify(errs.slice(0, 4)));
-      if (['live-pro-aapl', 'board', 'preview', 'live-disclosures', 'live-pick'].includes(name)) await pg.screenshot({ path: '/tmp/shots/' + tag + '-' + name + '.jpg', type: 'jpeg', quality: 45, fullPage: name !== 'live-pro-aapl' && name !== 'live-pick' });
+      if (['vs', 'vs-preview'].includes(name)) await pg.screenshot({ path: '/tmp/shots/' + tag + '-' + name + '.jpg', type: 'jpeg', quality: 45, fullPage: name !== 'live-pro-aapl' && name !== 'live-pick' });
       if (name === 'live-pro-aapl') { const el = await pg.$('.pc-how'); if (el) { await el.evaluate(e => e.open = true); await el.screenshot({ path: '/tmp/shots/' + tag + '-placebox.jpg', type: 'jpeg', quality: 50 }); } console.log('TEXT placebox=' + !!el); }
       await pg.close();
     }
