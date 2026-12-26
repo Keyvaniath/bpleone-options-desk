@@ -15,8 +15,8 @@ function t(msg, cond) { if (cond) pass++; else { fail++; console.log('FAIL: ' + 
   const PagePlan = require('./js/pick-plan.js');
   global.PickOpen = require('./js/pick-open.js');
 
-  const st = JSON.parse(fs.readFileSync(__dirname + '/data/snap/ta-pick.json', 'utf8'));
-  const tr = JSON.parse(fs.readFileSync(__dirname + '/data/snap/ta-tracker.json', 'utf8'));
+  const st = JSON.parse(fs.readFileSync(__dirname + '/data/test/ta-pick-1222.json', 'utf8'));   // frozen Dec 22: SPY paper put open
+  const tr = JSON.parse(fs.readFileSync(__dirname + '/data/test/ta-tracker-1222.json', 'utf8'));
   const open = st.picks.find(p => p.sym === 'SPY' && p.status === 'open');
   t('fixture: an open SPY paper put', open && open.side === 'put');
 
