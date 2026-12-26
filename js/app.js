@@ -295,7 +295,7 @@ function buildNav(activePage) {
     + '<button id="themeBtn" title="Toggle theme" aria-label="Toggle light or dark theme" class="btn btn-ghost" style="padding:6px 10px;">🌓</button>'
     + '<button id="notifyBtn" title="Enable signal alerts" aria-label="Enable signal alert notifications" class="btn btn-ghost" style="padding:6px 10px;">🔔</button>'
     + '<span class="feat-badge feat-new" style="font-size:10px;padding:3px 10px;">🎉 FREE BETA</span>'
-    + '<a href="about.html#subscribe" class="btn btn-primary" style="font-size:11px;padding:6px 12px;">Subscribe (free)</a>'
+    + '<a href="about.html" class="btn btn-primary" style="font-size:11px;padding:6px 12px;">About this site</a>'
     + '</div></div></nav>';
   const slot = document.getElementById('site-nav');
   if (slot) slot.innerHTML = navHtml;
