@@ -1,7 +1,7 @@
 /* Real option quotes for the play card's paper plays (12/22).
    The paper record (_play_record.js) prices each play with Black-Scholes. This keeps, beside it, what the actual
-   contract was quoted at in the free ~15-min delayed chain: the ask at the first snapshot after 9:45 AM ET on the entry
-   day (the contract the card would pick then), the latest bid while the play runs, and each day's last bid before the
+   contract was quoted at in the free ~15-min delayed chain: the ask at the first snapshot from 10:00 AM ET on the entry
+   day (Yahoo runs about 15 minutes behind, so that is roughly the 9:45 price, after the opening rush) (the contract the card would pick then), the latest bid while the play runs, and each day's last bid before the
    close. When the record marks a play done, the result uses the bid at the exit day's last snapshot. For a stop or a
    target hit during the day that is the closing bid, not the bid at the moment the level was hit; the page says so.
    Delayed quotes, not fills. Paper only.
@@ -15,7 +15,8 @@ const PP = require('./js/pick-plan.js');
 globalThis.TradePlan = TP; globalThis.PickPlan = PP;
 const C = require('./js/play-card.js');
 
-const ENTRY_HM = 945, CLOSE_HM = 1600;
+const ENTRY_HM = 1000, CLOSE_HM = 1600;
+const closeHm = d => (TP.HALF_DAYS && TP.HALF_DAYS.indexOf(d) >= 0 ? 1300 : CLOSE_HM);   // 1:00 PM ET on NYSE half days
 function r2(x) { return x == null || !isFinite(x) ? null : Math.round(x * 100) / 100; }
 function keyOf(p) { return p.sym + '|' + p.signalDay; }
 
@@ -36,7 +37,7 @@ function quoteOf(ch, side, strike, exp) {
 
 // Pure step for the tests: prev quotes file + play record + { SYM: expanded chain } + now -> new quotes file.
 function step(prev, rec, chains, nowMs) {
-  const out = { updatedAt: nowMs, note: 'Free ~15-min delayed quotes for each play-card paper play: the ask at the first snapshot after 9:45 AM ET on the entry day, the latest bid, and each day\u2019s last bid before the close. Not fills.', plays: {} };
+  const out = { updatedAt: nowMs, note: 'Free ~15-min delayed quotes for each play-card paper play: the ask at the first snapshot from 10:00 AM ET on the entry day (about the 9:45 price), the latest bid, and each day\u2019s last bid before the close. Not fills.', plays: {} };
   const old = (prev && prev.plays) || {};
   const t = PP.et(nowMs);
   const inHours = PP.isSession ? PP.isSession(t.date) : true;
@@ -49,8 +50,8 @@ function step(prev, rec, chains, nowMs) {
     const lastDay = PP.nthSession(entryDay, C.HOLD);
     const ch = chains[p.sym];
     const fresh = ch && ch.updatedAt && Math.abs(nowMs - ch.updatedAt) < 45 * 60e3;
-    if (fresh && inHours && t.date >= entryDay && t.hm >= ENTRY_HM && t.hm <= CLOSE_HM + 15) {
-      if (!q.contract && t.date === entryDay && t.hm <= CLOSE_HM) {
+    if (fresh && inHours && t.date >= entryDay && t.hm >= ENTRY_HM && t.hm <= closeHm(t.date) + 15) {
+      if (!q.contract && t.date === entryDay && t.hm <= closeHm(t.date)) {
         const pc = C.pickContract(ch, p.side, ch.spot, lastDay, nowMs);
         if (pc.contract && pc.contract.ask > 0) {
           q.contract = { strike: pc.contract.strike, exp: pc.contract.exp };
@@ -59,16 +60,16 @@ function step(prev, rec, chains, nowMs) {
       }
       if (q.contract) {
         const x = quoteOf(ch, p.side, q.contract.strike, q.contract.exp);
-        if (x && x.bid != null) {
+        if (x && x.bid > 0) {   // a 0 bid is a missing quote, not a worthless option
           q.last = { bid: r2(x.bid), ask: r2(x.ask), at: ch.updatedAt };
           const qd = PP.et(ch.updatedAt);
-          if (qd.hm <= CLOSE_HM) { q.closes = q.closes || {}; q.closes[qd.date] = r2(x.bid); }
+          if (qd.hm <= closeHm(qd.date)) { q.closes = q.closes || {}; q.closes[qd.date] = r2(x.bid); }
         }
       }
     }
     // Done in the record: settle on the exit day's last bid (once that day has passed its close).
     if (p.status === 'done' && q.contract && q.entryAsk > 0 && p.exitDay && q.closes && q.closes[p.exitDay] != null
-        && (t.date > p.exitDay || t.hm > CLOSE_HM)) {
+        && (t.date > p.exitDay || t.hm > closeHm(t.date))) {
       const bid = q.closes[p.exitDay];
       q.final = { day: p.exitDay, bid, how: p.how, pct: r2((bid / q.entryAsk - 1) * 100), usd: Math.round((bid - q.entryAsk) * 100) };
     }
