@@ -29,7 +29,7 @@
     if (fl) {
       v.flow = { callVol: fl.callVol, putVol: fl.putVol, pcVol: num(fl.pcVol), callDollar: fl.callDollar, putDollar: fl.putDollar,
         net: num(fl.netDollarPct), lean: leanOf(num(fl.netDollarPct)), coreNet: num(fl.coreNetDollarPct), coreLean: leanOf(num(fl.coreNetDollarPct)),
-        unusual: fl.unusual || 0, callOI: fl.callOI, putOI: fl.putOI };
+        unusual: fl.unusualBig != null ? fl.unusualBig : (fl.unusual || 0), unusualAll: fl.unusual || 0, unusualBigRule: fl.unusualBig != null, callOI: fl.callOI, putOI: fl.putOI };
     }
     var g = det.gex;
     if (g) v.gex = { total: num(g.total), vanna: num(g.vanna), charm: num(g.charm), callWall: num(g.callWall), putWall: num(g.putWall),
@@ -59,6 +59,11 @@
 
   function unusualFor(flow, sym, n) {
     sym = String(sym || '').toUpperCase();
+    var top = flow && flow.detail && flow.detail[sym] && flow.detail[sym].unusualTop;
+    if (Array.isArray(top)) {   // 12/22: the name's own list; take the desk list's "new since" where it has the same row
+      var g = {}; ((flow.unusualContracts) || []).forEach(function (u) { if (u.sym === sym) g[u.t + u.k + u.exp] = u; });
+      return top.map(function (u) { var x = g[u.t + u.k + u.exp]; return x ? Object.assign({}, u, { newVol: x.newVol }) : u; }).slice(0, n || 8);
+    }
     return ((flow && flow.unusualContracts) || []).filter(function (u) { return u.sym === sym; })
       .sort(function (a, b) { return (b.prem || 0) - (a.prem || 0); }).slice(0, n || 8);
   }
