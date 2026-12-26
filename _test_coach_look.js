@@ -29,5 +29,6 @@ const Lt = (tone, ticks) => window.Coach.light({ tone, checklist: { ticks } });
 t('green only when checks and trend agree on up', Lt('up', 4) === 'green' && Lt('up', 3) === 'green' && Lt('mixed', 3) === 'amber');
 t('an uptrend with 1 of 4 checks is amber, not green', Lt('up', 1) === 'amber');
 t('red only when checks and trend agree on down', Lt('down', 0) === 'red' && Lt('down', 1) === 'red' && Lt('mixed', 1) === 'amber');
+t('Disclosures uses the coach header', /buildNav\('disclosures'\)/.test(require('fs').readFileSync(__dirname + '/disclosures.html', 'utf8')) && /COACH_PAGES = \[[^\]]*'disclosures'/.test(require('fs').readFileSync(__dirname + '/js/app.js', 'utf8')));
 console.log(`coach look: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
