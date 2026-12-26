@@ -251,7 +251,7 @@ function buildAll(file, nowMs) {
     names[sym] = entry(sym, rows, read, 130);
     if (!day || read.day > day) day = read.day;
     rowsOut.push({ sym, name: NAMES[sym].name, day: read.day, close: read.close, chgPct: read.chgPct, headline: read.headline, tone: read.tone,
-      ticks: read.checklist.ticks, play: read.play ? read.play.side : null, rsi: r2(rows[rows.length - 1].rsi14), atr: read.atr, levels: read.levels, rv20: rv20(rows),
+      ticks: read.checklist.ticks, play: read.play ? read.play.side : null, next: read.play ? read.play.next : null, rsi: r2(rows[rows.length - 1].rsi14), atr: read.atr, levels: read.levels, rv20: rv20(rows),
       setups: read.setups.map(x => ({ key: x.key, label: x.label, why: x.why })) });
   });
   return { tracker, names, screen: { updatedAt: nowMs, day, setupNames: SETUPS, rows: rowsOut } };
