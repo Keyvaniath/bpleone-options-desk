@@ -23,7 +23,9 @@ const { chromium } = require('playwright');
       } else console.log('BOX', w, s, 'none');
       await ov('pro-' + s);
     }
-    for (const pg of ['practice.html', 'learn.html', 'disclosures.html']) { await p.goto('http://localhost:8080/' + pg); await p.waitForTimeout(2500); await ov(pg); }
+    for (const pg of ['practice.html', 'learn.html', 'disclosures.html', 'about.html']) { await p.goto('http://localhost:8080/' + pg); await p.waitForTimeout(2500); await ov(pg); }
+    console.log('ABOUT', w, await p.evaluate(() => document.getElementById('record').innerText.replace(/\s+/g, ' ').slice(0, 700)));
+    if (w === 390) { const f = '/tmp/shots/about-390.jpg'; await p.screenshot({ path: f, type: 'jpeg', quality: 60, fullPage: true }); console.log('=====FILE ' + f); console.log(require('zlib').gzipSync(require('fs').readFileSync(f)).toString('base64')); }
     await p.goto('http://localhost:8080/ta-pick.html'); await p.waitForTimeout(4000);
     console.log('PICK', w, await p.evaluate(() => { const c = document.getElementById('playRecord'); return c ? c.innerText.replace(/\s+/g, ' ').slice(0, 400) : 'none'; }));
     await ov('pick');
