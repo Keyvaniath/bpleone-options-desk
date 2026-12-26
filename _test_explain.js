@@ -101,8 +101,10 @@ const tr = JSON.parse(fs.readFileSync(__dirname + '/data/snap/ta-tracker.json', 
 
 // ---------- daily pick: the stop and target working lands on the levels shown ----------
 const PP = require('./js/pick-plan.js');
-const pk = JSON.parse(fs.readFileSync(__dirname + '/data/snap/ta-pick.json', 'utf8'));
-const plan = PP.plan(pk, 'SPY', tr.names.SPY.bars, {}, nowMs);
+// Frozen Dec 22 files with the SPY paper put open (the live pick file has no open pick most days).
+const pk = JSON.parse(fs.readFileSync(__dirname + '/data/test/ta-pick-1222.json', 'utf8'));
+const tr22 = JSON.parse(fs.readFileSync(__dirname + '/data/test/ta-tracker-1222.json', 'utf8'));
+const plan = PP.plan(pk, 'SPY', tr22.names.SPY.bars, {}, nowMs);
 const L = E.pkData('SPY', plan.trade, null);
 if (L) {
   ['stop', 'target'].forEach(k => {

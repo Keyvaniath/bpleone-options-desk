@@ -25,7 +25,7 @@ function grade(pl, bars) {
   const out = Object.assign({}, pl, { entryDay: e.d, entry: r2(e.o) });
   out.stop = r2(call ? e.o - Play.STOP_ATR * pl.atr : e.o + Play.STOP_ATR * pl.atr);
   out.target = r2(call ? e.o + Play.TARGET_ATR * pl.atr : e.o - Play.TARGET_ATR * pl.atr);
-  out.strike = strikeFor(e.o);
+  out.strike = pl.exactStrike ? e.o : strikeFor(e.o);   // back-test: exact at-the-money (split-adjusted old prices of a few dollars made the listed-strike grid land far from the money)
   let exit = null;
   for (let k = 0; k < Play.HOLD && i0 + k < bars.length; k++) {
     const b = bars[i0 + k];
