@@ -12,6 +12,6 @@ ok(/by Thu, Dec 31: MSTR ±8.7%, BE ±6.8%, COIN ±6.8%/.test(M.lines[2].text) &
 ok(/five real past charts/.test(M.lines[3].text) && /2-day streak, 70% right/.test(M.lines[3].sub) && M.lines[3].cta === 'Start', 'drill line, not yet played');
 const D = Mo.model({ screen, drill: { streak: 3, today: { done: 5, score: 4 } } });
 ok(D.lines.length === 2 && /done: 4 of 5 right/.test(D.lines[1].text) && D.lines[1].cta === 'Five more', 'missing parts are left out; drill done');
-const el = { innerHTML: '' }; Mo.render(el, M); ok(/Your morning in a minute/.test(el.innerHTML) && (el.innerHTML.match(/class="mm-row"/g) || []).length === 4, 'renders four rows');
+const el = { innerHTML: '' }; Mo.render(el, M); ok(/Today in a minute/.test(el.innerHTML) && (el.innerHTML.match(/class="mm-row"/g) || []).length === 4, 'renders four rows');
 ok(Mo.candidates({ names: { A: [['d', 0.2]], B: [['d', 0.9]], C: [['d', 0.5]] } }, 2).join() === 'B,C', 'chain candidates by IV');
 console.log('morning: ' + n + ' checks passed');
