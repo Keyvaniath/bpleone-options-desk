@@ -73,32 +73,32 @@
       + '<li><b>Distance in ATRs</b> (one ATR is ' + m(x.atr) + ', a normal day\u2019s move): ' + x.atrStop.toFixed(2) + ' to the stop, ' + x.atrTgt.toFixed(2) + ' to the target.</li>'
       + (x.est ? '<li><b>Option estimate</b> ($' + esc(x.strike) + ' ' + esc(x.side) + ', ' + Math.round(x.iv * 100) + '% volatility, about two weeks out at entry): ' + m(x.est.v0) + ' in, about ' + m(x.est.v1) + ' now, ' + sgn(x.est.pct) + '% (' + usd(x.est.usd) + ' a contract). A Black-Scholes estimate, not a quote.</li>' : '')
       + (x.real ? '<li><b>Real delayed quotes</b> ($' + esc(x.real.strike) + ' expiring ' + day(x.real.exp) + '): ' + m(x.real.ask) + ' ask at entry, ' + m(x.real.bid) + ' bid now, ' + sgn(x.real.pct) + '% (' + usd(x.real.usd) + ' a contract).</li>' : '');
-    return '<article class="ob-card" aria-label="' + esc(who) + ', ' + esc(chip) + '">'
-      + '<div class="ob-top"><div class="ob-name"><b>' + esc(x.sym) + '</b> <span class="ob-side ' + (x.call ? 'c' : 'p') + '">' + (x.call ? 'Call' : 'Put') + '</span></div>'
-      + '<span class="ob-chip ' + cls + '">' + chip + ' ' + sgn(x.movePct) + '%</span></div>'
-      + '<div class="ob-bar" role="img" aria-label="Price ' + m(x.px) + ' between the stop ' + m(x.stop) + ' and the target ' + m(x.target) + '">'
-      + '<div class="ob-fill ' + cls + '" style="left:' + (Math.min(x.pos, x.posEntry) * 100).toFixed(1) + '%;width:' + (Math.abs(x.pos - x.posEntry) * 100).toFixed(1) + '%"></div>'
-      + '<div class="ob-entry" style="left:' + (x.posEntry * 100).toFixed(1) + '%"></div>'
-      + '<div class="ob-dot ' + cls + '" style="left:' + (x.pos * 100).toFixed(1) + '%"></div></div>'
-      + '<div class="ob-ends"><span>Get out<br><b>' + m(x.stop) + '</b></span><span class="ob-mid">In ' + m(x.entry) + '<br>Now <b>' + m(x.px) + '</b></span><span class="ob-r">Take the win<br><b>' + m(x.target) + '</b></span></div>'
-      + '<p class="ob-plain">' + esc(plain) + ' ' + esc(ends) + '</p>'
-      + '<details class="ob-more"><summary>Trader detail</summary><ul>' + detail + '</ul></details>'
-      + '<a class="ob-link" href="' + (base || '') + 'index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro&focus=play">Open the ' + esc(x.sym) + ' play card</a>'
+    return '<article class="opb-card" aria-label="' + esc(who) + ', ' + esc(chip) + '">'
+      + '<div class="opb-top"><div class="opb-name"><b>' + esc(x.sym) + '</b> <span class="opb-side ' + (x.call ? 'c' : 'p') + '">' + (x.call ? 'Call' : 'Put') + '</span></div>'
+      + '<span class="opb-chip ' + cls + '">' + chip + ' ' + sgn(x.movePct) + '%</span></div>'
+      + '<div class="opb-bar" role="img" aria-label="Price ' + m(x.px) + ' between the stop ' + m(x.stop) + ' and the target ' + m(x.target) + '">'
+      + '<div class="opb-fill ' + cls + '" style="left:' + (Math.min(x.pos, x.posEntry) * 100).toFixed(1) + '%;width:' + (Math.abs(x.pos - x.posEntry) * 100).toFixed(1) + '%"></div>'
+      + '<div class="opb-entry" style="left:' + (x.posEntry * 100).toFixed(1) + '%"></div>'
+      + '<div class="opb-dot ' + cls + '" style="left:' + (x.pos * 100).toFixed(1) + '%"></div></div>'
+      + '<div class="opb-ends"><span>Get out<br><b>' + m(x.stop) + '</b></span><span class="opb-mid">In ' + m(x.entry) + '<br>Now <b>' + m(x.px) + '</b></span><span class="opb-r">Take the win<br><b>' + m(x.target) + '</b></span></div>'
+      + '<p class="opb-plain">' + esc(plain) + ' ' + esc(ends) + '</p>'
+      + '<details class="opb-more"><summary>Trader detail</summary><ul>' + detail + '</ul></details>'
+      + '<a class="opb-link" href="' + (base || '') + 'index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro&focus=play">Open the ' + esc(x.sym) + ' play card</a>'
       + '</article>';
   }
 
   function render(el, M, opts) {
     opts = opts || {};
-    if (!M.plays.length) { el.innerHTML = '<p class="ob-empty">No paper play is open right now. New plays start at the open after a signal; the Pick page lists every one.</p>'; return; }
+    if (!M.plays.length) { el.innerHTML = '<p class="opb-empty">No paper play is open right now. New plays start at the open after a signal; the Pick page lists every one.</p>'; return; }
     var c = M.counts, first = M.plays[0];
-    var head = '<div class="ob-summary"><div class="ob-big"><b>' + c.open + '</b> paper plays open</div>'
-      + '<div class="ob-split"><span class="good">' + c.ahead + ' ahead</span> · <span class="bad">' + c.behind + ' behind</span></div>'
-      + '<p class="ob-note">Closest to a level: <b>' + esc(first.sym) + '</b>, ' + first.near.toFixed(2) + ' ATR from its ' + first.nearWhat + '. '
+    var head = '<div class="opb-summary"><div class="opb-big"><b>' + c.open + '</b> paper plays open</div>'
+      + '<div class="opb-split"><span class="good">' + c.ahead + ' ahead</span> · <span class="bad">' + c.behind + ' behind</span></div>'
+      + '<p class="opb-note">Closest to a level: <b>' + esc(first.sym) + '</b>, ' + first.near.toFixed(2) + ' ATR from its ' + first.nearWhat + '. '
       + (M.live ? 'Prices are about 15 minutes delayed.' : 'Prices are the ' + day(M.day) + ' close; the market is closed now.')
       + (c.waiting.length ? ' Waiting for the next open: ' + esc(c.waiting.join(', ')) + '.' : '') + '</p></div>';
-    var key = '<p class="ob-key">Each bar runs from <b>get out</b> (the stop) on the left to <b>take the win</b> (the target) on the right, so moving right is good for a call or a put. The thin line is where the play went in; the dot is the price now.</p>';
-    el.innerHTML = head + key + '<div class="ob-grid">' + M.plays.map(function (x) { return card(x, opts.base); }).join('') + '</div>'
-      + '<p class="ob-foot">Paper practice only: these plays come from a rule that lost money in its back-test, and nothing here is advice or places a trade. Option values are estimates.' + (opts.foot ? ' ' + opts.foot : '') + '</p>';
+    var key = '<p class="opb-key">Each bar runs from <b>get out</b> (the stop) on the left to <b>take the win</b> (the target) on the right, so moving right is good for a call or a put. The thin line is where the play went in; the dot is the price now.</p>';
+    el.innerHTML = head + key + '<div class="opb-grid">' + M.plays.map(function (x) { return card(x, opts.base); }).join('') + '</div>'
+      + '<p class="opb-foot">Paper practice only: these plays come from a rule that lost money in its back-test, and nothing here is advice or places a trade. Option values are estimates.' + (opts.foot ? ' ' + opts.foot : '') + '</p>';
   }
 
   var api = { model: model, render: render, card: card, HOLD: HOLD };
