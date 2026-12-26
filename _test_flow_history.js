@@ -44,11 +44,19 @@ ok(by.X.ft === 1 && by.Y.ft === -1 && !by.Z, 'follow-through is kept between -1 
 
 // Keeps at most KEEP_DAYS rows
 let h = null;
-for (let i = 0; i < W.KEEP_DAYS + 5; i++) {
-  const d = new Date(Date.UTC(2027, 0, 1) + i * 864e5).toISOString().slice(0, 10);
-  h = W.recordFlow(h, snap(d, 100 + i, [F('AAA', 1e6, 1e6, 1)]), true).hist;
-}
-ok(h.names.AAA.length === W.KEEP_DAYS && h.names.AAA[0][0] === '2027-01-06', 'oldest rows drop past the limit');
+const PP = require('./js/pick-plan.js');   // trading days only (12/26: weekends and holidays are never stored)
+const sess = ['2027-01-04'];
+while (sess.length < W.KEEP_DAYS + 5) sess.push(PP.nextSession(sess[sess.length - 1]));
+sess.forEach((d, i) => { h = W.recordFlow(h, snap(d, 100 + i, [F('AAA', 1e6, 1e6, 1)]), true).hist; });
+ok(h.names.AAA.length === W.KEEP_DAYS && h.names.AAA[0][0] === sess[5], 'oldest rows drop past the limit');
+
+// 12/26 audit: a market holiday is never stored, and one already stored is dropped with the follow-through it wrote
+const hol = W.recordFlow(null, snap('2026-12-25', 1, [F('AAA', 1e6, 1e6, 1)]), true);
+ok(!hol.changed && !hol.hist.names.AAA, 'a holiday snapshot records nothing');
+const stored = { startedOn: '2026-12-23', lastDay: '2026-12-25', final: true, names: { AAA: [['2026-12-23', 1, 1, 1, 10, 0.2, 3], ['2026-12-24', 1, 1, 1, 10, 0, 7], ['2026-12-25', 1, 1, 1, 10, null, null]] } };
+const fixed = W.recordFlow(stored, null, true);
+ok(fixed.changed && fixed.hist.names.AAA.length === 2 && fixed.hist.lastDay === '2026-12-24', 'a stored holiday row is dropped');
+ok(fixed.hist.names.AAA[1][5] === null && fixed.hist.names.AAA[0][5] === 0.2, 'the holiday-written follow-through is cleared, earlier ones kept');
 ok(!W.recordFlow(null, { ok: false }, true).changed && !W.recordFlow(null, null, true).changed, 'a failed snapshot writes nothing');
 
 // Reader

@@ -11,6 +11,7 @@
    A chain shows daily totals, not who bought or sold, so "call-heavy" is where money traded, not a
    proven bet. Usage: node _flow_grade.js [snapshot=data/snap/options-flow.json] [grade=data/snap/flow-grade.json] */
 const fs = require('fs');
+const { isSession } = require('./js/pick-plan.js');   // NYSE calendar (12/26 audit: Dec 25 was logged as a session)
 
 const RULES = 'flow-gh-v1: net $-flow beyond +/-15% of total; graded 5 saved sessions later vs the same list';
 const LEAN = 0.15;
@@ -34,8 +35,13 @@ function empty() { return { rules: RULES, startedOn: null, lastDay: null, update
 // Returns { grade, changed }. grade.days = saved sessions (oldest first); px[day] = { SYM: spot }.
 function capture(prev, snap, nearClose) {
   const g = prev ? JSON.parse(JSON.stringify(prev)) : empty();
-  if (!snap || !snap.ok || !snap.day || !nearClose || !Array.isArray(snap.flows) || !snap.detail) return { grade: g, changed: false };
-  if (g.lastDay && snap.day <= g.lastDay) return { grade: g, changed: false };   // one capture per day
+  // A market holiday is not a session. 12/25 was saved as one (prices = 12/24's), so the 12/18 calls were
+  // graded after 4 sessions at 12/24's prices. Drop such days with their calls, and re-open any call that
+  // was graded on one, so it is graded again on the right session.
+  const pruned = prune(g);
+  if (pruned) { resolve(g); g.summary = summarize(g); }
+  if (!snap || !snap.ok || !snap.day || !nearClose || !Array.isArray(snap.flows) || !snap.detail || !isSession(snap.day)) return { grade: g, changed: pruned };
+  if (g.lastDay && snap.day <= g.lastDay) return { grade: g, changed: pruned };   // one capture per day
   const px = {};
   Object.keys(snap.detail).forEach(s => { const v = snap.detail[s] && snap.detail[s].spot; if (v > 0) px[s] = v; });
   if (Object.keys(px).length < 5) return { grade: g, changed: false };          // too thin to be a session
@@ -55,6 +61,21 @@ function capture(prev, snap, nearClose) {
   if (g.calls.length > KEEP_CALLS) g.calls.splice(0, g.calls.length - KEEP_CALLS);
   g.summary = summarize(g);
   return { grade: g, changed: true };
+}
+
+function prune(g) {
+  const bad = g.days.filter(d => !isSession(d));
+  let n = bad.length;
+  if (n) {
+    g.days = g.days.filter(d => isSession(d));
+    bad.forEach(d => { delete g.px[d]; });
+    g.calls = g.calls.filter(c => isSession(c.day));
+    if (g.lastDay && !isSession(g.lastDay)) g.lastDay = g.days.length ? g.days[g.days.length - 1] : null;
+  }
+  g.calls.forEach(c => {
+    if (c.exitDay && !isSession(c.exitDay)) { delete c.exitDay; delete c.exit; c.ret = null; delete c.hit; delete c.base; n++; }
+  });
+  return n > 0;
 }
 
 function resolve(g) {

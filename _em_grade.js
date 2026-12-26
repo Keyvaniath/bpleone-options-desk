@@ -11,6 +11,7 @@
    Usage: node _em_grade.js [snapshot=data/snap/options-flow.json] [state=data/snap/em-grade.json] */
 'use strict';
 const fs = require('fs');
+const { isSession } = require('./js/pick-plan.js');   // NYSE calendar (12/26 audit: Dec 25 was logged as a session)
 
 const AFTER_HM = 1600;      // grade and record only from 4:00 PM ET
 const KEEP_PER_NAME = 60;   // graded rows kept per name
@@ -35,11 +36,16 @@ function summarize(done) {
 // Pure: (previous state, snapshot, hm override for tests) -> { state, changed }.
 function update(prev, snap, hm) {
   const s = prev ? JSON.parse(JSON.stringify(prev)) : { startedOn: null, pending: [], done: {}, missed: 0 };
-  if (!snap || !snap.detail || !snap.day || !snap.updatedAt) return { state: s, changed: false };
+  // A market holiday is not a session: 12/25's after-close pass saved a second set of ranges off 12/24's
+  // prices. Drop ranges saved on such a day, and neither grade nor save on one.
+  const before = s.pending.length;
+  s.pending = s.pending.filter(p => isSession(p.day));
+  const pruned = s.pending.length !== before;
+  if (!snap || !snap.detail || !snap.day || !snap.updatedAt || !isSession(snap.day)) return { state: s, changed: pruned };
   const t = hm == null ? hmET(snap.updatedAt) : hm;
-  if (t < AFTER_HM) return { state: s, changed: false };
+  if (t < AFTER_HM) return { state: s, changed: pruned };
   const day = snap.day;
-  let changed = false;
+  let changed = pruned;
   // 1. grade
   const keep = [];
   s.pending.forEach(p => {

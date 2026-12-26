@@ -6,6 +6,7 @@
    so nothing is back-filled and IV rank stays blank until a name has MIN_DAYS readings.
    Usage: node _iv_history.js [snapshot=data/snap/options-flow.json] [history=data/snap/iv-history.json] */
 const fs = require('fs');
+const { isSession } = require('./js/pick-plan.js');   // NYSE calendar (12/26 audit: Dec 25 was logged as a session)
 
 const KEEP_DAYS = 400;   // a bit over a year of trading days
 const WINDOW = 252;      // IV rank / percentile look back one trading year
@@ -17,9 +18,21 @@ function recordIv(hist, snap, nearClose) {
   const out = { updatedAt: hist && hist.updatedAt || null, startedOn: hist && hist.startedOn || null,
     lastDay: hist && hist.lastDay || null, final: !!(hist && hist.final), names: {} };
   Object.keys((hist && hist.names) || {}).forEach(s => { out.names[s] = hist.names[s].slice(); });
-  if (!snap || !snap.ok || !snap.day || !snap.detail) return { hist: out, changed: false };
-  if (out.lastDay === snap.day && (out.final || !nearClose)) return { hist: out, changed: false };   // today already settled
-  if (out.lastDay && snap.day < out.lastDay) return { hist: out, changed: false };
+  // A market holiday is not a trading day: Yahoo still serves the last session's chains, and on 12/25 that
+  // stored a second reading of 12/24 under 12/25. Drop any such day already stored, and record none.
+  let pruned = false;
+  Object.keys(out.names).forEach(s => {
+    const keep = out.names[s].filter(r => isSession(r[0]));
+    if (keep.length !== out.names[s].length) { out.names[s] = keep; pruned = true; }
+  });
+  if (out.lastDay && !isSession(out.lastDay)) {
+    pruned = true;
+    out.lastDay = Object.keys(out.names).reduce((m, s) => { const r = out.names[s]; const d = r.length ? r[r.length - 1][0] : null; return d && (!m || d > m) ? d : m; }, null);
+    out.final = true;
+  }
+  if (!snap || !snap.ok || !snap.day || !snap.detail || !isSession(snap.day)) return { hist: out, changed: pruned };
+  if (out.lastDay === snap.day && (out.final || !nearClose)) return { hist: out, changed: pruned };   // today already settled
+  if (out.lastDay && snap.day < out.lastDay) return { hist: out, changed: pruned };
   let wrote = false;
   Object.keys(snap.detail).forEach(sym => {
     const iv = snap.detail[sym] && snap.detail[sym].iv30;
@@ -36,7 +49,7 @@ function recordIv(hist, snap, nearClose) {
     out.updatedAt = snap.updatedAt; out.lastDay = snap.day; out.final = !!nearClose;
     if (!out.startedOn) out.startedOn = snap.day;
   }
-  return { hist: out, changed: wrote };
+  return { hist: out, changed: wrote || pruned };
 }
 
 function nearCloseET(ms) {
