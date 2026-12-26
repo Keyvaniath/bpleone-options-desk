@@ -164,7 +164,7 @@
     const src = (ch ? OptionsSnap.sourceText(ch) : 'Yahoo chain snapshot · as of ' + asOf(v.updatedAt)) + ' · ~15 min delayed. Greeks and gamma are Black-Scholes estimates; gamma uses the usual convention that dealers own the calls and are short the puts.';
     // The play (12/22): one call, put or "wait" a beginner can follow, at the top of Pro.
     let play = null;
-    try { if (window.PlayCard) play = PlayCard.model(sym, ta, ch, pickOut, prec, spot, Date.now(), pbt); } catch (e) { play = null; }
+    try { if (window.PlayCard) play = PlayCard.model(sym, ta, ch, pickOut, prec, spot, Date.now(), pbt, F.crush); } catch (e) { play = null; }
     let html = (play ? PlayCard.html(play) : '') + '<div class="card pv-card"><div class="pv-head"><div class="card-title">Pro options view</div><span class="pv-src">' + esc(src) + '</span></div>'
       + '<ul class="pv-lines">' + v.lines.map(l => '<li>' + esc(l) + '</li>').join('') + (vr ? '<li>' + esc('Implied volatility is ' + vr.ratio.toFixed(2) + '× the last 20 days\' actual moves (' + pct(rv) + '): ' + vr.text + '.') + '</li>' : '') + (er ? '<li>Earnings ' + esc(er.date) + ' (' + esc(er.timing || '') + '): options price about a ±' + f2(er.impliedPct) + '% move for the report.</li>' : '') + '</ul>'
       + '<div class="pv-tiles">' + tiles.map((t, i) => '<div class="pv-tile xp-b"' + xa(XK[i], i) + '><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div></div>';
