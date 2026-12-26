@@ -54,16 +54,16 @@
 
   // Build the card's content. ta = data/snap/ta/SYM.json, ch = expanded chain, pick = PickPlan.plan(...) for SPY/QQQ,
   // rec = data/snap/play-record.json, spot = latest price.
-  function model(sym, ta, ch, pick, rec, spot, nowMs, bt) {
+  function model(sym, ta, ch, pick, rec, spot, nowMs, bt, er, pq) {
     var pp = PP(), t = T();
     var pl = ta && ta.read && ta.read.play;
-    var m = { sym: sym, kind: 'wait', tested: !!(pl && pl.tested), rule: pl ? pl.rule : (sym === 'SPY' ? 'rsi2_pullback' : sym === 'QQQ' ? 'macd_cross' : 'four_checks'), why: [], record: null };
+    var m = { _er: er || null, _pq: pq || null, sym: sym, kind: 'wait', tested: !!(pl && pl.tested), rule: pl ? pl.rule : (sym === 'SPY' ? 'rsi2_pullback' : sym === 'QQQ' ? 'macd_cross' : 'four_checks'), why: [], record: null };
     m.ruleName = RULE_NAME[m.rule] || 'the rule';
     var today = pp ? pp.et(nowMs).date : new Date(nowMs).toISOString().slice(0, 10);
     var readDay = (pl && pl.day) || (ta && ta.read && ta.read.day) || null;
     m.readDay = readDay;
     m.nextClose = readDay && pp ? pp.nextSession(readDay) : null;
-    if (bt && bt.pooled && m.rule === 'four_checks') m.bt = { n: bt.names ? Object.keys(bt.names).filter(function (k) { return k !== 'SPY' && k !== 'QQQ'; }).length : null, pooled: bt.pooled.late, mine: bt.names && bt.names[sym] ? bt.names[sym].late : null, early: bt.pooled.early, split: bt.split };
+    if (bt && bt.pooled && m.rule === 'four_checks') m.bt = { n: bt.names ? Object.keys(bt.names).filter(function (k) { return k !== 'SPY' && k !== 'QQQ'; }).length : null, pooled: bt.pooled.late, mine: bt.names && bt.names[sym] ? bt.names[sym].late : null, early: bt.pooled.early, split: bt.split, random: bt.random && bt.random.late && bt.random.late.plays ? bt.random.late : null };
     if (rec && rec.summary) m.record = { all: rec.summary.all, mine: rec.summary.bySym && rec.summary.bySym[sym] || null, startedOn: rec.startedOn };
 
     // ---- SPY and QQQ: the Daily Chart Pick, word for word ----
@@ -95,8 +95,8 @@
     // 12/22 fix: a paper play still open from an earlier signal is held, like the SPY pick. The rule holds one play per
     // name at a time, so a later close never shows "wait" or a second buy while it runs.
     var held = rec && Array.isArray(rec.plays) ? rec.plays.filter(function (p) { return p.sym === sym && p.status === 'open' && (!pl || p.signalDay < pl.day); })[0] : null;
-    if (held) return holdCard(m, sym, held, pl, ch, pp, nowMs);
-    if (!pl) { m.kind = 'nodata'; m.headline = 'No play yet'; m.why.push('The chart read for ' + sym + ' does not have the play rule yet. It is worked out after each close.'); return m; }
+    if (held) { m._held = held; return holdCard(m, sym, held, pl, ch, pp, nowMs); }
+    if (!pl) { delete m._er; delete m._pq; m.kind = 'nodata'; m.headline = 'No play yet'; m.why.push('The chart read for ' + sym + ' does not have the play rule yet. It is worked out after each close.'); return m; }
     var c = pl.checks;
     if (c) m.checks = { up: c.up, down: c.down, nums: c };
     if (!pl.side) {
@@ -110,6 +110,7 @@
     var entryDay = pp ? pp.nextSession(pl.day) : null;
     var lastDay = pp && entryDay ? pp.nthSession(entryDay, HOLD) : null;
     var mine = rec && Array.isArray(rec.plays) ? rec.plays.filter(function (p) { return p.sym === sym && p.signalDay === pl.day; })[0] : null;
+    if (mine) m._held = mine;   // its real quotes, once the desk has some
     var entry = mine && mine.entry ? mine.entry : null;
     var base = entry || pl.close;
     var call = pl.side === 'call';
@@ -163,7 +164,45 @@
     if (!k) m.planner = null;
     return finish(m, nowMs);
   }
+  // 12/22: an earnings report before the contract expires changes the trade: the option's implied volatility usually
+  // drops right after the report and the stock can gap past the stop. data/iv-crush.json lists reports in its window.
+  function earnings(m) {
+    var er = m._er; delete m._er;
+    if (!er || (m.kind !== 'play' && m.kind !== 'hold')) return;
+    var row = Array.isArray(er.rows) ? er.rows.filter(function (r) { return r.sym === m.sym; })[0] : null;
+    var until = (m.contract && m.contract.exp) || m.lastDay;   // inHold: a report after the last day's close comes after the play is sold
+    if (row && row.date && until && row.date <= until) {
+      m.earn = { date: row.date, timing: row.timing, inHold: !!(m.lastDay && (row.date < m.lastDay || (row.date === m.lastDay && row.timing !== 'amc'))), impliedPct: row.impliedPct, crushPct: row.crushPct };
+    } else if (!row && er.windowDays && until) {
+      m.earnNote = 'Earnings dates are checked ' + er.windowDays + ' days ahead; none falls in that window for ' + m.sym + '.';
+    }
+  }
+  function earnText(m) {
+    var e = m.earn; if (!e) return '';
+    var when = e.timing === 'bmo' ? ' before the open' : e.timing === 'amc' ? ' after the close' : '';
+    return m.sym + ' reports earnings on ' + day(e.date) + when + (e.inHold ? ', inside this play\u2019s hold' : ', after the last hold day but before the contract expires')
+      + '. Options usually lose value right after a report' + (e.crushPct != null ? ' (implied volatility is priced to drop about ' + Math.round(e.crushPct) + '%)' : '')
+      + (e.impliedPct != null ? ', and options price a \u00b1' + Number(e.impliedPct).toFixed(1) + '% move on the report' : '')
+      + (e.inHold ? ', which can jump past the stop or the target overnight.' : '.') + ' The rule does not skip earnings; on paper it still counts.';
+  }
+  // 12/22: the real delayed quotes the desk kept for this paper play (data/snap/play-quotes.json, _play_quotes.js).
+  function realQuote(m) {
+    var pq = m._pq, held = m._held; delete m._pq; delete m._held;
+    if (!pq || !pq.plays || !held) return;
+    var q = pq.plays[held.sym + '|' + held.signalDay];
+    if (!q || !q.contract || !(q.entryAsk > 0)) return;
+    var b = q.last && q.last.bid;
+    m.real = { strike: q.contract.strike, exp: q.contract.exp, entryAsk: q.entryAsk, entryAt: q.entryAt, bid: b, at: q.last && q.last.at,
+      pct: b != null ? Math.round((b / q.entryAsk - 1) * 1000) / 10 : null, usd: b != null ? Math.round((b - q.entryAsk) * 100) : null };
+  }
+  function realText(m) {
+    var r = m.real; if (!r) return '';
+    return 'Real delayed quotes for the $' + r.strike + ' ' + (m.contract && m.contract.side || '') + ' expiring ' + day(r.exp) + ': in at $' + f2(r.entryAsk) + ' (the ask on the first quote from 10:00 AM ET, about the 9:45 price)'
+      + (r.bid != null ? ', now $' + f2(r.bid) + ' bid, ' + (r.usd >= 0 ? '+' : '\u2212') + '$' + Math.abs(r.usd) + ' a contract (' + (r.pct >= 0 ? '+' : '\u2212') + Math.abs(r.pct).toFixed(1) + '%) if sold at the bid' : '') + '. Quotes, not fills.';
+  }
   function finish(m, nowMs) {
+    realQuote(m);
+    earnings(m);
     var k = m.contract;
     if (k && k.ask > 0) { m.cost = k.ask * 100; m.maxLoss = m.cost; }
     if (m.planner && T()) m.planner.holdDays = Math.max(1, T().sessionsLeft(m.planner.lastDay, nowMs));
@@ -186,6 +225,26 @@
     return out;
   }
 
+  // "How you'd place this": the order steps a beginner needs, from the card's own numbers (12/26). Practice only.
+  function placeSteps(m) {
+    var k = m.contract || {}, S = m.sym, side = k.side === 'put' ? 'put' : 'call', out = [];
+    if (!k.strike) return out;
+    var name = S + ' ' + (k.exp ? day(k.exp) : '') + ' $' + k.strike + ' ' + side;
+    var mid = k.bid > 0 && k.ask > 0 ? (k.bid + k.ask) / 2 : null, wide = k.spreadPct != null && k.spreadPct > 10;
+    var lim = mid ? ' A limit order near the middle of the bid and ask is about $' + f2(mid) + ' (bid $' + f2(k.bid) + ', ask $' + f2(k.ask) + ').' : '';
+    var sellWord = side === 'call' ? (m.target != null ? 'rises to $' + f2(m.target) + ' or falls to $' + f2(m.stop) : '') : (m.target != null ? 'falls to $' + f2(m.target) + ' or rises to $' + f2(m.stop) : '');
+    if (m.kind === 'play') {
+      out.push({ b: 'Try it on paper first', t: 'Enter the same trade on the Practice page (pick ' + S + ' and ' + (side === 'call' ? 'Call' : 'Put') + ') and follow it to the end before using real money.', href: 'practice.html?sym=' + encodeURIComponent(S) });
+      out.push({ b: 'The order', t: 'Buy to open, 1 contract, the ' + name + '.' });
+      out.push({ b: 'The price', t: (lim || 'Use a limit order, not a market order.') + ' A market order can fill at a worse price' + (wide ? ', and this spread is wide.' : ' when the spread is wide.') });
+    } else {
+      out.push({ b: 'Already open on paper', t: 'The paper play is in, so the steps left are the exit. If you are not in it, the rule waits for the next signal.' });
+    }
+    out.push({ b: 'The exit plan', t: 'The stop and target are ' + S + '\u2019s share price, not the option\u2019s. Some brokers can sell the option for you when the stock ' + sellWord + ' (often called a conditional order); check your broker\u2019s help pages for it. If yours can\u2019t, set two price alerts on ' + S + ' and sell when one goes off.' });
+    out.push({ b: 'Getting out', t: 'Sell to close the same contract, again with a limit near the middle, when a level is hit or by the close on ' + day(m.lastDay) + ' at the latest.' });
+    out.push({ b: 'Size', t: 'One contract, and only money you are fine losing all of: an option can expire worth nothing.' });
+    return out;
+  }
   function html(m) {
     var h = '<div class="card pv-card pc-card pc-' + m.kind + '" id="pvPlay"><div class="pv-head"><div class="card-title">🎯 The play</div><span class="pv-src">'
       + (m.pickPage ? 'Same as the Pick page · paper only' : m.bt ? 'Back-tested: no edge · paper only' : 'Untested rule · paper only') + '</span></div>';
@@ -194,8 +253,11 @@
       var k = m.contract || {};
       h += '<div class="pc-grid">'
         + cell('Contract', esc(m.sym + ' $' + k.strike + ' ' + k.side), k.exp ? 'expires ' + day(k.exp) : 'no liquid expiry quoted')
-        + cell('Cost', usd0(m.cost), k.ask > 0 ? '1 contract at the ask, $' + f2(k.ask) + ' × 100' : 'no ask in the snapshot')
-        + cell('Most you can lose', usd0(m.maxLoss), 'what you pay')
+        + (m.kind === 'hold'
+          ? cell('To buy it now', usd0(m.cost), k.ask > 0 ? 'today\u2019s ask, $' + f2(k.ask) + ' × 100 (not what the paper play paid)' : 'no ask in the snapshot')
+            + cell('Most you can lose', usd0(m.maxLoss), 'if bought now: what you pay')
+          : cell('Cost', usd0(m.cost), k.ask > 0 ? '1 contract at the ask, $' + f2(k.ask) + ' × 100' : 'no ask in the snapshot')
+            + cell('Most you can lose', usd0(m.maxLoss), 'what you pay'))
         + cell('Get out if wrong', '$' + f2(m.stop), m.sym + ' share price ' + (k.side === 'call' ? 'falls to' : 'rises to') + ' this')
         + cell('Take the win', '$' + f2(m.target), m.sym + ' share price ' + (k.side === 'call' ? 'rises to' : 'falls to') + ' this')
         + cell('Last day to hold', day(m.lastDay), 'sell by the close if neither level is hit')
@@ -204,7 +266,13 @@
         + '<li><b>Why ' + esc(k.side === 'call' ? 'a call' : 'a put') + ':</b> ' + esc(m.why.join(' ')) + '</li>'
         + (m.whyContract ? '<li><b>Why this contract:</b> ' + esc(m.whyContract) + '</li>' : '')
         + '<li><b>About the levels:</b> they are ' + esc(m.sym) + '\u2019s share price, not the option\u2019s, ' + esc(m.levelsBasis) + '.</li>'
-        + (m.note ? '<li>' + esc(m.note) + '</li>' : '') + '</ul>';
+        + (m.note ? '<li>' + esc(m.note) + '</li>' : '')
+        + (m.real ? '<li><b>Where it stands:</b> ' + esc(realText(m)) + '</li>' : '')
+        + (m.earn ? '<li class="pc-earn"><b>\u26a0 Earnings:</b> ' + esc(earnText(m)) + '</li>' : m.earnNote ? '<li>' + esc(m.earnNote) + '</li>' : '') + '</ul>';
+      var ps = placeSteps(m);
+      if (ps.length) h += '<details class="pc-how"><summary>How you\u2019d place this (try it on paper first)</summary><ol class="pc-list">'
+        + ps.map(function (x) { return '<li><b>' + esc(x.b) + ':</b> ' + esc(x.t) + (x.href ? ' <a href="' + esc(x.href) + '">Open Practice</a>' : '') + '</li>'; }).join('')
+        + '</ol><div class="pc-howfoot">Practice only. This site never places a trade and does not suggest trading real money; the rule lost money in its back-test.</div></details>';
       h += '<div class="pc-actions">' + (m.planner ? '<button class="pv-more pc-open" id="pcOpen">Open this play in the planner</button>' : '')
         + (m.pickPage ? ' <a class="pv-more" href="ta-pick.html">Full steps on the Pick page</a>' : '') + '</div>';
     } else {
@@ -225,6 +293,7 @@
     if (m.bt && m.bt.pooled && m.bt.pooled.plays) {
       var b = m.bt.pooled, mb = m.bt.mine;
       h += '<div class="pc-rec pc-bt"><b>What the back-test says:</b> since 2019 this rule made ' + b.plays.toLocaleString('en-US') + ' plays across ' + (m.bt.n || 'all the') + ' names. Its exit went the right way ' + Math.round(b.dirRight) + '% of the time, and the option lost ' + Math.abs(b.avgOpt).toFixed(1) + '% of what it cost per play on average after costs (2004 to 2018: ' + (m.bt.early.avgOpt >= 0 ? '+' : '−') + Math.abs(m.bt.early.avgOpt).toFixed(1) + '%).'
+        + (m.bt.random ? ' Picking call or put at random on the same names, graded the same way, ' + (m.bt.random.avgOpt >= 0 ? 'made ' : 'lost ') + Math.abs(m.bt.random.avgOpt).toFixed(1) + '% a play over the same years, so ' + (b.avgOpt <= m.bt.random.avgOpt + 1 ? 'the four checks did no better than chance.' : 'the four checks did ' + (b.avgOpt - m.bt.random.avgOpt).toFixed(1) + ' points better, which a back-test can still show by luck.') : '')
         + (mb && mb.plays ? ' ' + esc(m.sym) + ' alone: ' + mb.plays + ' plays, ' + (mb.avgOpt >= 0 ? '+' : '−') + Math.abs(mb.avgOpt).toFixed(1) + '% a play' + (mb.avgOpt > 0 ? ', which one name’s history can show by luck' : '') + '.' : '')
         + ' So this card shows what the rule would do, for practice on paper, not a trade to make with money.</div>';
     }
@@ -256,7 +325,7 @@
     return 'Pro play: ' + an(sym) + sym + ' ' + pl.side + ' on paper (the rule lost money in its back-test). Contract, levels and last day in Pro.';
   }
 
-  var api = { model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
+  var api = { placeSteps: placeSteps, realText: realText, earnText: earnText, model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PlayCard = api;
 })();

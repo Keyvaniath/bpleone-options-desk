@@ -107,13 +107,20 @@ function makeBars(n, drift, wig) {
 {
   const BT = require('./_play_backtest.js');
   const now = Date.parse('2026-12-22T15:00:00Z');
-  const bt = { split: '2019-01-01', pooled: { late: { plays: 10344, dirRight: 45.98, avgOpt: -4.12 }, early: { plays: 1, avgOpt: -2.68 } }, names: { MSFT: { late: { plays: 262, avgOpt: -3.36 } }, AAPL: {}, SPY: {} } };
+  const bt = { split: '2019-01-01', pooled: { late: { plays: 10344, dirRight: 45.98, avgOpt: -4.12 }, early: { plays: 1, avgOpt: -3.18 } }, random: { late: { plays: 23974, avgOpt: -3.56 } }, names: { MSFT: { late: { plays: 262, avgOpt: -3.36 } }, AAPL: {}, SPY: {} } };
   const ta = { read: { day: '2026-12-21', play: { rule: 'four_checks', day: '2026-12-21', close: 100, atr: 2, side: null, checks: null, next: {} } } };
   const m = C.model('MSFT', ta, null, null, null, 100, now, bt);
   const h = C.html(m);
   ok(/Back-tested: no edge/.test(h) && /10,344 plays across 2 names/.test(h) && /lost 4\.1% of what it cost/.test(h) && /MSFT alone: 262 plays, −3\.4%/.test(h), 'card shows the back-test');
+  ok(/2004 to 2018: −3\.2%/.test(h) && /at random on the same names, graded the same way, lost 3\.6% a play over the same years, so the four checks did no better than chance/.test(h), 'card says the early figure and that the signal matched random picks');
+  const h0 = C.html(C.model('MSFT', ta, null, null, null, 100, now, Object.assign({}, bt, { random: null })));
+  ok(!/at random/.test(h0), 'no random sentence when the back-test file has no baseline');
+  const hb = C.html(C.model('MSFT', ta, null, null, null, 100, now, Object.assign({}, bt, { random: { late: { plays: 5, avgOpt: -9 } } })));
+  ok(/did 4\.9 points better, which a back-test can still show by luck/.test(hb) && !/no better than chance/.test(hb), 'the sentence follows the numbers when the rule beats random picks');
   const bars = makeBars(500, 0.0005, 0.012);
   const t = BT.run('X', bars);
+  const R0 = require('./_play_record.js'), bb = makeBars(30, 0, 0.01);
+  ok(R0.grade({ sym: 'X', side: 'call', exactStrike: true, signalDay: bb[0].d, signalClose: bb[0].c, atr: 1, iv: 0.3 }, bb.slice(0, 8)).strike === bb[1].o, 'back-test grades at the exact entry open as the strike');
   ok(t.length > 5 && t.every(x => ['stop', 'target', 'time'].includes(x.how) && isFinite(x.opt)), 'back-test plays are graded like the record');
   for (let i = 1; i < t.length; i++) if (t[i].d < t[i - 1].d) { ok(false, 'plays in order'); break; }
   const st = BT.stats([{ opt: 10, move: 1, side: 'call', how: 'target' }, { opt: -20, move: -1, side: 'put', how: 'stop' }, { opt: 5, move: 1, side: 'call', how: 'time' }]);
@@ -140,5 +147,55 @@ function makeBars(n, drift, wig) {
   ok(C.model('XOM', split, ch, null, done, 158, now).kind === 'wait', 'a finished play no longer holds the card');
 }
 
+// 7. Earnings before expiry are flagged on the card (12/22).
+{
+  const now = Date.parse('2026-12-22T15:00:00Z');
+  const mk = (exp, strike, type, bid, ask, oi, vol) => ({ type, strike, expiration: exp, bid, ask, mid: (bid + ask) / 2, last: ask, iv: 0.3, oi, volume: vol });
+  const ch = { updatedAt: now, spot: 458, expirations: ['2026-12-31'], contracts: [mk('2026-12-31', 457.5, 'call', 5, 5.2, 900, 400)] };
+  const ta = { read: { day: '2026-12-21', play: { rule: 'four_checks', tested: false, day: '2026-12-21', close: 458.76, atr: 9.1, side: 'call',
+    checks: { up: [true, true, true, true], down: [false, false, false, false], rsi: 55, e20: 450, s200: 440, macd: 1, sig: 0.5 }, next: {} } } };
+  const er = { windowDays: 14, rows: [{ sym: 'MSFT', date: '2026-12-28', timing: 'amc', impliedPct: 4.2, crushPct: 38.4 }] };
+  const m = C.model('MSFT', ta, ch, null, null, 458, now, null, er);
+  ok(m.earn && m.earn.inHold && m.earn.date === '2026-12-28', 'a report inside the hold is flagged');
+  const txt = C.earnText(m);
+  ok(/reports earnings on Mon, Dec 28 after the close, inside this play.s hold/.test(txt) && /about 38%/.test(txt) && /4\.2% move/.test(txt), 'earnings line in plain words: ' + txt);
+  ok(/Earnings:/.test(C.html(m)), 'card shows the earnings line');
+  const none = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [] });
+  ok(!none.earn && /checked 14 days ahead/.test(none.earnNote) && !('_er' in none), 'no report in the window says how far it looked');
+  const lastAmc = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [{ sym: 'MSFT', date: '2026-12-29', timing: 'amc' }] });
+  const lastBmo = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [{ sym: 'MSFT', date: '2026-12-29', timing: 'bmo' }] });
+  ok(lastAmc.earn && !lastAmc.earn.inHold && lastBmo.earn && lastBmo.earn.inHold, 'a report after the close on the last hold day comes after the play is sold; before the open it is inside');
+  const late = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [{ sym: 'MSFT', date: '2027-01-05', timing: 'bmo' }] });
+  ok(!late.earn, 'a report after expiry is not flagged');
+}
+
+// 8. Real delayed quotes on the card (12/22).
+{
+  const now = Date.parse('2026-12-23T18:00:00Z');
+  const mk = (exp, strike, type, bid, ask, oi, vol) => ({ type, strike, expiration: exp, bid, ask, mid: (bid + ask) / 2, last: ask, iv: 0.3, oi, volume: vol });
+  const ch = { updatedAt: now, spot: 158, expirations: ['2026-12-31'], contracts: [mk('2026-12-31', 160, 'put', 2.5, 2.6, 900, 400)] };
+  const rec = { plays: [{ sym: 'XOM', side: 'put', signalDay: '2026-12-21', atr: 3.6, status: 'open', entryDay: '2026-12-22', entry: 158.69, stop: 162.29, target: 153.29, strike: 159 }] };
+  const split = { read: { day: '2026-12-22', play: { rule: 'four_checks', day: '2026-12-22', close: 158.7, atr: 3.6, side: null, checks: { up: [true, true, false, true], down: [false, false, true, false], rsi: 48, e20: 156, s200: 150, macd: 1, sig: 0.5 }, next: {} } } };
+  const pq = { plays: { 'XOM|2026-12-21': { contract: { strike: 160, exp: '2026-12-31' }, entryAsk: 2.0, entryAt: now - 864e5, last: { bid: 2.5, ask: 2.6, at: now } } } };
+  const m = C.model('XOM', split, ch, null, rec, 158, now, null, null, pq);
+  ok(m.real && m.real.usd === 50 && m.real.pct === 25, 'held card gets the real quote gain, got ' + JSON.stringify(m.real));
+  ok(/in at \$2\.00 .*now \$2\.50 bid, \+\$50 a contract \(\+25\.0%\)/.test(C.realText(m)) && /Where it stands/.test(C.html(m)), 'real quote line: ' + C.realText(m));
+  ok(!('_pq' in m) && !('_held' in m), 'helper fields removed');
+  ok(!C.model('XOM', split, ch, null, rec, 158, now, null, null, { plays: {} }).real, 'no quotes yet, no line');
+}
+
+// 9. "How you'd place this" box (12/26): order steps from the card's own numbers, practice only.
+{
+  const m = { kind: 'play', sym: 'AAPL', stop: 339.04, target: 354.6, lastDay: '2026-12-31', contract: { side: 'call', strike: 345, exp: '2027-01-08', bid: 5.55, ask: 5.85, spreadPct: 5.3 } };
+  const st = C.placeSteps(m), txt = st.map(x => x.b + ': ' + x.t).join(' | ');
+  ok(/Buy to open, 1 contract, the AAPL .*\$345 call/.test(txt) && /about \$5\.70 \(bid \$5\.55, ask \$5\.85\)/.test(txt), 'order line and a limit near the mid');
+  ok(/rises to \$354\.60 or falls to \$339\.04/.test(txt) && /price alerts on AAPL/.test(txt) && /Sell to close/.test(txt), 'exit plan on the share price, alerts if no conditional order, sell to close');
+  ok(st[0].href === 'practice.html?sym=AAPL' && /expire worth nothing/.test(txt), 'paper first with a Practice link; size warning');
+  const h = C.html(Object.assign({ headline: 'Buy AAPL $345 call', why: ['x'], getIn: 'At the open', levelsBasis: 'from the open', cost: 585, maxLoss: 585 }, m));
+  ok(/<details class="pc-how">/.test(h) && /does not suggest trading real money/.test(h), 'box sits in the card, closed by default, practice-only footer');
+  const hs = C.placeSteps(Object.assign({}, m, { kind: 'hold' })).map(x => x.t).join(' ');
+  ok(!/Buy to open/.test(hs) && /exit/.test(hs), 'a held play shows only the exit steps');
+  ok(C.placeSteps({ kind: 'play', sym: 'X', contract: {} }).length === 0, 'no contract, no box');
+}
 console.log('play: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

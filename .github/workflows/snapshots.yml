@@ -81,13 +81,15 @@ jobs:
         id: optwin
         run: |
           dow=$(TZ=America/New_York date +%u); hm=$((10#$(TZ=America/New_York date +%H%M)))
-          if [ "$dow" -le 5 ] && [ "$hm" -ge 935 ] && [ "$hm" -le 1645 ] || [ ! -f data/snap/options-flow.json ]; then
+          mkt=$(node _closed_days.js --today 2>/dev/null || echo open)   # NYSE calendar: on Christmas 2026 this step saved a fake session
+          if [ "$dow" -le 5 ] && [ "$mkt" = open ] && [ "$hm" -ge 935 ] && [ "$hm" -le 1645 ] || [ ! -f data/snap/options-flow.json ]; then
             echo "run=1" >> "$GITHUB_OUTPUT"
           else
             echo "Outside market hours: options snapshot left as is."
           fi
       # Chart Tracker + Daily Chart Pick (12/21; own step since 12/22 so grading never depends on the options window).
-      # Due when the pick file has not read the latest finished session: from 16:15 ET on a trading day, or any later run
+      # Due when the pick file has not read the latest finished session: from 17:00 ET on a trading day, or any later run
+      # (12/22 audit: at 16:21 ET Yahoo's daily bar still had a provisional close and open, e.g. SPY 728.57 vs 728.70 final)
       # (evening two-hourly runs, the next morning). Each script writes its file once per new session.
       - name: Chart pick due?
         id: tawin
@@ -96,7 +98,7 @@ jobs:
             const P = require('./js/pick-plan.js'); let st = null;
             try { st = JSON.parse(require('fs').readFileSync('data/snap/ta-pick.json', 'utf8')); } catch (e) {}
             const ph = P.phase(Date.now());
-            let want = ph.today; if (!P.isSession(want) || ph.hm < 1615) { want = ph.today; do { want = new Date(Date.parse(want + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10); } while (!P.isSession(want)); }
+            let want = ph.today; if (!P.isSession(want) || ph.hm < 1700) { want = ph.today; do { want = new Date(Date.parse(want + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10); } while (!P.isSession(want)); }
             let sh = null; try { sh = JSON.parse(require('fs').readFileSync('data/snap/share-pick.json', 'utf8')); } catch (e) {}
             const ok = st && st.lastDay >= want && sh && sh.lastDay >= want && require('fs').existsSync('data/snap/ta-tracker.json') && require('fs').existsSync('data/snap/play-record.json');   // 12/22: no play record yet = catch up once
             console.log('pick file read ' + (st && st.lastDay) + ', latest finished session ' + want);
@@ -114,6 +116,7 @@ jobs:
           FLOW_ALERT_MIN: ${{ vars.FLOW_ALERT_MIN }}
         run: |
           pip install -q yfinance
+          node _closed_days.js data/snap || true   # take any market-holiday session back out of the history files
           python -I _options_fetch.py /tmp/chains.json
           node _options_snapshot.js data/snap --from /tmp/chains.json --chain-dir /tmp/snapdata/chain
           node _flow_alerts.js data/snap/options-flow.json data/flow-alerts-state.json /tmp/flow-alert.md || true
@@ -121,6 +124,7 @@ jobs:
           node _flow_history.js data/snap/options-flow.json data/snap/flow-history.json || true   # one flow row per name per day (Flow by day)
           node _flow_grade.js data/snap/options-flow.json data/snap/flow-grade.json || true   # once a day near the close: log and grade the flow lean
           node _earnings_flow.js /tmp/chains.json data/iv-crush.json data/snap/earnings-flow.json || true   # flow into each report on the earnings scanner
+          node _play_quotes.js data/snap/play-record.json /tmp/snapdata/chain data/snap/play-quotes.json || true   # real delayed quotes beside the play-card paper record (12/22)
       - name: Chart pick + tracker (after the close)
         if: steps.tawin.outputs.run == '1'
         continue-on-error: true
@@ -211,8 +215,8 @@ jobs:
         run: |
           dow=$(TZ=America/New_York date +%u)                  # 1 = Monday ... 7 = Sunday
           hm=$((10#$(TZ=America/New_York date +%H%M)))         # base 10: 0830 is not octal
-          if [ "$dow" -gt 5 ] || [ "$hm" -ge 1700 ]; then
-            echo "Outside weekdays before 17:00 ET ($(TZ=America/New_York date '+%a %H:%M')): the chain stops here."
+          if [ "$dow" -gt 5 ] || [ "$hm" -ge 1700 ] || [ "$(node _closed_days.js --today 2>/dev/null || echo open)" = closed ]; then
+            echo "Outside weekdays before 17:00 ET, or a market holiday ($(TZ=America/New_York date '+%a %H:%M')): the chain stops here."
             exit 0
           fi
           wait=$(( 900 - ($(date +%s) - RUN_T0) - 30 ))        # ~15 min run to run; the successor needs ~30 s to start

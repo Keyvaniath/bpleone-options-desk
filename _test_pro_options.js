@@ -89,5 +89,11 @@ t('the screen file gets the same 20-day realized vol', TT.rv20(alt.map(c => ({ c
 t('Today and the Screener show IV against real moves', /IV vs real moves/.test(view) && /IV ÷ real/.test(ps) && /rv20/.test(ps));
 t('the Pro scripts parse', ['js/pro-view.js', 'js/pro-screen.js', 'js/pro-options.js'].every(f => { try { new Function(fs.readFileSync(__dirname + '/' + f, 'utf8')); return true; } catch (e) { return false; } }));
 t('the premium-by-day card carries the lean streak and overnight follow-through (from PR 27)', /FlowHistory\.summarize\(F\.fh, sym, 5\)/.test(view) && /days in a row leaned/.test(view) && /new open interest the next morning/.test(view) && idx.indexOf('js/flow-history.js') >= 0 && idx.indexOf('js/flow-history.js') < idx.indexOf('js/pro-view.js'));
+{
+  const fl = { unusualContracts: [{ sym: 'AAA', t: 'C', k: 1, exp: 'x', prem: 9e6, newVol: 5 }], detail: { HD: { unusualTop: [{ sym: 'HD', t: 'P', k: 330, exp: '2027-01-15', prem: 80000 }] }, AAA: { unusualTop: [{ sym: 'AAA', t: 'C', k: 1, exp: 'x', prem: 9e6 }] } } };
+  t('a name cut from the desk-wide list still lists its own unusual contracts', P.unusualFor(fl, 'HD', 8).length === 1 && P.unusualFor(fl, 'HD', 8)[0].k === 330);
+  t('own rows pick up the desk list newVol', P.unusualFor(fl, 'AAA', 8)[0].newVol === 5);
+}
+
 console.log(`pro options: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

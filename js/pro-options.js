@@ -29,7 +29,7 @@
     if (fl) {
       v.flow = { callVol: fl.callVol, putVol: fl.putVol, pcVol: num(fl.pcVol), callDollar: fl.callDollar, putDollar: fl.putDollar,
         net: num(fl.netDollarPct), lean: leanOf(num(fl.netDollarPct)), coreNet: num(fl.coreNetDollarPct), coreLean: leanOf(num(fl.coreNetDollarPct)),
-        unusual: fl.unusual || 0, callOI: fl.callOI, putOI: fl.putOI };
+        unusual: fl.unusualBig != null ? fl.unusualBig : (fl.unusual || 0), unusualAll: fl.unusual || 0, unusualBigRule: fl.unusualBig != null, callOI: fl.callOI, putOI: fl.putOI };
     }
     var g = det.gex;
     if (g) v.gex = { total: num(g.total), vanna: num(g.vanna), charm: num(g.charm), callWall: num(g.callWall), putWall: num(g.putWall),
@@ -40,10 +40,11 @@
 
   function money(n) { var a = Math.abs(n); return (n < 0 ? '-$' : '$') + (a >= 1e9 ? (a / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'K' : a.toFixed(0)); }
 
+  function niceDay(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
   // Plain-English one-liners for the read at the top of the Pro view.
   function lines(v) {
     var out = [];
-    if (v.move && v.move.dollars != null) out.push('Options price a move of about ±$' + v.move.dollars.toFixed(2) + ' (±' + v.move.pct.toFixed(2) + '%) by ' + v.move.front + ', so roughly $' + v.move.lo.toFixed(2) + ' to $' + v.move.hi.toFixed(2) + '.');
+    if (v.move && v.move.dollars != null) out.push('Options price a move of about ±$' + v.move.dollars.toFixed(2) + ' (±' + v.move.pct.toFixed(2) + '%) by ' + niceDay(v.move.front) + ', so roughly $' + v.move.lo.toFixed(2) + ' to $' + v.move.hi.toFixed(2) + '.');
     if (v.iv30 != null) out.push('30-day implied volatility is ' + (v.iv30 * 100).toFixed(1) + '%' + (v.ivRank != null ? ', IV rank ' + Math.round(v.ivRank) + ' (where 0 is the lowest and 100 the highest of the past year).' : '. IV rank starts once 20 days of history exist (' + v.ivDays + ' so far).'));
     if (v.gex && v.gex.total != null) {
       out.push(v.gex.total >= 0
@@ -58,6 +59,11 @@
 
   function unusualFor(flow, sym, n) {
     sym = String(sym || '').toUpperCase();
+    var top = flow && flow.detail && flow.detail[sym] && flow.detail[sym].unusualTop;
+    if (Array.isArray(top)) {   // 12/22: the name's own list; take the desk list's "new since" where it has the same row
+      var g = {}; ((flow.unusualContracts) || []).forEach(function (u) { if (u.sym === sym) g[u.t + u.k + u.exp] = u; });
+      return top.map(function (u) { var x = g[u.t + u.k + u.exp]; return x ? Object.assign({}, u, { newVol: x.newVol }) : u; }).slice(0, n || 8);
+    }
     return ((flow && flow.unusualContracts) || []).filter(function (u) { return u.sym === sym; })
       .sort(function (a, b) { return (b.prem || 0) - (a.prem || 0); }).slice(0, n || 8);
   }

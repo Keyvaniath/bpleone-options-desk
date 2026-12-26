@@ -224,9 +224,10 @@
     pxUnusual: function (d) {
       var rule = (d.det.work && d.det.work.rule) || { unusualMinVol: 100, unusualMinPrem: 50000, itmMax: 0.1 };
       var rows = d.unusual || [];
-      return { title: 'Unusual contracts today', value: int(d.fl ? d.fl.unusual : null) + ' flagged', kind: 'calc',
+      var big = d.fl ? (d.fl.unusualBig != null ? d.fl.unusualBig : d.fl.unusual) : null;
+      return { title: 'Unusual contracts today', value: int(big) + ' flagged', kind: 'calc',
         compare: 'Each contract\u2019s own open interest.', meaning: 'Contracts that traded more today than were open coming in: new positions, or the same contracts turning over. It cannot tell buyers from sellers.',
-        flip: 'The count resets each day.', formula: 'Flagged when today\u2019s volume > open interest and volume ≥ ' + rule.unusualMinVol + ', leaving out contracts more than ' + Math.round(rule.itmMax * 100) + '% in the money. The list below keeps those with at least ' + money(rule.unusualMinPrem) + ' of premium, biggest first (up to 15 per name).',
+        flip: 'The count resets each day.', formula: 'Flagged when today\u2019s volume > open interest, volume ≥ ' + rule.unusualMinVol + ' and premium ≥ ' + money(rule.unusualMinPrem) + ', leaving out contracts more than ' + Math.round(rule.itmMax * 100) + '% in the money. The list shows the biggest by premium.' + (d.fl && d.fl.unusualBig != null && d.fl.unusual > d.fl.unusualBig ? ' Another ' + int(d.fl.unusual - d.fl.unusualBig) + ' traded above their open interest with less premium and are not counted.' : ''),
         list: rows.map(function (u) { return (u.t === 'C' ? 'Call ' : 'Put ') + '$' + u.k + ' ' + dayStr(u.exp) + ': volume ' + int(u.vol) + ' vs open interest ' + int(u.oi) + ' (' + (u.volOi != null ? u.volOi + '×' : '—') + '), ' + money(u.prem) + ' premium at mid ' + f2(u.mid); }),
         sources: [SRC.chain(d.sym), SRC.desk('data/snap/options-flow.json')], asOfMs: d.updatedAt, lesson: ['learn.html#l7', 'Lesson 7 · Putting it together'] };
     },
@@ -368,7 +369,8 @@
     var det = flow && flow.detail ? flow.detail[sym] : null; if (!det) return null;
     var fl = (flow.flows || []).filter(function (f) { return f.sym === sym; })[0] || null;
     var rk = ivh && ivh.ranks ? ivh.ranks[sym] : null;
-    var un = (flow.unusualContracts || []).filter(function (u) { return u.sym === sym; }).sort(function (a, b) { return (b.prem || 0) - (a.prem || 0); });
+    var top = det && Array.isArray(det.unusualTop) ? det.unusualTop : null;
+    var un = (top || (flow.unusualContracts || []).filter(function (u) { return u.sym === sym; })).slice().sort(function (a, b) { return (b.prem || 0) - (a.prem || 0); });
     return { sym: sym, det: det, fl: fl, rank: rk, rv: rv, unusual: un, updatedAt: flow.updatedAt };
   }
 
