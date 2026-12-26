@@ -225,6 +225,26 @@
     return out;
   }
 
+  // "How you'd place this": the order steps a beginner needs, from the card's own numbers (12/26). Practice only.
+  function placeSteps(m) {
+    var k = m.contract || {}, S = m.sym, side = k.side === 'put' ? 'put' : 'call', out = [];
+    if (!k.strike) return out;
+    var name = S + ' ' + (k.exp ? day(k.exp) : '') + ' $' + k.strike + ' ' + side;
+    var mid = k.bid > 0 && k.ask > 0 ? (k.bid + k.ask) / 2 : null, wide = k.spreadPct != null && k.spreadPct > 10;
+    var lim = mid ? ' A limit order near the middle of the bid and ask is about $' + f2(mid) + ' (bid $' + f2(k.bid) + ', ask $' + f2(k.ask) + ').' : '';
+    var sellWord = side === 'call' ? (m.target != null ? 'rises to $' + f2(m.target) + ' or falls to $' + f2(m.stop) : '') : (m.target != null ? 'falls to $' + f2(m.target) + ' or rises to $' + f2(m.stop) : '');
+    if (m.kind === 'play') {
+      out.push({ b: 'Try it on paper first', t: 'Enter the same trade on the Practice page (pick ' + S + ' and ' + (side === 'call' ? 'Call' : 'Put') + ') and follow it to the end before using real money.', href: 'practice.html?sym=' + encodeURIComponent(S) });
+      out.push({ b: 'The order', t: 'Buy to open, 1 contract, the ' + name + '.' });
+      out.push({ b: 'The price', t: (lim || 'Use a limit order, not a market order.') + ' A market order can fill at a worse price' + (wide ? ', and this spread is wide.' : ' when the spread is wide.') });
+    } else {
+      out.push({ b: 'Already open on paper', t: 'The paper play is in, so the steps left are the exit. If you are not in it, the rule waits for the next signal.' });
+    }
+    out.push({ b: 'The exit plan', t: 'The stop and target are ' + S + '\u2019s share price, not the option\u2019s. Some brokers can sell the option for you when the stock ' + sellWord + ' (often called a conditional order); check your broker\u2019s help pages for it. If yours can\u2019t, set two price alerts on ' + S + ' and sell when one goes off.' });
+    out.push({ b: 'Getting out', t: 'Sell to close the same contract, again with a limit near the middle, when a level is hit or by the close on ' + day(m.lastDay) + ' at the latest.' });
+    out.push({ b: 'Size', t: 'One contract, and only money you are fine losing all of: an option can expire worth nothing.' });
+    return out;
+  }
   function html(m) {
     var h = '<div class="card pv-card pc-card pc-' + m.kind + '" id="pvPlay"><div class="pv-head"><div class="card-title">🎯 The play</div><span class="pv-src">'
       + (m.pickPage ? 'Same as the Pick page · paper only' : m.bt ? 'Back-tested: no edge · paper only' : 'Untested rule · paper only') + '</span></div>';
@@ -249,6 +269,10 @@
         + (m.note ? '<li>' + esc(m.note) + '</li>' : '')
         + (m.real ? '<li><b>Where it stands:</b> ' + esc(realText(m)) + '</li>' : '')
         + (m.earn ? '<li class="pc-earn"><b>\u26a0 Earnings:</b> ' + esc(earnText(m)) + '</li>' : m.earnNote ? '<li>' + esc(m.earnNote) + '</li>' : '') + '</ul>';
+      var ps = placeSteps(m);
+      if (ps.length) h += '<details class="pc-how"><summary>How you\u2019d place this (try it on paper first)</summary><ol class="pc-list">'
+        + ps.map(function (x) { return '<li><b>' + esc(x.b) + ':</b> ' + esc(x.t) + (x.href ? ' <a href="' + esc(x.href) + '">Open Practice</a>' : '') + '</li>'; }).join('')
+        + '</ol><div class="pc-howfoot">Practice only. This site never places a trade and does not suggest trading real money; the rule lost money in its back-test.</div></details>';
       h += '<div class="pc-actions">' + (m.planner ? '<button class="pv-more pc-open" id="pcOpen">Open this play in the planner</button>' : '')
         + (m.pickPage ? ' <a class="pv-more" href="ta-pick.html">Full steps on the Pick page</a>' : '') + '</div>';
     } else {
@@ -301,7 +325,7 @@
     return 'Pro play: ' + an(sym) + sym + ' ' + pl.side + ' on paper (the rule lost money in its back-test). Contract, levels and last day in Pro.';
   }
 
-  var api = { realText: realText, earnText: earnText, model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
+  var api = { placeSteps: placeSteps, realText: realText, earnText: earnText, model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PlayCard = api;
 })();
