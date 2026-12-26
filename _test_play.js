@@ -179,5 +179,18 @@ function makeBars(n, drift, wig) {
   ok(!C.model('XOM', split, ch, null, rec, 158, now, null, null, { plays: {} }).real, 'no quotes yet, no line');
 }
 
+// 9. "How you'd place this" box (12/26): order steps from the card's own numbers, practice only.
+{
+  const m = { kind: 'play', sym: 'AAPL', stop: 339.04, target: 354.6, lastDay: '2026-12-31', contract: { side: 'call', strike: 345, exp: '2027-01-08', bid: 5.55, ask: 5.85, spreadPct: 5.3 } };
+  const st = C.placeSteps(m), txt = st.map(x => x.b + ': ' + x.t).join(' | ');
+  ok(/Buy to open, 1 contract, the AAPL .*\$345 call/.test(txt) && /about \$5\.70 \(bid \$5\.55, ask \$5\.85\)/.test(txt), 'order line and a limit near the mid');
+  ok(/rises to \$354\.60 or falls to \$339\.04/.test(txt) && /price alerts on AAPL/.test(txt) && /Sell to close/.test(txt), 'exit plan on the share price, alerts if no conditional order, sell to close');
+  ok(st[0].href === 'practice.html?sym=AAPL' && /expire worth nothing/.test(txt), 'paper first with a Practice link; size warning');
+  const h = C.html(Object.assign({ headline: 'Buy AAPL $345 call', why: ['x'], getIn: 'At the open', levelsBasis: 'from the open', cost: 585, maxLoss: 585 }, m));
+  ok(/<details class="pc-how">/.test(h) && /does not suggest trading real money/.test(h), 'box sits in the card, closed by default, practice-only footer');
+  const hs = C.placeSteps(Object.assign({}, m, { kind: 'hold' })).map(x => x.t).join(' ');
+  ok(!/Buy to open/.test(hs) && /exit/.test(hs), 'a held play shows only the exit steps');
+  ok(C.placeSteps({ kind: 'play', sym: 'X', contract: {} }).length === 0, 'no contract, no box');
+}
 console.log('play: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
