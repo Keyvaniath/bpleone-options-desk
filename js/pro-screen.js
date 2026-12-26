@@ -30,7 +30,7 @@
     { key: 'prem', label: 'Premium', val: r => r.prem == null ? null : r.prem / 1e6, unit: '$ millions', unitShort: 'M', tip: 'Money traded in this name\u2019s options today, estimated as volume × mid price × 100 for every contract.' },
     { key: 'net', label: 'Net lean', val: r => r.net == null ? null : r.net * 100, unit: '%, + is calls', unitShort: '%', tip: 'Call premium minus put premium, as a share of all premium today. Past +15% leans calls, past −15% leans puts. It cannot tell buyers from sellers.' },
     { key: 'gex', label: 'Dealer gamma', val: r => r.gex == null ? null : r.gex / 1e6, unit: '$ millions', unitShort: 'M', tip: 'Estimated dollars dealers would trade per 1% move. Positive tends to damp moves, negative tends to add to them. A model estimate.' },
-    { key: 'unusual', label: 'Unusual', val: r => r.unusual, unit: 'contracts', unitShort: '', tip: 'How many contracts traded more today than were open coming in (and at least 100).' },
+    { key: 'unusual', label: 'Unusual', val: r => r.unusual, unit: 'contracts', unitShort: '', tip: 'How many contracts traded more today than were open coming in, with at least 100 contracts and $50K of premium.' },
     { key: 'em', label: 'Move held', val: emRate, unit: '% held', unitShort: '%', tip: 'How often the close stayed inside the move the straddle priced. A count until 20 are graded, then a rate; sorts by the rate once it shows.' }
   ];
 

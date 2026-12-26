@@ -63,7 +63,7 @@ t('flip working ends on the tile', num('pxFlip', g.flip));
 t('IV vs real: same ratio as the tile (iv ÷ rv, both fractions)', E.W.ivRv(det.iv30, 0.12) === Math.round(det.iv30 / 0.12 * 100) / 100);
 t('IV rank working uses the saved low and high', /12\.0%/.test(E.DEF.pxIvRank(D).work[0]) && /21\.0%/.test(E.DEF.pxIvRank(D).work[0]));
 x = E.DEF.pxUnusual(D);
-t('unusual: the list holds the contracts themselves', x.list.length === s.unusualRows.length && (!x.list.length || /volume [\d,]+ vs open interest/.test(x.list[0])));
+t('unusual: the list holds the contracts themselves', x.list.length === Math.min(s.unusualRows.length, 8) && (!x.list.length || /volume [\d,]+ vs open interest/.test(x.list[0])));
 t('unusual: the rule says volume > open interest and the minimum', /volume > open interest/.test(x.formula) && /100/.test(x.formula));
 
 // Option chain link points at the right expiry (Yahoo takes the expiry as Unix seconds at 00:00 UTC).

@@ -554,7 +554,7 @@ function buildFooter() {
   if (!f) return;
   if (isCoachPage()) {
     f.innerHTML = '<div class="coach-foot">Prices are about 15 minutes delayed. Chart signals describe what price has done, not what it will do. '
-      + 'Information only, not investment advice. <a href="about.html#disclosure">Disclosures</a> · <a href="all-tools.html">Older desk pages</a></div>';
+      + 'Information only, not investment advice. <a href="disclosures.html">Disclosures</a> · <a href="all-tools.html">Older desk pages</a> (not kept up to date)</div>';
     return;
   }
   // Compact footer — full all-tools page is one click away.
@@ -586,7 +586,7 @@ function buildFooter() {
     + '</ul></div>'
     + '<div class="footer-col"><h4>Company</h4><ul>'
     + '<li><a href="about.html">About</a></li>'
-    + '<li><a href="about.html#disclosure">Disclosures</a></li>'
+    + '<li><a href="disclosures.html">Disclosures</a></li>'
     + '</ul></div>'
     + '</div>'
     + '<div style="max-width:1400px;margin:0 auto;"><div class="disclaimer">'

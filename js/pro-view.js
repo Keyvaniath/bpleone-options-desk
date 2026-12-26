@@ -121,8 +121,8 @@
         + '</div></div>';
       return;
     }
-    const [ch, ta, stp, prec, pbt] = await Promise.all([chain(sym), getJson('data/snap/ta/' + encodeURIComponent(sym) + '.json'),
-      window.PickPlan ? getJson('data/snap/ta-pick.json') : null, window.PlayCard ? getJson('data/snap/play-record.json') : null, window.PlayCard ? getJson('data/play-backtest.json') : null]);
+    const [ch, ta, stp, prec, pbt, pq] = await Promise.all([chain(sym), getJson('data/snap/ta/' + encodeURIComponent(sym) + '.json'),
+      window.PickPlan ? getJson('data/snap/ta-pick.json') : null, window.PlayCard ? getJson('data/snap/play-record.json') : null, window.PlayCard ? getJson('data/play-backtest.json') : null, window.PlayCard ? getJson('data/snap/play-quotes.json') : null]);
     // Daily Chart Pick plan for SPY and QQQ (the play card and the planner both use it, so they agree with the Pick page).
     let pickOut = null;
     try { if (stp && ta && Array.isArray(ta.bars) && (sym === 'SPY' || sym === 'QQQ')) pickOut = PickPlan.plan(stp, sym, ta.bars, {}, Date.now()); } catch (e) { pickOut = null; }
@@ -146,7 +146,7 @@
       ['Call wall', v.gex && v.gex.callWall != null ? '$' + v.gex.callWall : '—', 'biggest call gamma'],
       ['Put wall', v.gex && v.gex.putWall != null ? '$' + v.gex.putWall : '—', 'biggest put gamma'],
       ['Gamma flip', v.gex && v.gex.flip != null ? '$' + f2(v.gex.flip) : '—', v.gex && v.gex.flip == null ? 'no sign change near the price' : 'where dealer gamma changes sign'],
-      ['Unusual contracts', v.flow ? int(v.flow.unusual) : '—', 'volume above open interest']
+      ['Unusual contracts', v.flow ? int(v.flow.unusual) : '—', v.flow && v.flow.unusualBigRule ? 'volume above open interest, $50K+ premium' : 'volume above open interest']
     ];
     // Tap-to-explain: each tile opens its panel (js/explain.js), built from the same options-flow numbers as the tile.
     const XD = window.Explain ? Explain.proData(sym, F.flow, F.ivh, rv) : null;
@@ -164,7 +164,7 @@
     const src = (ch ? OptionsSnap.sourceText(ch) : 'Yahoo chain snapshot · as of ' + asOf(v.updatedAt)) + ' · ~15 min delayed. Greeks and gamma are Black-Scholes estimates; gamma uses the usual convention that dealers own the calls and are short the puts.';
     // The play (12/22): one call, put or "wait" a beginner can follow, at the top of Pro.
     let play = null;
-    try { if (window.PlayCard) play = PlayCard.model(sym, ta, ch, pickOut, prec, spot, Date.now(), pbt); } catch (e) { play = null; }
+    try { if (window.PlayCard) play = PlayCard.model(sym, ta, ch, pickOut, prec, spot, Date.now(), pbt, F.crush, pq); } catch (e) { play = null; }
     let html = (play ? PlayCard.html(play) : '') + '<div class="card pv-card"><div class="pv-head"><div class="card-title">Pro options view</div><span class="pv-src">' + esc(src) + '</span></div>'
       + '<ul class="pv-lines">' + v.lines.map(l => '<li>' + esc(l) + '</li>').join('') + (vr ? '<li>' + esc('Implied volatility is ' + vr.ratio.toFixed(2) + '× the last 20 days\' actual moves (' + pct(rv) + '): ' + vr.text + '.') + '</li>' : '') + (er ? '<li>Earnings ' + esc(er.date) + ' (' + esc(er.timing || '') + '): options price about a ±' + f2(er.impliedPct) + '% move for the report.</li>' : '') + '</ul>'
       + '<div class="pv-tiles">' + tiles.map((t, i) => '<div class="pv-tile xp-b"' + xa(XK[i], i) + '><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '</div><div class="s">' + esc(t[2]) + '</div></div>').join('') + '</div></div>';
@@ -214,7 +214,7 @@
     const un = P.unusualFor(F.flow, sym, 8);
     html += '<div class="pv-grid2"><div class="card pv-card"><div class="card-title">Dealer gamma by strike</div><div class="pv-sub">All expiries out to about two months, estimated. Green damps moves near that price, red adds to them. Solid line is the price, dashed is the gamma flip.</div>'
       + signedBars(gx, [{ x: spot, label: 'Price', color: 'var(--text-primary)' }, { x: v.gex && v.gex.flip, label: 'Gamma flip', color: 'var(--accent)', dash: '5 4' }])
-      + '</div><div class="card pv-card"><div class="card-title"><span' + xa('pxUnusual', 'un2') + '>Unusual contracts today</span></div><div class="pv-sub">Volume above open interest, biggest premium first. A daily total from the chain, not a trade tape: it cannot tell buyers from sellers.</div>'
+      + '</div><div class="card pv-card"><div class="card-title"><span' + xa('pxUnusual', 'un2') + '>Unusual contracts today</span></div><div class="pv-sub">Volume above open interest, biggest premium first' + (v.flow && v.flow.unusualBigRule && v.flow.unusual > un.length ? ' (the ' + un.length + ' biggest of ' + int(v.flow.unusual) + ')' : '') + '. A daily total from the chain, not a trade tape: it cannot tell buyers from sellers.</div>'
       + (un.length ? '<div class="pv-list">' + un.map(u => '<a class="pv-row pv-rowlink" href="' + contractHref(u) + '" data-c="' + esc(u.t + '|' + u.k + '|' + u.exp) + '" aria-label="Open the ' + esc(sym) + ' $' + u.k + ' ' + (u.t === 'C' ? 'call' : 'put') + ' expiring ' + esc(shortDay(u.exp)) + '"><span class="pv-tag ' + (u.t === 'C' ? 'c' : 'p') + '">' + (u.t === 'C' ? 'Call' : 'Put') + '</span><b>$' + u.k + '</b> ' + shortDay(u.exp) + ' <span class="pv-dim">' + u.dte + 'd</span><span class="pv-right"><b>' + P.money(u.prem) + '</b> <span class="pv-dim">vol ' + int(u.vol) + ' vs OI ' + int(u.oi) + (u.volOi ? ' (' + u.volOi + '×)' : '') + '</span></span></a>').join('') + '</div>' : '<div class="tk-empty">None today.</div>')
       + '</div></div>';
 
