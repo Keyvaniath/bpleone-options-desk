@@ -197,7 +197,7 @@
   }
   function realText(m) {
     var r = m.real; if (!r) return '';
-    return 'Real delayed quotes for the $' + r.strike + ' ' + (m.contract && m.contract.side || '') + ' expiring ' + day(r.exp) + ': in at $' + f2(r.entryAsk) + ' (the ask on the first quote after 9:45 AM ET)'
+    return 'Real delayed quotes for the $' + r.strike + ' ' + (m.contract && m.contract.side || '') + ' expiring ' + day(r.exp) + ': in at $' + f2(r.entryAsk) + ' (the ask on the first quote from 10:00 AM ET, about the 9:45 price)'
       + (r.bid != null ? ', now $' + f2(r.bid) + ' bid, ' + (r.usd >= 0 ? '+' : '\u2212') + '$' + Math.abs(r.usd) + ' a contract (' + (r.pct >= 0 ? '+' : '\u2212') + Math.abs(r.pct).toFixed(1) + '%) if sold at the bid' : '') + '. Quotes, not fills.';
   }
   function finish(m, nowMs) {
