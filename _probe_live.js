@@ -1,14 +1,14 @@
 const { chromium } = require('playwright'); const fs = require('fs');
 const LIVE = 'https://options.bpleone.com/';
 const pages = [
-  ['live-today', LIVE + 'index.html?sym=SPY', ['Here', 'checks']],
-  ['live-pro-aapl', LIVE + 'index.html?sym=AAPL&view=pro', ['The play', 'How you\u2019d place this']],
-  ['live-pick', LIVE + 'ta-pick.html', ['paper record']],
-  ['live-screener', LIVE + 'chart-screener.html', ['Screener']],
-  ['live-practice', LIVE + 'practice.html', ['Practice']],
-  ['live-learn', LIVE + 'learn.html', ['lesson']],
-  ['live-disclosures', LIVE + 'disclosures.html', ['Today', 'Pick']],
-  ['live-about', LIVE + 'about.html', []],
+  //['live-today', LIVE + 'index.html?sym=SPY', ['Here', 'checks']],
+  //['live-pro-aapl', LIVE + 'index.html?sym=AAPL&view=pro', ['The play', 'How you\u2019d place this']],
+  //['live-pick', LIVE + 'ta-pick.html', ['paper record']],
+  //['live-screener', LIVE + 'chart-screener.html', ['Screener']],
+  //['live-practice', LIVE + 'practice.html', ['Practice']],
+  //['live-learn', LIVE + 'learn.html', ['lesson']],
+  //['live-disclosures', LIVE + 'disclosures.html', ['Today', 'Pick']],
+  //['live-about', LIVE + 'about.html', []],
   ['board', 'http://localhost:8080/open-plays.html', ['paper plays open', 'Take the win']],
   ['preview', 'http://localhost:8080/_probe_preview.html', ['paper plays open', 'Thu Dec 24']],
 ];
