@@ -171,7 +171,7 @@
     var row = Array.isArray(er.rows) ? er.rows.filter(function (r) { return r.sym === m.sym; })[0] : null;
     var until = (m.contract && m.contract.exp) || m.lastDay;
     if (row && row.date && until && row.date <= until) {
-      m.earn = { date: row.date, timing: row.timing, inHold: !!(m.lastDay && row.date <= m.lastDay), impliedPct: row.impliedPct, crushPct: row.crushPct };
+      m.earn = { date: row.date, timing: row.timing, inHold: !!(m.lastDay && (row.date < m.lastDay || (row.date === m.lastDay && row.timing !== 'amc'))),   // a report after the last day's close comes after the play is sold impliedPct: row.impliedPct, crushPct: row.crushPct };
     } else if (!row && er.windowDays && until) {
       m.earnNote = 'Earnings dates are checked ' + er.windowDays + ' days ahead; none falls in that window for ' + m.sym + '.';
     }
@@ -279,7 +279,7 @@
     return 'Pro play: ' + an(sym) + sym + ' ' + pl.side + ' on paper (the rule lost money in its back-test). Contract, levels and last day in Pro.';
   }
 
-  var api = { earnText: earnText, model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
+  var api = { __earnings: earnings, earnText: earnText, model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PlayCard = api;
 })();
