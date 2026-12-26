@@ -16,7 +16,7 @@ t('coach pages return early from buildNav', /if \(COACH_PAGES\.indexOf\(activePa
 const coachNav = app.slice(app.indexOf('function buildCoachNav'), app.indexOf('function buildMobileTabs'));
 t('coach header has no ticker tape, badges, search or subscribe', !/ticker-tape|FREE BETA|Subscribe|navSearch|dataStatusPill|nav-live-pulse/.test(coachNav));
 t('coach header links the five pages', ['index.html', 'chart-screener.html', 'practice.html', 'learn.html', 'ta-pick.html'].every(u => coachNav.indexOf("'" + u + "'") >= 0));
-t('coach footer is short and keeps the disclosure', /if \(isCoachPage\(\)\)[\s\S]{0,400}Information only, not investment advice[\s\S]{0,200}about\.html#disclosure/.test(app));
+t('coach footer is short and keeps the disclosure', /if \(isCoachPage\(\)\)[\s\S]{0,400}Information only, not investment advice[\s\S]{0,200}disclosures\.html/.test(app) && require('fs').existsSync('disclosures.html'));
 t('old desk clutter is hidden on coach pages', ['.ticker-tape', '#brain-status-bar', '#bpleoneRecentBar', '#dataModeBanner', '#bp-auth-slot'].every(s => css.indexOf('html.coach ' + s) >= 0));
 t('every coach rule is scoped to html.coach', css.split('\n').filter(l => /^[^\s\/@}][^{]*\{/.test(l)).every(l => l.startsWith('html.coach')));
 t('monospace is swapped for the rounded sans', /--font-mono: var\(--font-sans\)/.test(css));
