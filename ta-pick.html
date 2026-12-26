@@ -329,6 +329,14 @@ function paintRecord(st) {
 
 // 12/22: the Pro play card's own paper record (every name but SPY and QQQ, the four-check rule), from data/snap/play-record.json.
 const PLAY_HOW = { stop: 'Hit the stop', target: 'Hit the target', time: 'Out at the day-5 close' };
+function playQuote(p) {   // real ~15-min delayed quotes for the play's contract (data/snap/play-quotes.json), not fills
+  const q = PLAY_Q && PLAY_Q.plays && PLAY_Q.plays[p.sym + '|' + p.signalDay];
+  if (!q || !q.contract || !(q.entryAsk > 0)) return '';
+  const c = '$' + q.contract.strike + ' ' + p.side + ' ' + day(q.contract.exp);
+  if (q.final) return 'Real quotes: ' + c + ', in at $' + n2(q.entryAsk) + ' ask, out at $' + n2(q.final.bid) + ' bid at the ' + esc(q.final.day) + ' close (' + pct(q.final.pct) + ', ' + usd(q.final.usd) + ')' + (q.final.how !== 'time' ? '; closing bid, not the moment the level was hit' : '') + '.';
+  const b = q.last && q.last.bid;
+  return 'Real quotes: ' + c + ', in at $' + n2(q.entryAsk) + ' ask (' + etTime(q.entryAt) + ')' + (b != null ? ', last bid $' + n2(b) + ' (' + pct((b / q.entryAsk - 1) * 100) + ')' : '') + '.';
+}
 function paintPlays(pr) {
   if (!pr || !Array.isArray(pr.plays)) { set('playSum', NONE); set('playTable', ''); return; }
   const a = (pr.summary && pr.summary.all) || {};
@@ -336,16 +344,16 @@ function paintPlays(pr) {
   set('playSum', '<div class="tp-sub" style="margin-bottom:6px;white-space:normal;">The play card on the Pro view, for every name except SPY and QQQ: in at the open after the signal, stop 1 ATR and target 1.5 ATR away, out within 5 trading days. Since ' + esc(pr.startedOn || '—') + ': '
     + (a.graded ? a.wins + (a.wins === 1 ? ' win, ' : ' wins, ') + a.losses + (a.losses === 1 ? ' loss, ' : ' losses, ') + usd(a.paper) + ' estimated on paper (one contract each)' : 'nothing graded yet')
     + (a.open ? ', ' + a.open + ' open' : '') + (waiting ? ', ' + waiting + ' waiting for the open' : '')
-    + '. The rule lost money in its back-test, so this is practice, and 30 graded plays is the least that says anything. Option results are Black-Scholes estimates, not fills.</div>');
+    + '. The rule lost money in its back-test, so this is practice, and 30 graded plays is the least that says anything. The option results and win or loss are Black-Scholes estimates; the real-quote lines beside them are the contract\u2019s free ~15-min delayed bid and ask, not fills.</div>');
   const rows = pr.plays.slice().sort((x, y) => (y.signalDay || '').localeCompare(x.signalDay || '') || x.sym.localeCompare(y.sym));
   if (!rows.length) { set('playTable', '<tr><td class="tp-empty">No plays yet.</td></tr>'); return; }
   set('playTable', '<tr><th>Signal day</th><th>Name</th><th>Side</th><th>Entry</th><th>Exit</th><th>How it ended</th><th>Stock move</th><th>Option est.</th><th>Paper $</th><th>Result</th></tr>'
     + rows.map(p => '<tr><td>' + esc(p.signalDay) + '</td><td>' + esc(p.sym) + '</td><td class="' + (p.side === 'call' ? 'c-call' : 'c-put') + '">' + esc(String(p.side).toUpperCase()) + '</td>'
       + (p.status === 'done'
-        ? '<td>' + esc(p.entryDay || '') + ' ' + n2(p.entry) + '</td><td>' + esc(p.exitDay || '') + ' ' + n2(p.exitPx) + '</td><td>' + esc(PLAY_HOW[p.how] || p.how) + '</td><td>' + pct(p.movePct, 2) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '">' + pct(p.optPct) + '</td><td>' + usd(p.paper) + '</td><td class="' + (p.win ? 'c-call' : 'c-put') + '"><b>' + (p.win ? 'WIN' : 'LOSS') + '</b></td>'
+        ? '<td>' + esc(p.entryDay || '') + ' ' + n2(p.entry) + '</td><td>' + esc(p.exitDay || '') + ' ' + n2(p.exitPx) + '</td><td>' + esc(PLAY_HOW[p.how] || p.how) + '</td><td>' + pct(p.movePct, 2) + '</td><td class="' + (p.optPct > 0 ? 'c-call' : 'c-put') + '">' + pct(p.optPct) + '</td><td>' + usd(p.paper) + '</td><td class="' + (p.win ? 'c-call' : 'c-put') + '"><b>' + (p.win ? 'WIN' : 'LOSS') + '</b>' + (playQuote(p) ? '<div class="tp-sub" style="white-space:normal;min-width:200px;font-weight:400;">' + playQuote(p) + '</div>' : '') + '</td>'
         : '<td colspan="7" class="tp-sub" style="white-space:normal;min-width:220px;line-height:1.5;">'
           + (p.status === 'open'
-            ? 'open · in since the ' + esc(p.entryDay) + ' open at ' + n2(p.entry) + ' · stop ' + n2(p.stop) + ', target ' + n2(p.target) + ' · ' + (p.daysDone || 1) + ' of 5 days done · graded on paper when it ends'
+            ? 'open · in since the ' + esc(p.entryDay) + ' open at ' + n2(p.entry) + ' · stop ' + n2(p.stop) + ', target ' + n2(p.target) + ' · ' + (p.daysDone || 1) + ' of 5 days done · graded on paper when it ends' + (playQuote(p) ? '<br>' + playQuote(p) : '')
             : 'waiting · signal at the ' + esc(p.signalDay) + ' close (' + n2(p.signalClose) + '); it takes the next open, and the record fills that in after the close')
           + '</td>') + '</tr>').join(''));
 }
@@ -374,7 +382,7 @@ function paintBacktest(bt) {
 
 // Private live mode (owner only): poll the worker's real-time IEX prices every 2 seconds during market hours and work the
 // sell signal out again on every price. Free plan limit is 200 requests a minute; this uses 30 per open page.
-let CUR_ST = null, FAST = null, FAST_FAIL = 0, FAST_STATE = 'off', FAST_AT = 0;
+let PLAY_Q = null, CUR_ST = null, FAST = null, FAST_FAIL = 0, FAST_STATE = 'off', FAST_AT = 0;
 function fastWanted() { return !!liveKey() && window.PickPlan && PickPlan.phase(Date.now()).phase === 'open' && LIVE && LIVE.private !== 'failed'; }
 async function fastTick() {
   FAST = null;
@@ -418,7 +426,8 @@ function paintFeed() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) startFast(); });
 
 async function load() {
-  const [st, bt, pmr, live, plays] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/ta-backtest.json'), getJson('data/snap/pm-pick.json'), getLive(), getJson('data/snap/play-record.json')]);
+  const [st, bt, pmr, live, plays, pq] = await Promise.all([getJson('data/snap/ta-pick.json'), getJson('data/ta-backtest.json'), getJson('data/snap/pm-pick.json'), getLive(), getJson('data/snap/play-record.json'), getJson('data/snap/play-quotes.json')]);
+  PLAY_Q = pq;
   LIVE = live || {}; LIVE_AT = Date.now();
   document.getElementById('tpAsof').textContent = (st && st.lastDay ? 'last close read ' + day(st.lastDay) : 'no pick published yet') + (LIVE.ok ? ' · live check ' + etTime(LIVE_AT) : ' · live feed not reachable');
   const openSyms = [...new Set(((st && st.picks) || []).filter(p => p.status === 'open').map(p => p.sym))];
