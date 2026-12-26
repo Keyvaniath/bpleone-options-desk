@@ -140,5 +140,24 @@ function makeBars(n, drift, wig) {
   ok(C.model('XOM', split, ch, null, done, 158, now).kind === 'wait', 'a finished play no longer holds the card');
 }
 
+// 7. Earnings before expiry are flagged on the card (12/22).
+{
+  const now = Date.parse('2026-12-22T15:00:00Z');
+  const mk = (exp, strike, type, bid, ask, oi, vol) => ({ type, strike, expiration: exp, bid, ask, mid: (bid + ask) / 2, last: ask, iv: 0.3, oi, volume: vol });
+  const ch = { updatedAt: now, spot: 458, expirations: ['2026-12-31'], contracts: [mk('2026-12-31', 457.5, 'call', 5, 5.2, 900, 400)] };
+  const ta = { read: { day: '2026-12-21', play: { rule: 'four_checks', tested: false, day: '2026-12-21', close: 458.76, atr: 9.1, side: 'call',
+    checks: { up: [true, true, true, true], down: [false, false, false, false], rsi: 55, e20: 450, s200: 440, macd: 1, sig: 0.5 }, next: {} } } };
+  const er = { windowDays: 14, rows: [{ sym: 'MSFT', date: '2026-12-28', timing: 'amc', impliedPct: 4.2, crushPct: 38.4 }] };
+  const m = C.model('MSFT', ta, ch, null, null, 458, now, null, er);
+  ok(m.earn && m.earn.inHold && m.earn.date === '2026-12-28', 'a report inside the hold is flagged');
+  const txt = C.earnText(m);
+  ok(/reports earnings on Mon, Dec 28 after the close, inside this play.s hold/.test(txt) && /about 38%/.test(txt) && /4\.2% move/.test(txt), 'earnings line in plain words: ' + txt);
+  ok(/Earnings:/.test(C.html(m)), 'card shows the earnings line');
+  const none = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [] });
+  ok(!none.earn && /checked 14 days ahead/.test(none.earnNote) && !('_er' in none), 'no report in the window says how far it looked');
+  const late = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [{ sym: 'MSFT', date: '2027-01-05', timing: 'bmo' }] });
+  ok(!late.earn, 'a report after expiry is not flagged');
+}
+
 console.log('play: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
