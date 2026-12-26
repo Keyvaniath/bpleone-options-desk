@@ -115,6 +115,8 @@ function makeBars(n, drift, wig) {
   ok(/2004 to 2018: −3\.2%/.test(h) && /at random on the same names, graded the same way, lost 3\.6% a play over the same years, so the four checks did no better than chance/.test(h), 'card says the early figure and that the signal matched random picks');
   const h0 = C.html(C.model('MSFT', ta, null, null, null, 100, now, Object.assign({}, bt, { random: null })));
   ok(!/at random/.test(h0), 'no random sentence when the back-test file has no baseline');
+  const hb = C.html(C.model('MSFT', ta, null, null, null, 100, now, Object.assign({}, bt, { random: { late: { plays: 5, avgOpt: -9 } } })));
+  ok(/did 4\.9 points better, which a back-test can still show by luck/.test(hb) && !/no better than chance/.test(hb), 'the sentence follows the numbers when the rule beats random picks');
   const bars = makeBars(500, 0.0005, 0.012);
   const t = BT.run('X', bars);
   const R0 = require('./_play_record.js'), bb = makeBars(30, 0, 0.01);

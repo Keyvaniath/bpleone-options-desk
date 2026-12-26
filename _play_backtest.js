@@ -46,7 +46,10 @@ function stats(list) {
     calls: list.filter(t => t.side === 'call').length, puts: list.filter(t => t.side === 'put').length,
     stops: list.filter(t => t.how === 'stop').length, targets: list.filter(t => t.how === 'target').length };
 }
-function seeded(seed) { return () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }; }
+function seeded(seed) {   // mulberry32: full-period 32-bit generator (the old multiply lost precision past 2^53 and cycled)
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
 function backtest(file, nowMs) {
   const names = {}, all = { early: [], late: [], last2: [] }, rnd = { early: [], late: [] }, coin = seeded(7);
   const cut2 = new Date(nowMs - 730 * 864e5).toISOString().slice(0, 10);
