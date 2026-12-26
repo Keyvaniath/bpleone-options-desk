@@ -225,7 +225,7 @@
     if (m.bt && m.bt.pooled && m.bt.pooled.plays) {
       var b = m.bt.pooled, mb = m.bt.mine;
       h += '<div class="pc-rec pc-bt"><b>What the back-test says:</b> since 2019 this rule made ' + b.plays.toLocaleString('en-US') + ' plays across ' + (m.bt.n || 'all the') + ' names. Its exit went the right way ' + Math.round(b.dirRight) + '% of the time, and the option lost ' + Math.abs(b.avgOpt).toFixed(1) + '% of what it cost per play on average after costs (2004 to 2018: ' + (m.bt.early.avgOpt >= 0 ? '+' : '−') + Math.abs(m.bt.early.avgOpt).toFixed(1) + '%).'
-        + (m.bt.random ? ' Picking call or put at random on the same names, graded the same way, lost ' + Math.abs(m.bt.random.avgOpt).toFixed(1) + '% a play over the same years, so the four checks did no better than chance.' : '')
+        + (m.bt.random ? ' Picking call or put at random on the same names, graded the same way, ' + (m.bt.random.avgOpt >= 0 ? 'made ' : 'lost ') + Math.abs(m.bt.random.avgOpt).toFixed(1) + '% a play over the same years, so ' + (b.avgOpt <= m.bt.random.avgOpt + 1 ? 'the four checks did no better than chance.' : 'the four checks did ' + (b.avgOpt - m.bt.random.avgOpt).toFixed(1) + ' points better, which a back-test can still show by luck.') : '')
         + (mb && mb.plays ? ' ' + esc(m.sym) + ' alone: ' + mb.plays + ' plays, ' + (mb.avgOpt >= 0 ? '+' : '−') + Math.abs(mb.avgOpt).toFixed(1) + '% a play' + (mb.avgOpt > 0 ? ', which one name’s history can show by luck' : '') + '.' : '')
         + ' So this card shows what the rule would do, for practice on paper, not a trade to make with money.</div>';
     }
