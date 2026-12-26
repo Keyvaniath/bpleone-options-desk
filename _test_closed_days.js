@@ -49,5 +49,19 @@ ok(/market holiday/.test(wf), 'the 15-minute chain stops on a market holiday');
   ok(T.expiryFor('2026-12-24', { dteCal: 7 }) === '2027-01-04' && T.expiryFor('2026-12-17', { dteCal: 7 }) === '2026-12-24' && T.expiryFor('2027-03-18', { dteCal: 7 }) === '2027-03-25', 'Daily Pick expiry never lands on a holiday (was Jan 1, Dec 25, Good Friday)');
   ok(T.expiryFor('2026-12-24', { dteCal: 7 }) === PP.expiryFor(PP.nextSession('2026-12-24'), { dteCal: 7 }), 'after-close pick and Pick page agree on the expiry');
 }
+
+// expected-move scorecard and IV rank summaries
+{
+  const E = require('./_em_grade.js');
+  const row = d => ({ sym: 'AAPL', day: d, exp: '2026-12-28', spot: 345.67, move: 3.02, lo: 342.65, hi: 348.69 });
+  const e = { pending: [row('2026-12-24'), row('2026-12-25')], done: { AAPL: [Object.assign(row('2026-12-18'), { inside: true, used: 0.5 }), Object.assign(row('2026-12-25'), { inside: true, used: 0.5 })] }, summary: {} };
+  const r = C.cleanEm(e, E);
+  ok(r.removed === 2 && e.pending.length === 1 && e.pending[0].day === '2026-12-24' && e.done.AAPL.length === 1 && e.summary._all.n === 1, 'expected-move rows from a closed day go and the summary is rebuilt; Dec 24 stays');
+  ok(C.cleanEm(e, E).removed === 0, 'expected-move clean-up runs again with no change');
+  const IV = require('./_iv_history.js');
+  const h = { lastDay: '2026-12-25', ranks: { SPY: { day: '2026-12-25', days: 3 } }, names: { SPY: [['2026-12-23', 0.13], ['2026-12-24', 0.12], ['2026-12-25', 0.12]] } };
+  C.cleanHist(h, IV);
+  ok(h.ranks.SPY.day === '2026-12-24' && h.ranks.SPY.days === 2, 'IV rank summary rebuilt without the closed day');
+}
 console.log('closed-days: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
