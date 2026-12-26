@@ -40,10 +40,11 @@
 
   function money(n) { var a = Math.abs(n); return (n < 0 ? '-$' : '$') + (a >= 1e9 ? (a / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'K' : a.toFixed(0)); }
 
+  function niceDay(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
   // Plain-English one-liners for the read at the top of the Pro view.
   function lines(v) {
     var out = [];
-    if (v.move && v.move.dollars != null) out.push('Options price a move of about ±$' + v.move.dollars.toFixed(2) + ' (±' + v.move.pct.toFixed(2) + '%) by ' + v.move.front + ', so roughly $' + v.move.lo.toFixed(2) + ' to $' + v.move.hi.toFixed(2) + '.');
+    if (v.move && v.move.dollars != null) out.push('Options price a move of about ±$' + v.move.dollars.toFixed(2) + ' (±' + v.move.pct.toFixed(2) + '%) by ' + niceDay(v.move.front) + ', so roughly $' + v.move.lo.toFixed(2) + ' to $' + v.move.hi.toFixed(2) + '.');
     if (v.iv30 != null) out.push('30-day implied volatility is ' + (v.iv30 * 100).toFixed(1) + '%' + (v.ivRank != null ? ', IV rank ' + Math.round(v.ivRank) + ' (where 0 is the lowest and 100 the highest of the past year).' : '. IV rank starts once 20 days of history exist (' + v.ivDays + ' so far).'));
     if (v.gex && v.gex.total != null) {
       out.push(v.gex.total >= 0

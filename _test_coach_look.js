@@ -16,7 +16,7 @@ t('coach pages return early from buildNav', /if \(COACH_PAGES\.indexOf\(activePa
 const coachNav = app.slice(app.indexOf('function buildCoachNav'), app.indexOf('function buildMobileTabs'));
 t('coach header has no ticker tape, badges, search or subscribe', !/ticker-tape|FREE BETA|Subscribe|navSearch|dataStatusPill|nav-live-pulse/.test(coachNav));
 t('coach header links the five pages', ['index.html', 'chart-screener.html', 'practice.html', 'learn.html', 'ta-pick.html'].every(u => coachNav.indexOf("'" + u + "'") >= 0));
-t('coach footer is short and keeps the disclosure', /if \(isCoachPage\(\)\)[\s\S]{0,400}Information only, not investment advice[\s\S]{0,200}about\.html#disclosure/.test(app));
+t('coach footer is short and keeps the disclosure', /if \(isCoachPage\(\)\)[\s\S]{0,400}Information only, not investment advice[\s\S]{0,200}disclosures\.html/.test(app) && require('fs').existsSync('disclosures.html'));
 t('old desk clutter is hidden on coach pages', ['.ticker-tape', '#brain-status-bar', '#bpleoneRecentBar', '#dataModeBanner', '#bp-auth-slot'].every(s => css.indexOf('html.coach ' + s) >= 0));
 t('every coach rule is scoped to html.coach', css.split('\n').filter(l => /^[^\s\/@}][^{]*\{/.test(l)).every(l => l.startsWith('html.coach')));
 t('monospace is swapped for the rounded sans', /--font-mono: var\(--font-sans\)/.test(css));
@@ -29,5 +29,6 @@ const Lt = (tone, ticks) => window.Coach.light({ tone, checklist: { ticks } });
 t('green only when checks and trend agree on up', Lt('up', 4) === 'green' && Lt('up', 3) === 'green' && Lt('mixed', 3) === 'amber');
 t('an uptrend with 1 of 4 checks is amber, not green', Lt('up', 1) === 'amber');
 t('red only when checks and trend agree on down', Lt('down', 0) === 'red' && Lt('down', 1) === 'red' && Lt('mixed', 1) === 'amber');
+t('Disclosures uses the coach header', /buildNav\('disclosures'\)/.test(require('fs').readFileSync(__dirname + '/disclosures.html', 'utf8')) && /COACH_PAGES = \[[^\]]*'disclosures'/.test(require('fs').readFileSync(__dirname + '/js/app.js', 'utf8')));
 console.log(`coach look: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
