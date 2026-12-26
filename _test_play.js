@@ -107,13 +107,20 @@ function makeBars(n, drift, wig) {
 {
   const BT = require('./_play_backtest.js');
   const now = Date.parse('2026-12-22T15:00:00Z');
-  const bt = { split: '2019-01-01', pooled: { late: { plays: 10344, dirRight: 45.98, avgOpt: -4.12 }, early: { plays: 1, avgOpt: -2.68 } }, names: { MSFT: { late: { plays: 262, avgOpt: -3.36 } }, AAPL: {}, SPY: {} } };
+  const bt = { split: '2019-01-01', pooled: { late: { plays: 10344, dirRight: 45.98, avgOpt: -4.12 }, early: { plays: 1, avgOpt: -3.18 } }, random: { late: { plays: 23974, avgOpt: -3.56 } }, names: { MSFT: { late: { plays: 262, avgOpt: -3.36 } }, AAPL: {}, SPY: {} } };
   const ta = { read: { day: '2026-12-21', play: { rule: 'four_checks', day: '2026-12-21', close: 100, atr: 2, side: null, checks: null, next: {} } } };
   const m = C.model('MSFT', ta, null, null, null, 100, now, bt);
   const h = C.html(m);
   ok(/Back-tested: no edge/.test(h) && /10,344 plays across 2 names/.test(h) && /lost 4\.1% of what it cost/.test(h) && /MSFT alone: 262 plays, −3\.4%/.test(h), 'card shows the back-test');
+  ok(/2004 to 2018: −3\.2%/.test(h) && /at random on the same names, graded the same way, lost 3\.6% a play over the same years, so the four checks did no better than chance/.test(h), 'card says the early figure and that the signal matched random picks');
+  const h0 = C.html(C.model('MSFT', ta, null, null, null, 100, now, Object.assign({}, bt, { random: null })));
+  ok(!/at random/.test(h0), 'no random sentence when the back-test file has no baseline');
+  const hb = C.html(C.model('MSFT', ta, null, null, null, 100, now, Object.assign({}, bt, { random: { late: { plays: 5, avgOpt: -9 } } })));
+  ok(/did 4\.9 points better, which a back-test can still show by luck/.test(hb) && !/no better than chance/.test(hb), 'the sentence follows the numbers when the rule beats random picks');
   const bars = makeBars(500, 0.0005, 0.012);
   const t = BT.run('X', bars);
+  const R0 = require('./_play_record.js'), bb = makeBars(30, 0, 0.01);
+  ok(R0.grade({ sym: 'X', side: 'call', exactStrike: true, signalDay: bb[0].d, signalClose: bb[0].c, atr: 1, iv: 0.3 }, bb.slice(0, 8)).strike === bb[1].o, 'back-test grades at the exact entry open as the strike');
   ok(t.length > 5 && t.every(x => ['stop', 'target', 'time'].includes(x.how) && isFinite(x.opt)), 'back-test plays are graded like the record');
   for (let i = 1; i < t.length; i++) if (t[i].d < t[i - 1].d) { ok(false, 'plays in order'); break; }
   const st = BT.stats([{ opt: 10, move: 1, side: 'call', how: 'target' }, { opt: -20, move: -1, side: 'put', how: 'stop' }, { opt: 5, move: 1, side: 'call', how: 'time' }]);
