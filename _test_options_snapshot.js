@@ -160,5 +160,14 @@ ok(/pick = near\[:expiry_cap\(sym\)\]/.test(pyTxt) && /MAX_EXPIRIES_ADDED = 6/.t
   ok(wild.contracts.every(c => c.sx === undefined), 'implied price far from the stock quote is ignored');
 }
 
+// 12/22: the unusual count uses the list's own rule ($50K+), and each name keeps its own top rows
+{
+  const U = (k, vol, oi, bid, ask) => ({ type: 'C', strike: k, exp: '2027-01-15', oi, volume: vol, bid, ask, last: null, iv: 0.3 });
+  const rows = [U(100, 500, 10, 2.0, 2.2), U(105, 300, 20, 0.5, 0.6), U(110, 200, 5, 0.1, 0.12), U(95, 900, 100, 6.0, 6.2)];
+  const sm = S.summarize('UNU', 100, rows, now);
+  ok(sm.flow.unusual === 4 && sm.flow.unusualBig === 2, 'count of all flagged vs $50K+ flagged, got ' + sm.flow.unusual + '/' + sm.flow.unusualBig);
+  ok(sm.detail.unusualTop.length === 2 && sm.detail.unusualTop[0].k === 95, 'name keeps its own $50K+ rows, biggest first');
+}
+
 console.log('options snapshot: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

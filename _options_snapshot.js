@@ -34,7 +34,8 @@ const MAX_DTE = 60;             // expiries used for analytics
 const UNUSUAL_MIN_VOL = 100;
 const UNUSUAL_MIN_PREM = 50000; // $ premium at mid
 const UNUSUAL_MAX_ROWS = 100;
-const UNUSUAL_PER_NAME = 15;    // keep the list from being all SPY/QQQ
+const UNUSUAL_PER_NAME = 15;
+const UNUSUAL_TOP_DETAIL = 8;    // per-name rows kept in detail[sym].unusualTop    // keep the list from being all SPY/QQQ
 const ITM_MAX = 0.10;           // contracts >10% in the money are left out of flow (stock-replacement / stale-IV noise)
 // Cleaner lean (12/15): the same $-flow without contracts expiring today and without contracts more than 1% in the
 // money. Same-day and in-the-money trades are mostly hedges, closes and stock replacement, and they can swamp the
@@ -364,6 +365,7 @@ function summarize(sym, spot, contracts, nowMs) {
   }
 
   unusualRows.sort((a, b) => b.prem - a.prem);
+  const unusualBig = unusualRows.length;   // 12/22: flagged AND $50K+ premium, the same rule as the list below it
   unusualRows.length = Math.min(unusualRows.length, UNUSUAL_PER_NAME);
   return {
     flow: {
@@ -375,7 +377,7 @@ function summarize(sym, spot, contracts, nowMs) {
       coreCallDollar: Math.round(coreCall), corePutDollar: Math.round(corePut),
       coreNetDollarPct: round(coreNet, 3),
       coreDir: coreNet == null ? null : (coreNet > 0.15 ? 1 : (coreNet < -0.15 ? -1 : 0)),
-      unusual
+      unusual, unusualBig
     },
     detail: {
       sym, spot: round(spot, 2), front, frontDte: front ? dte(front, nowMs) : null,
@@ -383,6 +385,9 @@ function summarize(sym, spot, contracts, nowMs) {
       frontIV: round(frontIV, 3), iv30: round(iv30, 3), maxPain: maxPainFront,
       pcOI: callOI > 0 ? round(putOI / callOI, 2) : null,
       gex, contracts: live.length,
+      // 12/22: each name keeps its own biggest unusual contracts, so the desk-wide top-100 list can never leave a name
+      // with a count above and "None today" below.
+      unusualTop: unusualRows.slice(0, UNUSUAL_TOP_DETAIL),
       work: Object.assign(work, { pcOI: { callOI, putOI }, rule: { itmMax: ITM_MAX, unusualMinVol: UNUSUAL_MIN_VOL, unusualMinPrem: UNUSUAL_MIN_PREM, maxDte: MAX_DTE, rate: RATE } })
     },
     unusualRows
