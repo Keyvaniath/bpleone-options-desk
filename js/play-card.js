@@ -279,7 +279,7 @@
     return 'Pro play: ' + an(sym) + sym + ' ' + pl.side + ' on paper (the rule lost money in its back-test). Contract, levels and last day in Pro.';
   }
 
-  var api = { __earnings: earnings, earnText: earnText, model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
+  var api = { earnText: earnText, model: model, html: html, oneLine: oneLine, pickContract: pickContract, nextLines: nextLines, rangeText: rangeText, LIQ: LIQ, HOLD: HOLD };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PlayCard = api;
 })();

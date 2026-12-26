@@ -155,20 +155,12 @@ function makeBars(n, drift, wig) {
   ok(/Earnings:/.test(C.html(m)), 'card shows the earnings line');
   const none = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [] });
   ok(!none.earn && /checked 14 days ahead/.test(none.earnNote) && !('_er' in none), 'no report in the window says how far it looked');
+  const lastAmc = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [{ sym: 'MSFT', date: '2026-12-29', timing: 'amc' }] });
+  const lastBmo = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [{ sym: 'MSFT', date: '2026-12-29', timing: 'bmo' }] });
+  ok(lastAmc.earn && !lastAmc.earn.inHold && lastBmo.earn && lastBmo.earn.inHold, 'a report after the close on the last hold day comes after the play is sold; before the open it is inside');
   const late = C.model('MSFT', ta, ch, null, null, 458, now, null, { windowDays: 14, rows: [{ sym: 'MSFT', date: '2027-01-05', timing: 'bmo' }] });
   ok(!late.earn, 'a report after expiry is not flagged');
 }
 
-// After-close report on the last hold day is after the play is sold (review fix 12/26).
-{
-  const C2 = require('./js/play-card.js');
-  const now = Date.parse('2026-12-22T15:00:00Z');
-  const base = (timing) => { const m = { kind: 'play', sym: 'X', lastDay: '2026-12-29', contract: { exp: '2027-01-08' }, _er: { windowDays: 14, rows: [{ sym: 'X', date: '2026-12-29', timing }] } }; return m; };
-  const t = C2.__earnings || null;
-  if (t) {
-    const a = base('amc'); t(a); const b = base('bmo'); t(b);
-    ok(a.earn && !a.earn.inHold && b.earn && b.earn.inHold, 'after-close report on the last day is outside the hold; before-open is inside');
-  }
-}
 console.log('play: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
