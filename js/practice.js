@@ -13,11 +13,13 @@
   }
   const r2 = x => Math.round(x * 100) / 100;
   // Volatility for pricing: VIX for SPY, VXN for QQQ (x 0.9, as in the back-test); for single names, the stock's own
-  // swing: ATR% is roughly 1.2 daily standard deviations, annualized with sqrt(252).
+  // swing. A normal day's high-to-low range averages about 1.6 daily standard deviations (2*sqrt(2/pi) for a
+  // random walk), so ATR% / 1.6, annualized with sqrt(252). Checked Dec 22 against 44 names' real at-the-money IVs:
+  // the median ratio was 1.02 with 1.6 and 1.35 with the old 1.2, which priced practice options a third too rich.
   function volFor(sym, x) {
     if (sym === 'SPY' && x.vix) return x.vix / 100 * 0.9;
     if (sym === 'QQQ' && x.vxn) return x.vxn / 100 * 0.9;
-    if (x.atr && x.price) return Math.max(0.08, (x.atr / x.price) / 1.2 * Math.sqrt(252));
+    if (x.atr && x.price) return Math.max(0.08, (x.atr / x.price) / 1.6 * Math.sqrt(252));
     return 0.25;
   }
   function strikeFor(p) { const step = p >= 200 ? 5 : p >= 50 ? 1 : 0.5; return Math.round(p / step) * step; }

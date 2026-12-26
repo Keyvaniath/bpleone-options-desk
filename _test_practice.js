@@ -26,7 +26,8 @@ done = P.mark(s, { QQQ: 205 }, t0 + 2);
 ok(done[0].why === 'stop reached' && done[0].pnl === -40 && s.cash === 10110, 'stop reached: closed at $204, -$40');
 // option: call priced with Black-Scholes, expires after 7 days
 const iv = P.volFor('SPY', { vix: 20 });
-ok(Math.abs(iv - 0.18) < 1e-9 && P.volFor('AAPL', { atr: 6, price: 300 }) > 0.2, 'VIX for SPY; the stock\'s own swing for single names');
+ok(Math.abs(iv - 0.18) < 1e-9 && P.volFor('AAPL', { atr: 6, price: 300 }) > 0.15, 'VIX for SPY; the stock\'s own swing for single names');
+ok(Math.abs(P.volFor('AAPL', { atr: 6, price: 300 }) - 0.02 / 1.6 * Math.sqrt(252)) < 1e-9, 'single names: ATR% / 1.6 daily standard deviations, annualized (about 19.8% here, not the old 26.5%)');
 ok(P.strikeFor(727.39) === 725 && P.strikeFor(98.6) === 99 && P.strikeFor(23.3) === 23.5, 'strikes round to the usual steps');
 r = P.open(s, { sym: 'SPY', kind: 'call', qty: 1, price: 700, stop: 690, target: 715, iv, nowMs: t0 });
 ok(r.ok && r.trade.strike === 700 && r.trade.prem0 > 5 && r.trade.prem0 < 12 && r.trade.cost === r.trade.prem0 * 100, 'an at-the-money week-out call costs a few dollars a share, x100 per contract');
