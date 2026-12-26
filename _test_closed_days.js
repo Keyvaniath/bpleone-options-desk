@@ -29,5 +29,25 @@ const wf = fs.readFileSync(__dirname + '/.github/workflows/snapshots.yml', 'utf8
 ok(/_closed_days\.js --today/.test(wf) && /"\$mkt" = open/.test(wf), 'options step skips NYSE closed days');
 ok(/node _closed_days\.js data\/snap \|\| true/.test(wf), 'options step cleans closed days before the history updates');
 ok(/market holiday/.test(wf), 'the 15-minute chain stops on a market holiday');
+
+// Every other place that counts trading days agrees with the site calendar (js/app.js) for 2026-2028.
+{
+  const { loadCalendar } = require('./_stale_check.js');
+  const cal = loadCalendar(__dirname), PP = require('./js/pick-plan.js'), TP = require('./js/trade-plan.js'), T = require('./_ta_pick.js');
+  const add = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  const bad = [], badHalf = [];
+  for (let d = '2026-01-01'; d <= '2028-12-31'; d = add(d, 1)) {
+    const k = +d.replace(/-/g, '');
+    if (cal.isTradingDay(k) !== PP.isSession(d) || cal.isTradingDay(k) !== TP.isSession(d)) bad.push(d);
+    if (!!cal.earlyCloseMin(k) !== (TP.HALF_DAYS.indexOf(d) >= 0)) badHalf.push(d);
+  }
+  ok(!bad.length, 'pick-plan and trade-plan trading days match the site calendar 2026-2028' + (bad.length ? ': ' + bad.slice(0, 5).join(', ') : ''));
+  ok(!badHalf.length, 'half days (1:00 PM closes) match the site calendar 2026-2028' + (badHalf.length ? ': ' + badHalf.join(', ') : ''));
+  const y = new Date().getUTCFullYear();
+  ok(y + 1 <= 2028, 'holiday lists cover next year: extend js/pick-plan.js and js/trade-plan.js past 2028');
+  ok(PP.nextSession('2026-12-24') === '2026-12-28' && PP.nextSession('2026-12-31') === '2027-01-04' && PP.nthSession('2026-12-22', 5) === '2026-12-29', 'next session and 5th session skip Christmas and New Year');
+  ok(T.expiryFor('2026-12-24', { dteCal: 7 }) === '2027-01-04' && T.expiryFor('2026-12-17', { dteCal: 7 }) === '2026-12-24' && T.expiryFor('2027-03-18', { dteCal: 7 }) === '2027-03-25', 'Daily Pick expiry never lands on a holiday (was Jan 1, Dec 25, Good Friday)');
+  ok(T.expiryFor('2026-12-24', { dteCal: 7 }) === PP.expiryFor(PP.nextSession('2026-12-24'), { dteCal: 7 }), 'after-close pick and Pick page agree on the expiry');
+}
 console.log('closed-days: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
