@@ -46,7 +46,7 @@
   // The plain lines on a card, in the order a beginner reads them.
   function lines(c, M) {
     var out = [];
-    out.push({ k: 'Trend', t: c.headline + '. ' + c.ticks + ' of 4 chart checks say up.' });
+    out.push({ k: 'Trend', t: c.ticks + ' of 4 chart checks say up' + (c.setups.length ? '. New on the chart: ' + c.setups.join(', ').toLowerCase() + '.' : '.') });
     if (c.vol) out.push({ k: 'This week', t: 'Options price a move of about \u00b1' + c.vol.movePct.toFixed(1) + '% by ' + day(c.vol.weekExp) + ': ' + m(c.vol.lo) + ' to ' + m(c.vol.hi) + '.' });
     else out.push({ k: 'This week', t: 'No priced move: the option quotes for ' + c.sym + ' did not load.' });
     if (c.pricey) out.push({ k: 'Options', t: c.pricey === 'rich' ? 'Look pricey: implied volatility is ' + c.vol.ivRv.toFixed(2) + '\u00d7 the last 20 days\u2019 real moves, so buyers pay up.'
