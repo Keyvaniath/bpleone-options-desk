@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Big Bets Feed — bpleone / trade</title>
+<meta name="description" content="The biggest unusual options contracts of the day ($1M+ premium, volume above open interest) across 30 liquid names, from free ~15-min delayed chains.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=v249">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<style>
+.bet-row { display:grid; grid-template-columns: 75px 70px 60px 75px 70px 70px 80px 110px 1fr 80px; gap:8px; padding:10px 12px; border-bottom:1px solid var(--border); font-family:var(--font-mono); font-size:11px; align-items:center; cursor:pointer; }
+.bet-row:hover { background:var(--bg-elevated); }
+.bet-row.huge { background:rgba(124,58,237,0.06); border-left:3px solid #a78bfa; }
+.bet-row.big { background:rgba(245,158,11,0.04); border-left:3px solid var(--yellow); }
+.bet-row.med { border-left:3px solid var(--accent); }
+.tag { padding:2px 6px; border-radius:3px; font-size:9px; font-weight:800; letter-spacing:0.3px; }
+.t-call { background:rgba(16,185,129,0.18); color:var(--green); }
+.t-put  { background:rgba(239,68,68,0.18); color:var(--red); }
+.t-sw   { background:rgba(245,158,11,0.18); color:var(--yellow); }
+.t-bl   { background:rgba(124,58,237,0.18); color:var(--purple); }
+.t-sm   { background:rgba(0,212,255,0.18); color:var(--accent); }
+.t-ask  { background:rgba(16,185,129,0.12); color:var(--green); border:1px solid rgba(16,185,129,0.3); }
+.t-bid  { background:rgba(239,68,68,0.12); color:var(--red); border:1px solid rgba(239,68,68,0.3); }
+.t-mid  { background:rgba(100,116,139,0.15); color:#9ca3af; }
+/* Phone layout (12/15): each contract reads as a small card, premium top right, with labels the header row gave on desktop. */
+@media (max-width: 600px) {
+  .bet-row { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 4px 10px; font-size: 12px; padding: 10px 12px; cursor: default; }
+  .bet-row.hdr { display: none; }
+  .bet-row > div:nth-child(1) { font-size: 14px; }
+  .bet-row > div:nth-child(8) { grid-column: 3; grid-row: 1; text-align: right; font-size: 13px; }
+  .bet-row > div:nth-child(9) { grid-column: 1 / -1; }
+  .bet-row > div:nth-child(3)::before { content: 'Strike '; color: var(--text-muted); }
+  .bet-row > div:nth-child(5)::before { content: 'Vol '; color: var(--text-muted); }
+  .bet-row > div:nth-child(6)::before { content: 'Mid '; color: var(--text-muted); }
+  .bet-row > div:nth-child(7)::before { content: 'OI '; color: var(--text-muted); }
+  .tag { font-size: 10px; }
+}
+.flash { animation: betflash 0.7s ease; }
+@keyframes betflash { 0% { background:rgba(124,58,237,0.20); } 100% { background:transparent; } }
+</style>
+  <link rel="canonical" href="https://options.bpleone.com/big-bets.html">
+</head>
+<body>
+<div id="site-nav"></div>
+<!-- Flow desk 12/15: real contracts from the published options snapshot; the simulated print stream and SAMPLE banner are gone. -->
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">💰 Big Bets Feed</div>
+      <div class="page-subtitle">Unusual contracts with $1M+ premium today · <span id="bbAsof">Loading…</span> · <span id="market-clock">--</span></div>
+    </div>
+    <div class="flex gap-8">
+      <button class="btn btn-secondary" id="refreshBtn">↻ Refresh</button>
+    </div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="grid grid-5 mb-24">
+    <div class="card">
+      <div class="card-header"><div class="card-title">Premium in today's list</div></div>
+      <div class="mono" style="font-size:26px;font-weight:700;" id="kpiTotal">$0</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);" id="kpiCount">0 prints</div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">Call $ Premium</div></div>
+      <div class="mono green-text" style="font-size:26px;font-weight:700;" id="kpiCall">$0</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);" id="kpiCallPct">0%</div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">Put $ Premium</div></div>
+      <div class="mono red-text" style="font-size:26px;font-weight:700;" id="kpiPut">$0</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);" id="kpiPutPct">0%</div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">Biggest Bet</div></div>
+      <div class="mono" style="font-size:26px;font-weight:700;color:var(--purple);" id="kpiMax">$0</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);" id="kpiMaxLbl">—</div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">Lean</div></div>
+      <div class="mono" style="font-size:26px;font-weight:700;" id="kpiSent">—</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);" id="kpiSentLbl">—</div>
+    </div>
+  </div>
+
+  <!-- FILTERS -->
+  <div class="card mb-12" style="padding:10px 14px;">
+    <div class="flex gap-8" style="flex-wrap:wrap;align-items:center;">
+      <span style="font-size:11px;color:var(--text-muted);font-weight:700;">FILTERS:</span>
+      <button class="btn btn-ghost btn-active" data-flt="all" style="padding:4px 10px;font-size:11px;">ALL</button>
+      <button class="btn btn-ghost" data-flt="call" style="padding:4px 10px;font-size:11px;">CALLS</button>
+      <button class="btn btn-ghost" data-flt="put" style="padding:4px 10px;font-size:11px;">PUTS</button>
+      <button class="btn btn-ghost" data-flt="new" style="padding:4px 10px;font-size:11px;">NEW SINCE LAST SNAPSHOT</button>
+      <button class="btn btn-ghost" data-flt="no0" style="padding:4px 10px;font-size:11px;">NOT SAME-DAY</button>
+      <span style="margin-left:auto;font-size:11px;color:var(--text-muted);">Showing <strong id="visibleCount">0</strong> · refreshed about every 15 min in market hours</span>
+    </div>
+  </div>
+
+  <!-- FEED -->
+  <div class="card" style="padding:0;">
+    <div class="bet-row hdr" style="background:var(--bg-elevated);font-size:9px;color:var(--text-muted);font-weight:800;letter-spacing:0.5px;">
+      <div>NAME</div><div>TYPE</div><div>STRIKE</div><div>EXP</div><div>VOLUME</div><div>MID</div><div>OPEN INT.</div><div>$ PREMIUM</div><div>FLAGS</div><div>VS SPOT</div>
+    </div>
+    <div id="betsBody" style="max-height:680px;overflow-y:auto;"></div>
+  </div>
+
+  <!-- HOW TO USE -->
+  <div class="card mt-24">
+    <div class="card-header"><div class="card-title">🧠 How to read it</div></div>
+    <div style="font-size:13px;color:var(--text-muted);line-height:1.7;">
+      Each row is one option contract that traded more contracts today than were open coming in, with at least $1M of premium at the mid price (volume × mid × 100). <strong>NEW</strong> marks contracts that added volume since the snapshot about 15 minutes earlier. The data comes from free option chains, ~15 minutes delayed, for 30 liquid names; contracts more than 10% in the money are left out. A chain shows totals for the day, not individual trades, so this page cannot show sweeps, blocks, the time of a trade, or whether the buyer or the seller started it. Big premium is not a signal by itself; nothing here has been graded for edge. <a href="options-flow.html" style="color:var(--accent);">Full flow page →</a>
+    </div>
+  </div>
+</div>
+
+<div id="site-footer"></div>
+
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/data-health.js?v=v249"></script>
+<script src="js/notify.js?v=v249"></script>
+<script src="js/live.js?v=v249"></script>
+<script src="js/charts.js?v=v249"></script>
+<script src="js/options-snap.js?v=v249"></script>
+<script>
+buildNav('big-bets');
+
+let SNAP = null, activeFlt = 'all';
+function fmt$(n) { if (n == null || !isFinite(n)) return '—'; if (n >= 1e9) return '$' + (n/1e9).toFixed(2) + 'B'; if (n >= 1e6) return '$' + (n/1e6).toFixed(2) + 'M'; if (n >= 1e3) return '$' + (n/1e3).toFixed(0) + 'k'; return '$' + n.toFixed(0); }
+function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function big() { return ((SNAP && SNAP.unusualContracts) || []).filter(u => u.prem >= 1e6); }
+function setT(id, t) { document.getElementById(id).textContent = t; }
+function kpis(list) {
+  const call = list.filter(u => u.t === 'C').reduce((a, u) => a + u.prem, 0), put = list.filter(u => u.t === 'P').reduce((a, u) => a + u.prem, 0), tot = call + put;
+  setT('kpiTotal', fmt$(tot)); setT('kpiCount', list.length + ' contracts');
+  setT('kpiCall', fmt$(call)); setT('kpiCallPct', tot ? Math.round(call / tot * 100) + '%' : '—');
+  setT('kpiPut', fmt$(put)); setT('kpiPutPct', tot ? Math.round(put / tot * 100) + '%' : '—');
+  const top = list[0];
+  setT('kpiMax', top ? fmt$(top.prem) : '—'); setT('kpiMaxLbl', top ? top.sym + ' ' + top.k + (top.t === 'C' ? 'C ' : 'P ') + top.exp : '—');
+  const el = document.getElementById('kpiSent');
+  if (!tot) { el.textContent = '—'; setT('kpiSentLbl', '—'); return; }
+  const lean = (call - put) / tot;
+  el.textContent = lean > 0.15 ? 'CALLS' : lean < -0.15 ? 'PUTS' : 'MIXED';
+  el.style.color = lean > 0.15 ? 'var(--green)' : lean < -0.15 ? 'var(--red)' : 'var(--text-muted)';
+  setT('kpiSentLbl', 'share of this premium, not a forecast');
+}
+function render() {
+  const body = document.getElementById('betsBody');
+  if (!SNAP) { body.innerHTML = '<div style="padding:18px;color:var(--text-muted);">No options data right now: the published snapshot is missing or more than 4 days old. Nothing is shown rather than something made up.</div>'; setT('visibleCount', '0'); kpis([]); return; }
+  const all = big();
+  kpis(all);
+  const rows = all.filter(u => activeFlt === 'all' || (activeFlt === 'call' && u.t === 'C') || (activeFlt === 'put' && u.t === 'P') || (activeFlt === 'new' && u.newVol > 0) || (activeFlt === 'no0' && u.dte > 0));
+  setT('visibleCount', rows.length);
+  if (!rows.length) { body.innerHTML = '<div style="padding:18px;color:var(--text-muted);">No $1M+ unusual contracts match this filter in the latest snapshot.</div>'; return; }
+  body.innerHTML = rows.map(u => {
+    const cls = u.prem >= 5e6 ? 'huge' : u.prem >= 2e6 ? 'big' : 'med';
+    const flags = '<span class="tag t-sm">' + (u.volOi == null ? 'NO PRIOR OI' : u.volOi + '× OI') + '</span>' + (u.newVol > 0 ? ' <span class="tag t-sw">NEW +' + u.newVol.toLocaleString() + '</span>' : '') + (u.dte === 0 ? ' <span class="tag t-mid">SAME DAY</span>' : '');
+    return '<div class="bet-row ' + cls + '"><div style="font-weight:800;"><a href="ticker.html?sym=' + esc(u.sym) + '" style="color:var(--accent);text-decoration:none;">' + esc(u.sym) + '</a></div>'
+      + '<div><span class="tag ' + (u.t === 'C' ? 't-call' : 't-put') + '">' + (u.t === 'C' ? 'CALL' : 'PUT') + '</span></div>'
+      + '<div>' + u.k + '</div><div>' + esc(u.exp.slice(5).replace('-', '/')) + ' (' + u.dte + 'd)</div><div>' + u.vol.toLocaleString() + '</div><div>' + (u.mid == null ? '—' : '$' + u.mid.toFixed(2)) + '</div>'
+      + '<div>' + u.oi.toLocaleString() + '</div><div style="font-weight:800;">' + fmt$(u.prem) + '</div><div>' + flags + '</div>'
+      + '<div>' + (u.otm == null ? '—' : (u.otm > 0 ? u.otm.toFixed(1) + '% OTM' : Math.abs(u.otm).toFixed(1) + '% ITM')) + '</div></div>';
+  }).join('');
+}
+async function load() {
+  SNAP = await OptionsSnap.flow();
+  if (window.DataHealth) DataHealth.banner('data/snap/options-flow.json', SNAP);
+  setT('bbAsof', SNAP ? (SNAP.provider || 'Free') + ' chain as of ' + OptionsSnap.asOf(SNAP) : 'no recent snapshot');
+  render();
+}
+document.querySelectorAll('[data-flt]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-flt]').forEach(x => x.classList.remove('btn-active'));
+  b.classList.add('btn-active'); activeFlt = b.getAttribute('data-flt'); render();
+}));
+document.getElementById('refreshBtn').addEventListener('click', load);
+load();
+setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
+</script>
+</body>
+</html>

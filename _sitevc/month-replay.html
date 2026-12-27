@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en" class="coach">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Replay a month · bpleone / trade</title>
+<meta name="description" content="A practice game on a real past month of one of the site's names, name and dates hidden: buy a call, buy a put, sell or wait, one day at a time, with pretend money. Option prices are estimates; one replay proves nothing.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/style.css?v=v249">
+<link rel="stylesheet" href="css/coach.css?v=10">
+<link rel="stylesheet" href="css/tracker.css?v=v249">
+<link rel="stylesheet" href="css/replay.css?v=1">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
+<link rel="canonical" href="https://options.bpleone.com/month-replay.html">
+</head>
+<body>
+<div id="site-nav"></div>
+<!-- Replay a month (12/27): js/replay.js. Loads data/replay/index.json, then one day file at a time (each names the
+     next), so days not yet played are never in the page. Results are kept in this browser only (replay_v1). -->
+<div class="container" id="main-content">
+  <div class="page-header"><div>
+    <div class="page-title">⏪ Replay a month</div>
+    <div class="page-subtitle">A real past month, name and dates hidden · pretend money · <span id="mine"></span></div>
+  </div></div>
+  <div class="tk-new mb-16">Practice only. Each day you act at the close: buy a call, buy a put, sell what you hold, or wait for the next day. Option prices are estimates, and one replay proves nothing. <a href="practice.html">Back to Practice</a></div>
+  <div class="card mb-16" id="rp"><p class="rp-sub">Loading a past month…</p></div>
+</div>
+<div id="site-footer"></div>
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/replay.js?v=1"></script>
+<script>
+buildNav('practice');
+(async () => {
+  const el = document.getElementById('rp');
+  const get = async u => { try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+  const saved = Replay.load();
+  const showMine = () => { const s = Replay.summary(saved); document.getElementById('mine').textContent = s.n ? s.n + ' played here, ' + s.beatHold + ' beat holding the stock' : 'kept in this browser only'; };
+  showMine();
+  const idx = await get('data/replay/index.json');
+  if (!idx || !idx.start || !idx.start.length) { el.innerHTML = '<p>The replays could not be loaded. Try again in a moment.</p>'; return; }
+  let id, g, busy = false, msg = '';
+  const begin = async () => {
+    id = Replay.pickStart(idx, saved);
+    const f = await get('data/replay/' + id + '.json');
+    if (!f || !f.day) { el.innerHTML = '<p>This replay could not be loaded. <button id="again">Try another</button></p>'; document.getElementById('again').onclick = begin; return; }
+    g = Replay.start(f); msg = ''; draw();
+  };
+  const draw = () => {
+    if (g.done) {
+      el.innerHTML = Replay.chart(g) + Replay.end(g) + '<div class="rp-acts"><button class="next" id="again">Play another month</button></div>';
+      document.getElementById('again').onclick = () => { begin(); window.scrollTo(0, 0); };
+      return;
+    }
+    const last = Replay.today(g).n === g.of, wk = +(document.getElementById('wk') || {}).value || 1, qty = +(document.getElementById('qty') || {}).value || 1;
+    const cc = Replay.cost(g, 'call', wk), cp = Replay.cost(g, 'put', wk);
+    el.innerHTML = Replay.chart(g) + Replay.status(g)
+      + '<div class="rp-acts">'
+      + (g.pos ? '<button id="sell">Sell what I hold</button>' : '<button class="call" id="bc">Buy call</button><button class="put" id="bp">Buy put</button>')
+      + '<button class="next" id="nx">' + (last ? 'Finish and reveal' : 'Next day \u203a') + '</button></div>'
+      + (g.pos ? '' : '<div class="rp-acts"><label>Contracts <select id="qty">' + [1, 2, 3, 5].map(n => '<option' + (n === qty ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label><label>Expiry <select id="wk"><option value="1"' + (wk === 1 ? ' selected' : '') + '>about a week</option><option value="2"' + (wk === 2 ? ' selected' : '') + '>about two weeks</option></select></label></div>'
+        + '<p class="rp-cost">At today\u2019s close: a $' + cc.K + ' call costs about $' + (cc.per * 100).toFixed(0) + ' a contract; a $' + cp.K + ' put about $' + (cp.per * 100).toFixed(0) + '. Volatility used: ' + Math.round(Replay.today(g).iv * 100) + '%.</p>')
+      + '<p class="rp-msg">' + (msg || '') + '</p>';
+    const on = (i, f) => { const b = document.getElementById(i); if (b) b.onclick = f; };
+    ['qty', 'wk'].forEach(i => { const s = document.getElementById(i); if (s) s.onchange = draw; });
+    on('bc', () => { msg = Replay.buy(g, 'call', +document.getElementById('qty').value, +document.getElementById('wk').value) || ''; draw(); });
+    on('bp', () => { msg = Replay.buy(g, 'put', +document.getElementById('qty').value, +document.getElementById('wk').value) || ''; draw(); });
+    on('sell', () => { msg = Replay.sell(g) || ''; draw(); });
+    on('nx', async () => {
+      if (busy) return; busy = true; msg = '';
+      if (last || !g.next) {
+        const rv = g.end ? await get('data/replay/' + g.end + '.json') : null;
+        Replay.finish(g, rv && rv.reveal); Replay.record(saved, id, g); Replay.save(saved); showMine();
+      } else {
+        const f = await get('data/replay/' + g.next + '.json');
+        const before = g.trades.length;
+        if (f && f.day) { Replay.advance(g, f); if (g.trades.length > before && g.trades[g.trades.length - 1].why === 'expired') msg = '<span style="color:#5f6587">Your option expired at this close and was settled at what it was worth: ' + (g.trades[g.trades.length - 1].pnl >= 0 ? '+$' : '−$') + Math.abs(Math.round(g.trades[g.trades.length - 1].pnl)) + '.</span>'; } else msg = 'The next day could not be loaded. Try again.';
+      }
+      busy = false; draw();
+    });
+  };
+  begin();
+})();
+</script>
+<script src="js/analytics.js?v=v249" defer></script>
+</body>
+</html>

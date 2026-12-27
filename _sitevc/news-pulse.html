@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>News Pulse — bpleone / trade</title>
+<meta name="description" content="Aggregated market news with sentiment scoring, ticker auto-tagging, and brain-detected catalysts.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=v249">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<style>
+.news-item { display:grid; grid-template-columns: 70px 1fr 100px 80px; gap:12px; padding:14px; border-bottom:1px solid var(--border); align-items:start; cursor:pointer; }
+.news-item:hover { background:var(--bg-elevated); }
+.news-item.bull { border-left:3px solid var(--green); }
+.news-item.bear { border-left:3px solid var(--red); }
+.news-item.neut { border-left:3px solid var(--accent); }
+.tk-chip { display:inline-block; padding:2px 6px; border-radius:3px; font-size:10px; font-family:var(--font-mono); font-weight:700; background:rgba(0,212,255,0.12); color:var(--accent); margin-right:4px; cursor:pointer; }
+.sent-pill { display:inline-block; padding:3px 8px; border-radius:999px; font-size:10px; font-weight:700; }
+.s-bull { background:rgba(16,185,129,0.18); color:var(--green); }
+.s-bear { background:rgba(239,68,68,0.18); color:var(--red); }
+.s-neut { background:rgba(100,116,139,0.15); color:var(--text-muted); }
+.cat-pill { display:inline-block; padding:1px 6px; border-radius:3px; font-size:9px; font-weight:700; background:rgba(245,158,11,0.15); color:var(--yellow); margin-right:4px; }
+</style>
+  <link rel="canonical" href="https://options.bpleone.com/news-pulse.html">
+</head>
+<body data-needs="live">
+<div id="site-nav"></div>
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">📰 News Pulse <span class="feat-badge feat-live">REAL</span></div>
+      <div class="page-subtitle">Live aggregated headlines via the bpleone brain — no API key · keyword sentiment · ticker tagged · <span id="market-clock">--</span></div>
+    </div>
+    <div class="flex gap-8">
+      <input type="text" id="filterTicker" placeholder="Filter ticker..." style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;padding:6px 10px;color:var(--text-primary);font-size:12px;width:140px;text-transform:uppercase;">
+      <button class="btn btn-secondary" id="refreshBtn">🔄</button>
+    </div>
+  </div>
+
+  <div class="grid grid-4 mb-24">
+    <div class="card">
+      <div class="card-header"><div class="card-title">Headlines (24h)</div></div>
+      <div class="mono" style="font-size:26px;font-weight:700;" id="kpiTotal">--</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);">Across sources</div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">Net Sentiment</div></div>
+      <div class="mono" style="font-size:26px;font-weight:700;" id="kpiSent">--</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);" id="kpiSentBody">--</div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">Top Ticker</div></div>
+      <div class="mono" style="font-size:26px;font-weight:700;color:var(--accent);" id="kpiTopT">--</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);" id="kpiTopTC">--</div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">Strong-Sentiment Headlines</div></div>
+      <div class="mono" style="font-size:26px;font-weight:700;color:var(--yellow);" id="kpiHigh">--</div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted);">|keyword score| ≥ 3</div>
+    </div>
+  </div>
+
+  <div class="grid grid-12">
+    <div class="card col-8" style="padding:0;">
+      <div class="card-header" style="padding:14px 16px;">
+        <div class="card-title">🔥 Live News Feed</div>
+        <div class="flex gap-8" style="font-size:10px;">
+          <button class="btn btn-ghost btn-active" data-flt="all" style="padding:3px 8px;font-size:10px;">ALL</button>
+          <button class="btn btn-ghost" data-flt="bull" style="padding:3px 8px;font-size:10px;">BULL</button>
+          <button class="btn btn-ghost" data-flt="bear" style="padding:3px 8px;font-size:10px;">BEAR</button>
+          <button class="btn btn-ghost" data-flt="strong" style="padding:3px 8px;font-size:10px;">STRONG</button>
+        </div>
+      </div>
+      <div class="news-item" style="background:var(--bg-elevated);font-size:9px;color:var(--text-muted);font-weight:800;letter-spacing:0.5px;">
+        <div>TIME</div><div>HEADLINE</div><div>TICKERS</div><div>SENT</div>
+      </div>
+      <div id="newsBody" style="max-height:680px;overflow-y:auto;"></div>
+    </div>
+    <div class="card col-4">
+      <div class="card-header"><div class="card-title">📊 Top Mentioned Tickers — 24h</div></div>
+      <div id="topTickers"></div>
+      <div class="card-header mt-24"><div class="card-title">🎯 Categories</div></div>
+      <div id="categories"></div>
+    </div>
+  </div>
+</div>
+
+<div id="site-footer"></div>
+
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/notify.js?v=v249"></script>
+<script src="js/live.js?v=v249"></script>
+<script src="js/charts.js?v=v249"></script>
+<script>
+buildNav('news-pulse');
+
+// Pass 248: REAL aggregated news via the bpleone brain worker (Finnhub key held
+// server-side). Replaces the old Math.random() template generator — no fabricated
+// headlines, no invented 1-10 "impact" score. Sentiment is keyword-scored;
+// tickers come from the feed's related field; category from keyword/feed.
+const NEWS_WORKER = (function () {
+  try { if (typeof WorkerBridge !== 'undefined' && WorkerBridge.getUrl) { const u = WorkerBridge.getUrl(); if (u) return u; } } catch (e) {}
+  return 'https://bpleone-brain-worker.brandonpleone.workers.dev';
+})();
+
+const POS_WORDS = ['beat','beats','surge','surges','rally','rallies','soar','soars','jump','jumps','gain','gains','climb','climbs','record','high','outperform','upgrade','upgraded','bullish','strong','strength','positive','exceed','exceeds','tops','growth','expand','breakthrough','approval','approved','wins','launch','launches','partnership','milestone','momentum','profit','rebound','recovery'];
+const NEG_WORDS = ['miss','misses','plunge','plunges','crash','crashes','fall','falls','drop','drops','decline','declines','tumble','tumbles','slip','slips','underperform','downgrade','downgraded','bearish','weak','weakness','negative','disappoint','warns','warning','cuts','layoff','layoffs','lawsuit','probe','investigation','recall','fine','penalty','default','bankrupt','bankruptcy','loss','losses','slowdown','halt','halts'];
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function safeUrl(u){u=String(u||'');return /^https?:\/\//i.test(u)?u.replace(/"/g,'%22'):'#';}
+
+function scoreSent(text) {
+  const t = (text || '').toLowerCase();
+  let pos = 0, neg = 0;
+  POS_WORDS.forEach(w => { if (t.includes(w)) pos++; });
+  NEG_WORDS.forEach(w => { if (t.includes(w)) neg++; });
+  const net = pos - neg;
+  return { sent: net > 0 ? 'bull' : net < 0 ? 'bear' : 'neut', sentScore: net };
+}
+
+const CAT_RULES = [
+  ['earnings', /earnings|revenue|\beps\b|guidance|results|quarter/i],
+  ['analyst', /upgrade|downgrade|price target|\brating\b|analyst/i],
+  ['ma', /acqui|merger|buyout|takeover|\bstake\b|\bdeal\b/i],
+  ['regulatory', /\bsec\b|\bfda\b|\bdoj\b|antitrust|lawsuit|probe|investigation|regulat/i],
+  ['ai', /\bai\b|artificial intelligence|\bchip\b|\bgpu\b|nvidia|datacenter/i],
+  ['macro', /\bfed\b|fomc|powell|inflation|\bcpi\b|\brate\b|tariff|jobs|payroll|yield/i],
+  ['crypto', /bitcoin|\bbtc\b|ethereum|crypto|\bcoin\b/i],
+  ['product', /launch|unveil|debut|announces|introduc/i]
+];
+function classifyCat(headline, workerCat) {
+  for (let i = 0; i < CAT_RULES.length; i++) { if (CAT_RULES[i][1].test(headline || '')) return CAT_RULES[i][0]; }
+  return (workerCat && workerCat !== 'general') ? workerCat : 'general';
+}
+
+function toItems(arr) {
+  return (arr || []).filter(n => n && n.headline).map(n => {
+    const s = scoreSent(n.headline + ' ' + (n.summary || ''));
+    const tickers = String(n.related || '').split(',').map(x => x.trim().toUpperCase()).filter(x => /^[A-Z]{1,5}$/.test(x)).slice(0, 4);
+    return { t: n.headline, url: n.url, source: n.source || '', tickers, sent: s.sent, sentScore: s.sentScore, cat: classifyCat(n.headline, n.category), ts: n.datetime || 0 };
+  });
+}
+
+let news = [];
+let flt = 'all', tickerFilter = '';
+
+async function fetchNews() {
+  try {
+    const cats = ['general', 'crypto', 'merger'];
+    const results = await Promise.all(cats.map(c => fetch(NEWS_WORKER + '/brain/news?category=' + c, { cache: 'no-store' }).then(r => r.json()).catch(() => null)));
+    const merged = [];
+    results.forEach(j => { if (j && Array.isArray(j.items)) merged.push.apply(merged, j.items); });
+    const seen = new Set();
+    const deduped = merged.filter(n => { if (!n.url || seen.has(n.url)) return false; seen.add(n.url); return true; });
+    news = toItems(deduped).sort((a, b) => b.ts - a.ts);
+  } catch (e) { news = []; }
+  paint();
+}
+
+function matches(n) {
+  if (flt === 'bull' && n.sent !== 'bull') return false;
+  if (flt === 'bear' && n.sent !== 'bear') return false;
+  if (flt === 'strong' && Math.abs(n.sentScore) < 3) return false;
+  if (tickerFilter && !n.tickers.includes(tickerFilter)) return false;
+  return true;
+}
+
+function paint() {
+  const body = document.getElementById('newsBody');
+  if (!news.length) { body.innerHTML = '<div style="padding:30px;text-align:center;color:var(--text-muted);font-size:13px;">Loading live headlines…</div>'; }
+  else { body.innerHTML = ''; }
+  news.filter(matches).forEach(n => {
+    const cls = n.sent === 'bull' ? 'bull' : n.sent === 'bear' ? 'bear' : 'neut';
+    const sentCls = n.sent === 'bull' ? 's-bull' : n.sent === 'bear' ? 's-bear' : 's-neut';
+    const sentLbl = n.sent === 'bull' ? 'BULL' : n.sent === 'bear' ? 'BEAR' : 'NEUT';
+    const time = new Date(n.ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const tkChips = n.tickers.map(t => '<span class="tk-chip" data-ticker="' + t + '">' + t + '</span>').join(' ');
+    const row = document.createElement('div');
+    row.className = 'news-item ' + cls;
+    row.innerHTML = '<div class="mono" style="color:var(--text-muted);font-size:11px;">' + time + '</div>'
+      + '<div><a href="' + safeUrl(n.url) + '" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;font-size:13px;font-weight:500;line-height:1.4;">' + esc(n.t) + '</a>'
+      + '<div style="margin-top:4px;"><span class="cat-pill">' + esc(n.cat.toUpperCase()) + '</span> · ' + esc(n.source) + '</div></div>'
+      + '<div>' + tkChips + '</div>'
+      + '<div><span class="sent-pill ' + sentCls + '">' + sentLbl + ' ' + (n.sentScore >= 0 ? '+' : '') + n.sentScore + '</span></div>';
+    body.appendChild(row);
+  });
+
+  // KPIs
+  const last24 = news.filter(n => (Date.now() - n.ts) < 24 * 3600 * 1000);
+  document.getElementById('kpiTotal').textContent = last24.length;
+  const netSent = last24.reduce((a, n) => a + n.sentScore, 0);
+  const sentEl = document.getElementById('kpiSent');
+  sentEl.textContent = (netSent >= 0 ? '+' : '') + netSent.toFixed(0);
+  sentEl.style.color = netSent > 5 ? 'var(--green)' : netSent < -5 ? 'var(--red)' : 'var(--text-primary)';
+  document.getElementById('kpiSentBody').textContent = netSent > 5 ? 'Bullish skew' : netSent < -5 ? 'Bearish skew' : 'Balanced';
+  // Top ticker
+  const tickerCount = {};
+  last24.forEach(n => n.tickers.forEach(t => tickerCount[t] = (tickerCount[t] || 0) + 1));
+  const sorted = Object.entries(tickerCount).sort((a, b) => b[1] - a[1]);
+  if (sorted.length > 0) {
+    document.getElementById('kpiTopT').textContent = sorted[0][0];
+    document.getElementById('kpiTopTC').textContent = sorted[0][1] + ' mentions';
+  }
+  document.getElementById('kpiHigh').textContent = last24.filter(n => Math.abs(n.sentScore) >= 3).length;
+
+  // Top tickers sidebar
+  const ttEl = document.getElementById('topTickers');
+  ttEl.innerHTML = '';
+  sorted.slice(0, 8).forEach(([t, c]) => {
+    const sentSum = last24.filter(n => n.tickers.includes(t)).reduce((a, n) => a + n.sentScore, 0);
+    const col = sentSum > 0 ? 'var(--green)' : sentSum < 0 ? 'var(--red)' : 'var(--text-muted)';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;justify-content:space-between;padding:6px 10px;border-bottom:1px solid var(--border);cursor:pointer;font-size:12px;';
+    row.onclick = () => { document.getElementById('filterTicker').value = t; tickerFilter = t; paint(); };
+    row.innerHTML = '<strong>' + t + '</strong> <span style="color:var(--text-muted);">' + c + 'x</span> <span class="mono" style="color:' + col + ';margin-left:auto;">' + (sentSum >= 0 ? '+' : '') + sentSum.toFixed(0) + '</span>';
+    ttEl.appendChild(row);
+  });
+
+  // Categories
+  const catCount = {};
+  last24.forEach(n => catCount[n.cat] = (catCount[n.cat] || 0) + 1);
+  const catEl = document.getElementById('categories');
+  catEl.innerHTML = '';
+  Object.entries(catCount).sort((a, b) => b[1] - a[1]).forEach(([c, n]) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;justify-content:space-between;padding:6px 10px;border-bottom:1px solid var(--border);font-size:11px;';
+    row.innerHTML = '<span style="text-transform:uppercase;letter-spacing:0.4px;color:var(--text-muted);">' + c + '</span><span class="mono">' + n + '</span>';
+    catEl.appendChild(row);
+  });
+}
+fetchNews();
+setInterval(fetchNews, 5 * 60 * 1000);   // refresh every 5 min (worker edge-caches → cheap)
+
+document.querySelectorAll('[data-flt]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-flt]').forEach(x => x.classList.remove('btn-active'));
+  b.classList.add('btn-active');
+  flt = b.dataset.flt;
+  paint();
+}));
+document.getElementById('filterTicker').addEventListener('input', e => { tickerFilter = e.target.value.toUpperCase(); paint(); });
+document.getElementById('refreshBtn').addEventListener('click', fetchNews);
+
+// Ticker chip click
+document.addEventListener('click', e => {
+  if (e.target.classList.contains('tk-chip')) {
+    const t = e.target.dataset.ticker;
+    if (t) window.location.href = 'ticker.html?sym=' + t;
+  }
+});
+</script>
+</body>
+</html>

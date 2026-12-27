@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crypto Desk — bpleone / trade</title>
+<meta name="description" content="Real-time BTC + ETH (Coinbase) and crypto-exposed equities (COIN, MARA), delayed ~15 min.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=v249">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<style>
+.crypto-card { padding: 18px 20px; background: var(--bg-elevated); border-radius: 12px; cursor: pointer; transition: border-color 0.15s; border: 1px solid transparent; }
+.crypto-card:hover { border-color: var(--accent); }
+.crypto-card .name { font-size: 13px; color: var(--text-muted); }
+.crypto-card .sym { font-family: var(--font-mono); font-size: 22px; font-weight: 800; margin: 2px 0 6px; }
+.crypto-card .price { font-family: var(--font-mono); font-size: 24px; font-weight: 700; }
+.crypto-card .chg { font-family: var(--font-mono); font-size: 13px; font-weight: 600; margin-top: 4px; }
+.eq-row td { padding: 9px 12px; }
+.eq-row:hover { background: var(--bg-elevated); cursor: pointer; }
+</style>
+  <link rel="canonical" href="https://options.bpleone.com/crypto.html">
+</head>
+<body>
+<div id="site-nav"></div>
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">Crypto Desk <span class="feat-badge" style="background:rgba(16,185,129,0.14);color:var(--green);">BTC/ETH REAL-TIME</span></div>
+      <div class="page-subtitle">BTC + ETH real-time (Coinbase; Finnhub with a key) · crypto-exposed equities, delayed ~15 min · <span id="market-clock">--</span></div>
+    </div>
+    <div class="flex gap-8">
+      <a href="settings.html" class="btn btn-ghost">⚙ Settings</a>
+    </div>
+  </div>
+
+  <!-- Big BTC + ETH -->
+  <div class="grid grid-2 mb-24" style="gap:14px;">
+    <div class="crypto-card" id="btcCard" onclick="location.href='ticker.html?sym=BTC'">
+      <div class="name">Bitcoin · BTC-USD</div>
+      <div class="sym">BTC</div>
+      <div class="price mono" id="btcPrice">—</div>
+      <div class="chg mono" id="btcChg">—</div>
+      <div data-fix="pass349" style="position:relative;height:50px;"><canvas id="btcSpark" style="margin-top:8px;"></canvas></div>
+    </div>
+    <div class="crypto-card" id="ethCard" onclick="location.href='ticker.html?sym=ETH'">
+      <div class="name">Ethereum · ETH-USD</div>
+      <div class="sym">ETH</div>
+      <div class="price mono" id="ethPrice">—</div>
+      <div class="chg mono" id="ethChg">—</div>
+      <div data-fix="pass349" style="position:relative;height:50px;"><canvas id="ethSpark" style="margin-top:8px;"></canvas></div>
+    </div>
+  </div>
+
+  <!-- BTC-correlated equities -->
+  <div class="card mb-24">
+    <div class="card-header"><div class="card-title">📈 Crypto-Adjacent Equities (live)</div></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Symbol</th><th>Type</th><th>Last</th><th>Day %</th><th>Day Range</th><th>Volume</th><th>BTC Beta (est)</th></tr></thead>
+        <tbody id="eqBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- BTC-vs-equity proxy correlation chart -->
+  <div class="card">
+    <div class="card-header"><div class="card-title">🔗 BTC vs Crypto Equities — Today's Move</div></div>
+    <div data-fix="pass349" style="position:relative;height:200px;"><canvas id="corrChart"></canvas></div>
+    <div style="font-size:12px;color:var(--text-muted);margin-top:8px;line-height:1.5;">When MARA / COIN track BTC's move, beta-correlation is intact. When they diverge significantly, watch for mean-reversion in the lagging name. (For a real correlation matrix see <a href="correlation.html" style="color:var(--accent);">Correlation Matrix</a>.)</div>
+  </div>
+
+  <div class="related-bar mt-24">
+    <span class="lbl">Related →</span>
+    <a href="correlation.html">🌡 Correlation Matrix</a>
+    <a href="hot-movers.html">🔥 Hot Movers</a>
+    <a href="ticker.html?sym=BTC">🔍 BTC Focus</a>
+    <a href="ticker.html?sym=COIN">🔍 COIN Focus</a>
+  </div>
+</div>
+
+<div id="site-footer"></div>
+
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/notify.js?v=v249"></script>
+<script src="js/live.js?v=v249"></script>
+<script>
+buildNav('crypto');
+const $ = id => document.getElementById(id);
+const HIST = { BTC: [], ETH: [] };
+// Pass 343: only genuinely crypto-exposed names the desk prices. Palantir was labeled a "BTC treasury" company (it is
+// not) and Super Micro "crypto-adjacent" (an AI-server maker); both are gone.
+const EQ_SYMS = [
+  { sym: 'COIN', name: 'Coinbase', type: 'Exchange' },
+  { sym: 'MARA', name: 'Marathon Digital', type: 'Miner' }
+];
+
+let btcSpark, ethSpark, corrChart;
+
+function fmt$(v, dp=2) {
+  if (v == null || !isFinite(v)) return '—';
+  if (v >= 10000) return '$' + Math.round(v).toLocaleString();
+  return '$' + Number(v).toFixed(dp);
+}
+function pct(v, dp=2) { return v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : '') + Number(v).toFixed(dp) + '%'; }
+
+function track(sym) {
+  if (!QUOTES[sym] || !QUOTES[sym].fresh) return;
+  if (!HIST[sym]) HIST[sym] = [];
+  const h = HIST[sym];
+  if (h.length === 0 || h[h.length-1] !== QUOTES[sym].last) {
+    h.push(QUOTES[sym].last);
+    if (h.length > 60) h.shift();
+  }
+}
+
+function renderBigCard(sym, priceId, chgId, sparkChart, sparkId) {
+  const q = QUOTES[sym];
+  if (!q || !q.fresh) {
+    $(priceId).textContent = '—';
+    $(chgId).textContent = 'Waiting for the first tick…';   // pass 343: Coinbase streams BTC/ETH with no key
+    return sparkChart;
+  }
+  $(priceId).textContent = fmt$(q.last);
+  const e = $(chgId);
+  e.textContent = ((q.change||0) >= 0 ? '+' : '') + (q.change||0).toFixed(2) + ' (' + pct(q.changePct) + ')';
+  e.className = 'chg mono ' + ((q.changePct||0) >= 0 ? 'green-text' : 'red-text');
+
+  // Sparkline
+  const data = HIST[sym] || [];
+  if (data.length < 2) return sparkChart;
+  if (sparkChart) sparkChart.destroy();
+  const c = (q.changePct||0) >= 0 ? 'rgba(16,185,129,1)' : 'rgba(239,68,68,1)';
+  return new Chart($(sparkId).getContext('2d'), {
+    type: 'line',
+    data: { labels: data.map((_, i) => i), datasets: [{ data, borderColor: c, tension: 0.25, pointRadius: 0, fill: false }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: false } }, scales: { x: { display: false }, y: { display: false } } }
+  });
+}
+
+function renderEquities() {
+  const tbody = $('eqBody');
+  const btcChg = QUOTES.BTC && QUOTES.BTC.fresh ? QUOTES.BTC.changePct : 0;
+  tbody.innerHTML = EQ_SYMS.map(e => {
+    const q = QUOTES[e.sym];
+    if (!q || !q.fresh) {
+      return `<tr class="eq-row" onclick="location.href='ticker.html?sym=${e.sym}'">
+        <td class="mono"><strong>${e.sym}</strong> · ${e.name}</td>
+        <td><span class="status-pill" style="font-size:10px;padding:1px 6px;color:var(--text-muted);">${e.type}</span></td>
+        <td colspan="5" style="color:var(--text-muted);font-size:11px;">Loading…</td>
+      </tr>`;
+    }
+    const cls = q.changePct >= 0 ? 'green-text' : 'red-text';
+    const btcBeta = btcChg !== 0 ? (q.changePct / btcChg).toFixed(2) : '—';
+    return `<tr class="eq-row" onclick="location.href='ticker.html?sym=${e.sym}'">
+      <td class="mono"><strong>${e.sym}</strong> · ${e.name}</td>
+      <td style="font-size:11px;color:var(--text-muted);">${e.type}</td>
+      <td class="mono">${fmt$(q.last)}</td>
+      <td class="mono ${cls}" style="font-weight:700;">${pct(q.changePct)}</td>
+      <td class="mono" style="font-size:11px;">${q.dayLow ? fmt$(q.dayLow) + ' – ' + fmt$(q.dayHigh) : '—'}</td>
+      <td class="mono">${q.volume ? (q.volume/1e6).toFixed(1) + 'M' : '—'}</td>
+      <td class="mono" style="color:var(--text-muted);">${btcBeta}×</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderCorr() {
+  const items = [
+    { sym: 'BTC', val: QUOTES.BTC && QUOTES.BTC.fresh ? QUOTES.BTC.changePct : null },
+    ...EQ_SYMS.map(e => ({ sym: e.sym, val: QUOTES[e.sym] && QUOTES[e.sym].fresh ? QUOTES[e.sym].changePct : null }))
+  ];
+  const labels = items.map(i => i.sym);
+  const data = items.map(i => i.val || 0);
+  if (corrChart) corrChart.destroy();
+  corrChart = new Chart($('corrChart').getContext('2d'), {
+    type: 'bar',
+    data: { labels, datasets: [{ label: 'Today %', data, backgroundColor: data.map(v => v >= 0 ? 'rgba(16,185,129,0.6)' : 'rgba(239,68,68,0.6)'), borderColor: 'rgba(0,212,255,0.3)', borderWidth: 1 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b7280' } }, y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7280', callback: v => v + '%' } } }
+    }
+  });
+}
+
+function render() {
+  ['BTC','ETH','COIN','MARA'].forEach(s => track(s));
+  btcSpark = renderBigCard('BTC', 'btcPrice', 'btcChg', btcSpark, 'btcSpark');
+  ethSpark = renderBigCard('ETH', 'ethPrice', 'ethChg', ethSpark, 'ethSpark');
+  renderEquities();
+  renderCorr();
+}
+
+render();
+if (typeof Feed !== 'undefined') Feed.subscribe('*', () => render());
+</script>
+</body>
+</html>

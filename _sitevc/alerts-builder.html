@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alerts Builder — bpleone / trade</title>
+<meta name="description" content="Visual alert rule builder · custom triggers · persistent across sessions · brain-aware.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=v249">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<style>
+.rule-builder { padding:18px; background:var(--bg-elevated); border-radius:10px; border:1px solid var(--border); }
+.rule-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+.rule-row select, .rule-row input { background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text-primary);font-family:var(--font-mono);font-size:13px; }
+.alert-card { padding:14px; background:var(--bg-elevated); border:1px solid var(--border); border-radius:10px; margin-bottom:10px; }
+.alert-card.fired { border-left:4px solid var(--green); background:rgba(16,185,129,0.04); }
+.alert-card.active { border-left:4px solid var(--accent); }
+.alert-card.disabled { border-left:4px solid var(--text-muted); opacity:0.6; }
+</style>
+  <link rel="canonical" href="https://options.bpleone.com/alerts-builder.html">
+</head>
+<body data-needs="live">
+<div id="site-nav"></div>
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">🔔 Alerts Builder</div>
+      <div class="page-subtitle">Visual rule builder · custom triggers · persistent · <span id="market-clock">--</span></div>
+    </div>
+    <div class="flex gap-8">
+      <button class="btn btn-secondary" id="requestNotifyBtn">🔔 Enable Notifications</button>
+    </div>
+  </div>
+
+  <!-- BUILDER -->
+  <div class="card mb-24">
+    <div class="card-header"><div class="card-title">➕ Build New Alert</div></div>
+    <div class="rule-builder">
+      <div class="rule-row">
+        <span style="font-weight:700;color:var(--text-muted);">WHEN</span>
+        <input id="ruleSym" placeholder="Symbol (e.g. NVDA)" style="text-transform:uppercase;width:160px;">
+        <select id="ruleField">
+          <option value="last">price</option>
+          <option value="changePct">% change today</option>
+          <option value="volume">volume</option>
+          <option value="rsi">RSI (14, daily)</option>
+          <option value="brain-score">brain score</option>
+        </select>
+        <select id="ruleOp">
+          <option value="gt">is above</option>
+          <option value="lt">is below</option>
+          <option value="eq">equals</option>
+          <option value="cross-up">crosses above</option>
+          <option value="cross-down">crosses below</option>
+        </select>
+        <input id="ruleVal" type="number" step="any" placeholder="Value" style="width:140px;">
+      </div>
+      <div class="rule-row">
+        <span style="font-weight:700;color:var(--text-muted);">THEN</span>
+        <select id="ruleAction">
+          <option value="popup">show popup</option>
+          <option value="notify">send notification</option>
+          <option value="sound">play sound</option>
+          <option value="all">all of the above</option>
+        </select>
+        <span style="color:var(--text-muted);">and</span>
+        <select id="ruleRepeat">
+          <option value="once">fire once</option>
+          <option value="cooldown">cooldown 5 min</option>
+          <option value="every">fire every time</option>
+        </select>
+        <button class="btn btn-primary" id="saveBtn">💾 Save Alert</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">Example: NVDA price &gt; $200 → send notification, cooldown 5 min</div>
+    </div>
+  </div>
+
+  <!-- ACTIVE ALERTS -->
+  <div class="grid grid-3 mb-24">
+    <div class="card"><div class="card-header"><div class="card-title">Active</div></div><div class="mono" style="font-size:26px;font-weight:700;color:var(--accent);" id="kpiActive">--</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">Fired Today</div></div><div class="mono green-text" style="font-size:26px;font-weight:700;" id="kpiFired">--</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">Disabled</div></div><div class="mono" style="font-size:26px;font-weight:700;color:var(--text-muted);" id="kpiDis">--</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">📋 Your Alerts</div></div>
+    <div id="alertsList"></div>
+  </div>
+</div>
+
+<div id="site-footer"></div>
+
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/notify.js?v=v249"></script>
+<script src="js/live.js?v=v249"></script>
+<script>
+buildNav('alerts-builder');
+
+const KEY = 'bpleone_alerts_builder_v1';
+
+function load() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
+function save(a) { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) {} }
+// Audit 2026-11-03: getQ returns null without a real print (pass-305b rule). The old {last:0} placeholder made
+// "price below X" alerts fire on a missing quote.
+function getQ(s) { const q = (typeof QUOTES !== 'undefined') ? QUOTES[s] : null; return (q && q.last > 0) ? q : null; }
+function loadFindings() { try { return JSON.parse(localStorage.getItem('bpleone_brain_findings_v1') || '{"items":[]}').items; } catch (e) { return []; } }
+
+let alerts = load();
+
+// Real RSI(14, Wilder) from the worker's daily bars. The old value was 50 + 5 x change%, which is not RSI.
+// Daily RSI on completed bars plus today's live print; null (alert skipped) when the symbol has no bar history.
+const WORKER = (window.WorkerBridge && WorkerBridge.getUrl && WorkerBridge.getUrl()) || 'https://bpleone-brain-worker.brandonpleone.workers.dev';
+const rsiBars = {};   // sym -> { closes:[...], ts }
+function wilderRsi(closes, n) {
+  if (!closes || closes.length < n + 1) return null;
+  let g = 0, l = 0;
+  for (let i = 1; i <= n; i++) { const d = closes[i] - closes[i - 1]; if (d > 0) g += d; else l -= d; }
+  g /= n; l /= n;
+  for (let i = n + 1; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n;
+  }
+  if (l === 0) return g === 0 ? 50 : 100;
+  return 100 - 100 / (1 + g / l);
+}
+function refreshRsiBars() {
+  const syms = [...new Set(alerts.filter(a => a.field === 'rsi').map(a => a.sym))].filter(s => !rsiBars[s] || Date.now() - rsiBars[s].ts > 30 * 60 * 1000);
+  if (!syms.length) return;
+  fetch(WORKER + '/brain/bars?syms=' + encodeURIComponent(syms.join(',')) + '&days=40', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null).then(j => {
+      const bars = (j && (j.bars || j)) || {};
+      syms.forEach(s => {
+        const arr = Array.isArray(bars[s]) ? bars[s] : [];
+        // Completed sessions must be verified (fin=1, worker pass-319); today's bar is replaced by the live print.
+        const etD = ts => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+        const completed = arr.filter(b => etD(b.ts) !== etD(Date.now()));
+        const ok = completed.length >= 15 && completed.slice(-15).every(b => b.fin);
+        rsiBars[s] = { closes: ok ? arr.map(b => +b.c).filter(c => c > 0) : [], lastTs: arr.length ? arr[arr.length - 1].ts : 0, ts: Date.now() };
+      });
+      paint();
+    }).catch(() => {});
+}
+function liveRsi(sym, q) {
+  const b = rsiBars[sym];
+  if (!b || b.closes.length < 15) return null;
+  const closes = b.closes.slice();
+  // Append today's live print only when the stored series does not already contain today's bar.
+  const etDay = ts => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  if (q && q.last > 0 && etDay(b.lastTs) !== etDay(Date.now())) closes.push(q.last);
+  else if (q && q.last > 0) closes[closes.length - 1] = q.last;
+  return wilderRsi(closes, 14);
+}
+
+function getValue(sym, field) {
+  const q = getQ(sym);
+  if (field === 'brain-score') {
+    const f = loadFindings().filter(f => f.meta && f.meta.sym === sym && (Date.now() - f.ts) < 4 * 3600 * 1000);
+    return Math.min(100, f.reduce((s, x) => s + (x.severity || 1) * 12, 0));
+  }
+  if (field === 'rsi') return liveRsi(sym, q);
+  if (!q) return null;
+  if (field === 'last') return q.last;
+  if (field === 'changePct') return (typeof q.changePct === 'number') ? q.changePct : null;
+  if (field === 'volume') return (q.volume > 0) ? q.volume / 1e6 : null;
+  return null;
+}
+
+function checkAlerts() {
+  alerts.forEach((a, i) => {
+    if (!a.enabled) return;
+    const val = getValue(a.sym, a.field);
+    if (val == null || !isFinite(val)) return;   // no real value: never evaluate (or fire) on a placeholder
+    const prev = a.prevVal != null ? a.prevVal : val;
+    let triggered = false;
+    if (a.op === 'gt' && val > a.value) triggered = true;
+    else if (a.op === 'lt' && val < a.value) triggered = true;
+    else if (a.op === 'eq' && Math.abs(val - a.value) < 0.01) triggered = true;
+    else if (a.op === 'cross-up' && prev <= a.value && val > a.value) triggered = true;
+    else if (a.op === 'cross-down' && prev >= a.value && val < a.value) triggered = true;
+    a.prevVal = val;
+    if (triggered) {
+      const now = Date.now();
+      if (a.repeat === 'cooldown' && a.lastFired && (now - a.lastFired) < 5 * 60 * 1000) return;
+      if (a.repeat === 'once' && a.lastFired) return;
+      a.lastFired = now;
+      a.fireCount = (a.fireCount || 0) + 1;
+      fireAlert(a);
+    }
+  });
+  save(alerts);
+  paint();
+}
+
+function fireAlert(a) {
+  const nowVal = getValue(a.sym, a.field);
+  const msg = a.sym + ' ' + a.field + ' ' + a.op + ' ' + a.value + ' (now ' + (nowVal == null ? 'n/a' : nowVal.toFixed(2)) + ')';
+  if (a.action === 'popup' || a.action === 'all') {
+    const pop = document.createElement('div');
+    pop.style.cssText = 'position:fixed;bottom:30px;right:30px;padding:14px 20px;background:var(--bg-elevated);border:1px solid var(--accent);border-radius:10px;box-shadow:0 8px 32px rgba(0,212,255,0.3);z-index:9999;max-width:340px;';
+    pop.innerHTML = '<div style="font-weight:700;color:var(--accent);">🔔 Alert: ' + a.sym + '</div><div style="font-size:12px;color:var(--text-muted);margin-top:4px;">' + msg + '</div>';
+    document.body.appendChild(pop);
+    setTimeout(() => pop.remove(), 5000);
+  }
+  if ((a.action === 'notify' || a.action === 'all') && 'Notification' in window && Notification.permission === 'granted') {
+    try { new Notification('bpleone alert', { body: msg, icon: '/favicon.svg' }); } catch (e) {}
+  }
+  if (a.action === 'sound' || a.action === 'all') {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.frequency.value = 700; g.gain.value = 0.05;
+      o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.2);
+    } catch (e) {}
+  }
+}
+
+function paint() {
+  const list = document.getElementById('alertsList');
+  list.innerHTML = '';
+  if (alerts.length === 0) {
+    list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:13px;">No alerts yet. Build one above.</div>';
+  } else {
+    alerts.forEach((a, i) => {
+      const card = document.createElement('div');
+      card.className = 'alert-card ' + (a.enabled ? (a.lastFired ? 'fired' : 'active') : 'disabled');
+      const currentVal = getValue(a.sym, a.field);
+      card.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:start;">'
+        + '<div style="flex:1;"><div style="font-weight:700;font-size:14px;">' + a.sym + ' ' + a.field + ' ' + a.op + ' ' + a.value + '</div>'
+        + '<div style="font-size:12px;color:var(--text-muted);margin-top:4px;">→ ' + a.action + ' · ' + a.repeat + ' · current: ' + (currentVal == null ? (a.field === 'rsi' ? 'RSI n/a (no verified bar history yet)' : 'no live quote') : currentVal.toFixed(2)) + (a.fireCount ? ' · fired ' + a.fireCount + 'x' : '') + '</div></div>'
+        + '<div style="display:flex;gap:6px;">'
+        + '<button class="btn btn-ghost toggle" data-i="' + i + '" style="padding:4px 10px;font-size:11px;">' + (a.enabled ? '⏸' : '▶') + '</button>'
+        + '<button class="btn btn-ghost del" data-i="' + i + '" style="padding:4px 10px;font-size:11px;color:var(--red);">🗑</button></div></div>';
+      list.appendChild(card);
+    });
+  }
+  document.getElementById('kpiActive').textContent = alerts.filter(a => a.enabled).length;
+  document.getElementById('kpiFired').textContent = alerts.filter(a => a.lastFired && (Date.now() - a.lastFired) < 86400000).length;
+  document.getElementById('kpiDis').textContent = alerts.filter(a => !a.enabled).length;
+
+  document.querySelectorAll('.toggle').forEach(b => b.addEventListener('click', () => {
+    alerts[+b.dataset.i].enabled = !alerts[+b.dataset.i].enabled;
+    save(alerts); paint();
+  }));
+  document.querySelectorAll('.del').forEach(b => b.addEventListener('click', () => {
+    alerts.splice(+b.dataset.i, 1); save(alerts); paint();
+  }));
+}
+paint();
+
+document.getElementById('saveBtn').addEventListener('click', () => {
+  const sym = document.getElementById('ruleSym').value.toUpperCase().replace(/[^A-Z0-9.\-]/g, '').slice(0, 8);
+  if (!sym) { alert('Symbol required'); return; }
+  const a = {
+    sym,
+    field: document.getElementById('ruleField').value,
+    op: document.getElementById('ruleOp').value,
+    value: +document.getElementById('ruleVal').value,
+    action: document.getElementById('ruleAction').value,
+    repeat: document.getElementById('ruleRepeat').value,
+    enabled: true,
+    fireCount: 0
+  };
+  alerts.push(a);
+  save(alerts);
+  refreshRsiBars();
+  paint();
+  document.getElementById('ruleSym').value = '';
+  document.getElementById('ruleVal').value = '';
+});
+
+document.getElementById('requestNotifyBtn').addEventListener('click', async () => {
+  if (!('Notification' in window)) { alert('Browser does not support notifications'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm === 'granted') alert('✓ Notifications enabled');
+});
+
+refreshRsiBars();
+setInterval(refreshRsiBars, 5 * 60 * 1000);
+setInterval(checkAlerts, 5000);
+</script>
+</body>
+</html>
