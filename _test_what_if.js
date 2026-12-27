@@ -20,7 +20,7 @@ ok(pg.delta < 0 && pg.delta > -1, 'put delta is negative');
 const up = W.calc(cvx, { px: 209.73, day: '2026-12-24', volPts: 5 }, PP); ok(up.v1 > now.v1 && Math.abs(up.v1 - now.v1 - now.vega * 5) < 0.1, 'five vol points add about five times vega');
 const rg = W.range(cvx); ok(rg.lo < cvx.stop && rg.hi > cvx.target && rg.step > 0, 'slider reaches past both levels');
 const L = W.ladder(cvx, { day: '2026-12-24' }, PP); ok(L.map(r => r.k).join() === 'Stop,Entry,Now,Target' && L[3].usd > L[0].usd, 'price ladder for traders');
-const w = W.words(cvx, tgt, { px: 214, day: '2026-12-28' }); ok(/If CVX is at \$214\.00 at the close on Mon, Dec 28 \(day 3 of 5\)/.test(w.head) && /win/.test(w.st) && /gain/.test(w.res), 'plain words');
+const w = W.words(cvx, tgt, { px: 214, day: '2026-12-28' }); ok(/If CVX is at \$214\.00 at the close on Mon, Dec 28 \(day 3 of 5\)/.test(w.head) && /win/.test(w.st) && /gain of about \$\d/.test(w.res), 'plain words');
 const w2 = W.words(cvx, stp, { px: 202, day: '2026-12-28' }); ok(/loss of about \$/.test(w2.res) && !/\u2212\$/.test(w2.res), 'a loss reads in words, without a minus before the dollar');
 // board card shows the What if? section when the browser has it
 global.window = { WhatIf: W }; delete require.cache[require.resolve('./js/open-board.js')]; const OB = require('./js/open-board.js');

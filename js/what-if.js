@@ -66,7 +66,7 @@
     var who = play.sym, side = play.side === 'call' ? 'call' : 'put';
     var when = c.last ? 'at the close on ' + day(at.day) + ', the play\u2019s last day' : 'at the close on ' + day(at.day) + ' (day ' + c.dayN + ' of 5)';
     var head = 'If ' + who + ' is at ' + m(at.px) + ' ' + when + ', the ' + side + ' would be worth about ' + m(c.v1) + ', against ' + m(c.paid) + ' paid with costs.';
-    var res = c.usd > 0 ? 'That is a paper gain of about ' + usd(c.usd) + ' on one contract (' + sgn(c.pct, 0) + '%).' : c.usd < 0 ? 'That is a paper loss of about ' + usd(c.usd).replace('\u2212', '') + ' on one contract (' + sgn(c.pct, 0) + '%).' : 'That is about break-even.';
+    var res = c.usd > 0 ? 'That is a paper gain of about $' + Math.abs(c.usd).toLocaleString('en-US') + ' on one contract (' + sgn(c.pct, 0) + '%).' : c.usd < 0 ? 'That is a paper loss of about ' + usd(c.usd).replace('\u2212', '') + ' on one contract (' + sgn(c.pct, 0) + '%).' : 'That is about break-even.';
     var st = c.state === 'target' ? 'The price is at or past the target, so the play would close here and count as a win.'
       : c.state === 'stop' ? 'The price is at or past the stop, so the play would close here' + (c.usd > 0 ? ', even though the option shows a small gain.' : ' with a loss.')
       : c.state === 'time' ? 'Neither level is reached, so the play would close at this price at the end of day 5 and count as a ' + (c.win ? 'win.' : 'loss.')
@@ -79,7 +79,7 @@
     return '<div class="wf-out ' + tone + '"><div class="wf-big">' + m(c.v1) + ' <span>' + (c.usd != null ? usd(c.usd) + ' a contract' : '') + '</span></div>'
       + '<p>' + esc(w.head) + ' ' + esc(w.res) + '</p><p class="wf-st">' + esc(w.st) + '</p></div>'
       + '<details class="wf-pro"><summary>Greeks and assumptions</summary>'
-      + '<div class="wf-gk"><div><b>' + c.delta.toFixed(2) + '</b>Delta</div><div><b>' + c.gamma.toFixed(4) + '</b>Gamma</div><div><b>' + sgn(c.theta, 2) + '</b>Theta a day</div><div><b>' + c.vega.toFixed(2) + '</b>Vega a vol point</div></div>'
+      + '<div class="wf-gk"><div><b>' + (c.delta < 0 ? '\u2212' : '') + Math.abs(c.delta).toFixed(2) + '</b>Delta</div><div><b>' + c.gamma.toFixed(4) + '</b>Gamma</div><div><b>' + sgn(c.theta, 2) + '</b>Theta a day</div><div><b>' + c.vega.toFixed(2) + '</b>Vega a vol point</div></div>'
       + '<p class="wf-sub">Per share; multiply by 100 for one contract. Delta: how much the option moves for a $1 move in the stock. Gamma: how fast delta changes. Theta: what one more calendar day costs. Vega: what one point of volatility is worth.</p>'
       + '<div class="wf-scroll"><table><thead><tr><th>Price on ' + esc(day(at.day)) + '</th><th>Option</th><th>Result</th></tr></thead><tbody>'
       + L.map(function (r) { return '<tr><td>' + esc(r.k) + ' ' + m(r.px) + '</td><td>' + m(r.v1) + '</td><td class="' + (r.usd > 0 ? 'g' : 'r') + '">' + sgn(r.pct, 0) + '% (' + usd(r.usd) + ')</td></tr>'; }).join('') + '</tbody></table></div>'
