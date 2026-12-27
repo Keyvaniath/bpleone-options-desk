@@ -171,7 +171,7 @@
           + '<ol class="ob-lines">'
           + '<li><b>Signal:</b> on ' + cv.signalDay + ' CVX closed at ' + m(cv.signalClose) + ' with all four chart checks leaning up, so the rule calls a <b>call</b>.</li>'
           + '<li><b>Entry:</b> the play goes in at the next open, ' + cv.entryDay + ', at ' + m(cv.entry) + '. That is the <b>stock</b> price.</li>'
-          + '<li><b>Strike:</b> ' + m(cv.strike) + ', the listed strike nearest the price (at the money).</li>'
+          + '<li><b>Strike:</b> ' + m(cv.strike) + ', a listed strike next to the price (at the money).</li>'
           + '<li><b>Stop:</b> ' + m(cv.stop) + ' = entry \u2212 one ATR (' + m(cv.atr) + ', CVX\u2019s average daily range). The stop is on the stock, not the option.</li>'
           + '<li><b>Target:</b> ' + m(cv.target) + ' = entry + 1.5 ATR.</li>'
           + '<li><b>Time limit:</b> out within 5 sessions, so ' + cv.lastDay + ' at the latest.</li>'
