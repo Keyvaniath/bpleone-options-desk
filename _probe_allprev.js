@@ -18,7 +18,7 @@ const pages = ['index.html', 'open-plays.html', 'vol-sheet.html', 'drill.html', 
     const pg = await ctx.newPage(); await pg.goto('http://localhost:8080/_site/index.html', { waitUntil: 'networkidle' }); await pg.waitForSelector('.mm-row');
     await pg.click('a.mm-row[href="open-plays.html"]'); await pg.waitForSelector('.opb-card'); const a = pg.url();
     await pg.click('.coach-sub a[href="play-lessons.html"]'); await pg.waitForSelector('.pl-card'); const bU = pg.url();
-    await pg.click('.coach-links a[href="chart-screener.html"]'); await pg.click('.coach-sub a[href="vol-sheet.html"]'); await pg.waitForSelector('.vs-table'); const c = pg.url();
+    await pg.click(tag === 'p' ? '.mobile-tab-bar a[href="chart-screener.html"]' : '.coach-links a[href="chart-screener.html"]'); await pg.waitForSelector('.coach-sub'); await pg.click('.coach-sub a[href="vol-sheet.html"]'); await pg.waitForSelector('.vs-table'); const c = pg.url();
     console.log(`CLICK ${tag} ${[a, bU, c].map(u => u.split('/').pop()).join(' -> ')}`);
     await ctx.close();
   }
