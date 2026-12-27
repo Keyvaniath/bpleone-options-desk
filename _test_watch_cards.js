@@ -29,7 +29,7 @@ const el = { innerHTML: '' }; W.render(el, M); const h = el.innerHTML;
 ok((h.match(/class="mw-card"/g) || []).length === 5 && (h.match(/mw-rm/g) || []).length === 3, 'five cards; only your own names can be removed');
 ok(/All the numbers/.test(h) && /Week straddle/.test(h) && /25-delta put skew/.test(h) && /\(wide spreads\)/.test(h), 'full numbers one tap away');
 ok(/Saved only in this browser/.test(h) && /not advice/.test(h), 'privacy and practice wording');
-ok(/open-plays\.html#play-CVX/.test(h) && /index\.html\?sym=AAPL/.test(h), 'links to the paper play and the full read');
+ok(/open-plays\.html#whatif-CVX/.test(h) && /compare\.html#AAPL-SPY/.test(h) && /compare\.html#SPY-QQQ/.test(h) && /index\.html\?sym=AAPL/.test(h), 'links to the paper play and the full read');
 const E = W.model({ watch: [], screen, vol, rec, board, crush }); const e2 = { innerHTML: '' }; W.render(e2, E);
 ok(E.cards.length === 2 && /SPY and QQQ to start/.test(e2.innerHTML) && /Add a name/.test(e2.innerHTML), 'empty list starts with SPY and QQQ and an add box');
 console.log('watch cards: ' + n + ' checks passed');

@@ -26,6 +26,8 @@
   function model(inp) {
     var A = side(inp.a, inp), B = side(inp.b, inp);
     if (!A || !B) return { a: A, b: B, ok: false, names: ((inp.screen && inp.screen.rows) || []).map(function (r) { return r.sym; }) };
+    var w = inp.watch || [], base = ['SPY', 'QQQ'];
+    A.inList = base.indexOf(A.sym) >= 0 || w.indexOf(A.sym) >= 0; B.inList = base.indexOf(B.sym) >= 0 || w.indexOf(B.sym) >= 0;
     return { a: A, b: B, ok: true, same: inp.a === inp.b, day: inp.screen.day, names: inp.screen.rows.map(function (r) { return r.sym; }), sentence: sentence(A, B) };
   }
 
@@ -90,13 +92,16 @@
       + '<details class="cp-more"><summary>All the numbers</summary><div class="cp-scroll"><table class="cp-t cp-n"><thead><tr><th></th><th>' + esc(M.a.sym) + '</th><th>' + esc(M.b.sym) + '</th></tr></thead><tbody>'
       + N.map(function (r) { return '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>'; }).join('') + '</tbody></table></div>'
       + '<p class="cp-note">The bid-ask gap is the two spreads of this week\u2019s at-the-money straddle as a share of its price: the wider it is, the more a round trip costs. IV \u00f7 real compares 30-day implied volatility with the last 20 days\u2019 real moves.</p></details>'
-      + '<div class="cp-acts"><a href="index.html?sym=' + encodeURIComponent(M.a.sym) + '">' + esc(M.a.sym) + ' full read</a><a href="index.html?sym=' + encodeURIComponent(M.b.sym) + '">' + esc(M.b.sym) + ' full read</a></div>'
+      + '<div class="cp-acts"><a href="index.html?sym=' + encodeURIComponent(M.a.sym) + '">' + esc(M.a.sym) + ' full read</a><a href="index.html?sym=' + encodeURIComponent(M.b.sym) + '">' + esc(M.b.sym) + ' full read</a>'
+      + [M.a, M.b].filter(function (c) { return c.inList === false; }).map(function (c) { return '<button type="button" class="cp-add" data-sym="' + esc(c.sym) + '">\u2606 Add ' + esc(c.sym) + ' to my watchlist</button>'; }).join('')
+      + ([M.a, M.b].some(function (c) { return c.inList; }) ? '<a href="my-watchlist.html">My watchlist</a>' : '') + '</div>'
       + '<p class="cp-foot">This shows how the two differ, not which to trade. Chart data from the ' + esc(day(M.day)) + ' close; option prices about 15 minutes delayed. Paper practice and reading only, not advice.</p>';
     var sb = el.querySelector && el.querySelector('.sh-open'); if (sb && window.Share) sb.onclick = function () { window.Share.open(shareSpec(M)); };
     wire(el, opts);
   }
   function wire(el, opts) {
     if (!el.querySelector) return;
+    Array.prototype.forEach.call(el.querySelectorAll('.cp-add'), function (b) { b.onclick = function () { if (opts.onAdd) opts.onAdd(b.getAttribute('data-sym')); }; });
     ['cpA', 'cpB'].forEach(function (id) { var s = el.querySelector('#' + id); if (s) s.onchange = function () { if (opts.onPick) opts.onPick(el.querySelector('#cpA').value, el.querySelector('#cpB').value); }; });
   }
 

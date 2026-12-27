@@ -110,9 +110,13 @@
   }
   // A shared link (open-plays.html#play-SYM) lands on that card and marks it.
   function hit(el) {
-    if (typeof location === 'undefined' || !/^#play-[A-Z]{1,6}$/.test(location.hash) || !el.querySelector) return;
-    var c = el.querySelector(location.hash); if (!c) return;
-    c.classList.add('sh-hit'); if (c.scrollIntoView) c.scrollIntoView({ block: 'center' });
+    if (typeof location === 'undefined' || !el.querySelector) return;
+    var mm = /^#(play|whatif)-([A-Z]{1,6})$/.exec(location.hash); if (!mm) return;
+    var c = el.querySelector('#play-' + mm[2]); if (!c) return;
+    c.classList.add('sh-hit');
+    // #whatif-SYM (from a watchlist card) opens that play's What if? section too
+    var d = mm[1] === 'whatif' && c.querySelector('.opb-whatif'); if (d) d.open = true;
+    if (c.scrollIntoView) c.scrollIntoView({ block: mm[1] === 'whatif' ? 'start' : 'center' });
   }
 
   var api = { model: model, render: render, card: card, HOLD: HOLD };

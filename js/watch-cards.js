@@ -80,7 +80,8 @@
       + '<dl class="mw-lines">' + lines(c, M).map(function (x) { return '<dt>' + esc(x.k) + '</dt><dd>' + esc(x.t) + '</dd>'; }).join('') + '</dl>'
       + '<details class="mw-pro"><summary>All the numbers</summary>' + pro + '</details>'
       + '<div class="mw-acts"><a href="index.html?sym=' + encodeURIComponent(c.sym) + '">Open the full read</a>'
-      + (c.play && c.play.status === 'open' ? '<a href="open-plays.html#play-' + encodeURIComponent(c.sym) + '">See the paper play</a>' : '')
+      + (c.play && c.play.status === 'open' ? '<a href="open-plays.html#whatif-' + encodeURIComponent(c.sym) + '">What if? on the paper play</a>' : '')
+      + '<a href="compare.html#' + encodeURIComponent(c.sym) + '-' + (c.sym === 'SPY' ? 'QQQ' : 'SPY') + '">Compare</a>'
       + (M.base.indexOf(c.sym) < 0 ? '<button type="button" class="mw-rm" data-sym="' + esc(c.sym) + '">Remove</button>' : '') + '</div></article>';
   }
 

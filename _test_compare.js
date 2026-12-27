@@ -23,4 +23,6 @@ const S = C.model({ a: 'SPY', b: 'SPY', screen, vol }); C.render(el, S); ok(S.sa
 const X = C.model({ a: 'SPY', b: 'ZZZ', screen, vol }); ok(!X.ok, 'unknown name');
 const W = C.model({ a: 'SPY', b: 'IWM', screen, vol, rec, board }); ok(!/times as much/.test(W.sentence) && C.rows(W)[1][2] === 'No quotes', 'a name without quotes');
 global.window = {}; const sp = C.shareSpec(M); ok(sp.url === 'https://options.bpleone.com/compare.html#SPY-NVDA' && sp.lines.length === 4 && /not advice/.test(sp.text), 'share card');
+const Wm = C.model({ a: 'SPY', b: 'NVDA', screen, vol, rec, board, watch: [] }); const e3 = { innerHTML: '' }; C.render(e3, Wm);
+ok(/Add NVDA to my watchlist/.test(e3.innerHTML) && !/Add SPY to my watchlist/.test(e3.innerHTML) && /my-watchlist\.html/.test(e3.innerHTML), 'add-to-watchlist for names not on the list');
 console.log('compare: ' + n + ' checks passed');
