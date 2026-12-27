@@ -127,9 +127,10 @@
       h += '<p class="rp-pos">You hold <b>' + p.qty + ' ' + p.side + (p.qty > 1 ? 's' : '') + '</b> at the $' + p.K + ' strike, worth about <b>' + m(pv.v) + '</b> a share now (paid ' + m(p.per) + '): <b class="' + (pl >= 0 ? 'g' : 'r') + '">' + usd(pl) + '</b>. ' + Math.max(0, pv.left) + ' calendar day' + (pv.left === 1 ? '' : 's') + ' to expiry. The site\u2019s rule would get out if the stock goes ' + (p.side === 'call' ? 'below ' : 'above ') + m(p.stop) + ' (the dashed line) and take profit at ' + m(p.target) + '.</p>'; }
     return h;
   }
-  function end(g) {
-    var R = g.result, rv = g.reveal, L = g.lesson;
-    var h = '<div class="rp-end"><p class="rp-big">' + (rv ? 'It was <b>' + esc(rv.name) + ' (' + esc(rv.sym) + ')</b>, ' + esc(dt(rv.from)) + ' to ' + esc(dt(rv.to)) + '.' : 'The replay is over.') + '</p>'
+  // opt.hide (Replay of the day, today's month): the name and dates stay hidden until tomorrow.
+  function end(g, opt) {
+    var R = g.result, rv = opt && opt.hide ? null : g.reveal, L = g.lesson;
+    var h = '<div class="rp-end"><p class="rp-big">' + (opt && opt.hide ? 'Done. The name and dates of today\u2019s month open tomorrow, after midnight Eastern (9 PM Pacific).' : rv ? 'It was <b>' + esc(rv.name) + ' (' + esc(rv.sym) + ')</b>, ' + esc(dt(rv.from)) + ' to ' + esc(dt(rv.to)) + '.' : 'The replay is over.') + '</p>'
       + '<div class="rp-stats"><div><b class="' + (R.pnl >= 0 ? 'g' : 'r') + '">' + usd(R.pnl) + '</b><span>Your result with options</span></div><div><b class="' + (R.hold >= 0 ? 'g' : 'r') + '">' + usd(R.hold) + '</b><span>Holding $10,000 of the stock (' + (R.holdPct >= 0 ? '+' : '\u2212') + Math.abs(R.holdPct).toFixed(1) + '%)</span></div></div>'
       + (rv ? '<p class="rp-sub">Real prices: ' + m(rv.realFirst) + ' on day 1 and ' + m(rv.realLast) + ' on day ' + g.of + '. The chart was rescaled so day 1 closed at $100.</p>' : '')
       + '<div class="rp-lesson"><b>' + esc(L.title) + '.</b> ' + esc(L.text) + ' <a href="' + esc(L.href) + '">' + esc(L.link) + ' \u203a</a></div>'
