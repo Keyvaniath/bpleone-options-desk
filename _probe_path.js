@@ -16,7 +16,7 @@ const seeds = {
       await pg.goto(U + 'path.html', { waitUntil: 'networkidle' }); await pg.waitForSelector('.yp-next');
       const i = await pg.evaluate(() => ({ next: document.querySelector('.yp-next p').textContent, go: [...document.querySelectorAll('.yp-go')].map(a => a.getAttribute('href')).join(','), sum: document.querySelector('.yp-sum').textContent.slice(0, 60), states: [...document.querySelectorAll('.yp-stage')].map(s => s.querySelector('.yp-st').textContent).join('|'), over: document.documentElement.scrollWidth - innerWidth, sub: [...document.querySelectorAll('.coach-sub a')].map(a => a.textContent + (a.classList.contains('on') ? '*' : '')).join('|') }));
       console.log(`PATH ${tag} ${name} ` + JSON.stringify(i) + ' errs=' + JSON.stringify(errs));
-      if (name === 'mid') await pg.screenshot({ path: `/tmp/shots/${tag}-path-mid.jpg`, type: 'jpeg', quality: 45, fullPage: true });
+      if (name === 'mid') { await pg.screenshot({ path: `/tmp/shots/${tag}-path-mid.jpg`, type: 'jpeg', quality: 45, fullPage: true }); console.log('  BTN ' + await pg.$eval('.yp-go', e => getComputedStyle(e).color + ' on ' + getComputedStyle(e).backgroundColor + ' ' + e.textContent)); }
       await ctx.close();
     }
   }
