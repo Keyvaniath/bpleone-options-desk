@@ -25,7 +25,7 @@ const exps = ['2026-12-28', '2026-12-31', '2027-01-08', '2027-01-22'], cs = [];
 exps.forEach(e => [340, 345, 350].forEach(k => { cs.push(C('call', k, e, k === 345 ? 4.9 : 1, k === 345 ? 5.1 : 1.2, 0.22, k === 340 ? 0.75 : k === 345 ? 0.5 : 0.25)); cs.push(C('put', k, e, k === 345 ? 4.9 : 1, k === 345 ? 5.1 : 1.2, 0.24, k === 340 ? -0.25 : k === 345 ? -0.5 : -0.75)); }));
 const row = screen.rows.find(r => r.sym === 'AAPL');
 const vol = V.one('AAPL', { spot: 345.67, updatedAt: Date.parse('2026-12-24T21:00:00Z'), expirations: exps, contracts: cs }, row.rv20, PP);
-const M = TP.model({ sym: 'AAPL', screen, vol, rec, board: { plays: [] }, crush: Object.assign({}, crush, { rows: [{ sym: 'AAPL', date: '2026-12-30' }] }), ivh, flow: null });
+const M = TP.model({ sym: 'AAPL', screen, vol, rec, board: { plays: [] }, crush: Object.assign({}, crush, { rows: [{ sym: 'AAPL', date: '2026-12-30' }] }), ivh, flow: null, PP });
 const L = TP.lines(M), all = L.map(x => x.s + ' ' + x.d).join(' ');
 ok(L.map(x => x.k).join(',') === 'move,earn,price,play,chart', 'five plain lines in order');
 ok(/move about ±\$10\.00 \(±2\.9%\) by Thu, Dec 31/.test(L[0].s) && /Thu, Dec 24 quotes/.test(L[0].d), 'expected move with its expiry and quote day');
@@ -38,4 +38,6 @@ const N = TP.model({ sym: 'AAPL', screen, vol: null, rec, board: null, crush: { 
 ok(/did not load/.test(TP.lines(N)[0].s) && /No report in the next two weeks/.test(TP.lines(N)[1].s), 'missing chain and no earnings said plainly');
 ok(TP.model({ sym: 'ZZZZ', screen }) === null, 'unknown name gives nothing');
 ok(TP.detailRows(M).length >= 6, 'trader detail rows');
+ok(!M.hist || M.hist.n === (ivh.names.AAPL || []).filter(p => PP.isSession(p[0])).length, 'IV history skips market holidays');
+ok(!/right about the range|most weeks/.test(all), 'no claim about how often options are right');
 console.log(bad ? bad + ' of ' + n + ' failed' : 'all ' + n + ' checks passed'); process.exit(bad ? 1 : 0);

@@ -13,7 +13,7 @@
   function usd(x) { return (x >= 0 ? '+$' : '\u2212$') + Math.abs(Math.round(x)).toLocaleString('en-US'); }
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
-  // inp: { sym, screen, vol (VolSheet.one row or null), rec, board (OpenBoard.model or null), crush, ivh, flow }
+  // inp: { sym, screen, vol (VolSheet.one row or null), rec, board (OpenBoard.model or null), crush, ivh, flow, PP (skips non-trading days) }
   function model(inp) {
     var sym = inp.sym, row = ((inp.screen && inp.screen.rows) || []).filter(function (r) { return r.sym === sym; })[0];
     if (!row) return null;
@@ -30,7 +30,8 @@
     // and the volatility sheet), plus where IV30 sits in its own short history.
     M.price = v && v.ivRv != null ? { word: v.ivRv >= 1.25 ? 'pricey' : v.ivRv <= 0.8 ? 'cheap' : 'fairly priced', iv30: v.iv30, rv20: v.rv20, ratio: v.ivRv, quoteDay: v.day } : null;
     var hist = (inp.ivh && inp.ivh.names && inp.ivh.names[sym]) || [], seen = {}, pts = [];
-    hist.forEach(function (p) { if (p && p[0] && p[1] > 0 && !seen[p[0]]) { seen[p[0]] = 1; pts.push({ d: p[0], iv: p[1] * 100 }); } });
+    var PPm = inp.PP;
+    hist.forEach(function (p) { if (p && p[0] && p[1] > 0 && !seen[p[0]] && !(PPm && PPm.isSession && !PPm.isSession(p[0]))) { seen[p[0]] = 1; pts.push({ d: p[0], iv: p[1] * 100 }); } });
     if (pts.length >= 5) {
       var ivs = pts.map(function (p) { return p.iv; }), lo = Math.min.apply(null, ivs), hi = Math.max.apply(null, ivs), now = pts[pts.length - 1];
       var at = hi > lo ? (now.iv - lo) / (hi - lo) : 0.5;
@@ -61,14 +62,14 @@
   function lines(M) {
     var L = [];
     if (M.move) L.push({ k: 'move', t: 'Expected move this week', s: 'Options price ' + M.sym + ' to move about \u00b1' + m(M.move.pm) + ' (\u00b1' + M.move.pct.toFixed(1) + '%) by ' + day(M.move.exp) + ', so roughly between ' + m(M.move.lo) + ' and ' + m(M.move.hi) + '.',
-      d: 'From the at-the-money straddle in the ' + day(M.move.quoteDay) + ' quotes. Options are right about the range most weeks, not every week.' });
+      d: 'From the at-the-money straddle in the ' + day(M.move.quoteDay) + ' quotes. The real move can be bigger or smaller.' });
     else L.push({ k: 'move', t: 'Expected move this week', s: 'Not available right now: the option quotes for ' + M.sym + ' did not load.', d: '' });
     var e = M.earnings;
     L.push({ k: 'earn', t: 'Next earnings', s: e.date ? M.sym + ' reports on ' + day(e.date) + '.' + (e.inWeek ? ' That is before this week\u2019s expiry, so the move above includes the report.' : '')
       : 'No report in the next ' + (e.windowDays === 14 ? 'two weeks' : e.windowDays + ' days') + '.', d: e.checked ? 'Earnings calendar checked ' + day(e.checked) + '.' : '' });
     if (M.price) L.push({ k: 'price', t: 'Cheap or pricey?', s: M.sym + '\u2019s options look ' + M.price.word + ' next to how much it has really moved: 30-day implied volatility is ' + M.price.iv30.toFixed(0) + '%, against ' + M.price.rv20.toFixed(0) + '% over the last 20 trading days.'
       + (M.hist ? ' Implied volatility is ' + M.hist.where + ' of its range since ' + day(M.hist.first) + ' (' + M.hist.lo.toFixed(0) + '% to ' + M.hist.hi.toFixed(0) + '%, ' + M.hist.n + ' days, a short history).' : ''),
-      d: 'Quotes from ' + day(M.price.quoteDay) + '. Pricey options can stay pricey; this describes, it does not predict.' });
+      d: 'Quotes from ' + day(M.price.quoteDay) + '. Options that look ' + M.price.word + ' can stay that way; this describes, it does not predict.' });
     else L.push({ k: 'price', t: 'Cheap or pricey?', s: 'Not available right now: the option quotes for ' + M.sym + ' did not load.', d: '' });
     var P = M.play, pl;
     if (P.open) pl = 'A paper ' + P.open.side + ' is open, in at ' + m(P.open.entry) + ' on ' + day(P.open.entryDay) + ', day ' + P.open.dayN + ' of 5. ' + M.sym + ' is ' + sgn(P.open.movePct) + '% in its favour (' + day(P.open.pxDay) + ' price ' + m(P.open.px) + ')'
@@ -76,7 +77,7 @@
     else if (P.waiting) pl = 'A paper ' + P.waiting.side + ' starts at the next open, from the signal at the ' + day(P.waiting.signalDay) + ' close.';
     else pl = 'No paper play open on ' + M.sym + ' right now.';
     pl += P.graded ? ' Past paper plays on ' + M.sym + ': won ' + P.wins + ', lost ' + P.losses + ', ' + usd(P.total) + ' on paper.' : ' None graded on ' + M.sym + ' yet.';
-    L.push({ k: 'play', t: 'Paper play', s: pl, d: 'Paper practice from fixed chart rules. Their back-test found no edge.' });
+    L.push({ k: 'play', t: 'Paper play', s: pl, d: 'Paper practice from fixed chart rules, whose back-test found no edge.' });
     L.push({ k: 'chart', t: 'The chart', s: (M.headline || 'No read') + '. Closed at ' + m(M.close) + ' (' + sgn(M.chgPct || 0) + '%) on ' + day(M.closeDay) + '.', d: '' });
     return L;
   }
