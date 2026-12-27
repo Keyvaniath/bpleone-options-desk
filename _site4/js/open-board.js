@@ -116,7 +116,8 @@
     c.classList.add('sh-hit');
     // #whatif-SYM (from a watchlist card) opens that play's What if? section too
     var d = mm[1] === 'whatif' && c.querySelector('.opb-whatif'); if (d) d.open = true;
-    if (c.scrollIntoView) c.scrollIntoView({ block: mm[1] === 'whatif' ? 'start' : 'center' });
+    var go = function () { if (c.scrollIntoView) c.scrollIntoView({ block: mm[1] === 'whatif' ? 'start' : 'center' }); };
+    go(); if (typeof setTimeout !== 'undefined') { setTimeout(go, 400); setTimeout(go, 1200); }   // again once fonts and the What if? panel have laid out
   }
 
   var api = { model: model, render: render, card: card, HOLD: HOLD };
