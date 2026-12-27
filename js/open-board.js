@@ -84,7 +84,7 @@
       + '<p class="opb-plain">' + esc(plain) + ' ' + esc(ends) + '</p>'
       + (x.strike > 0 && x.iv > 0 && typeof window !== 'undefined' && window.WhatIf ? '<details class="opb-whatif"><summary>What if? Move the price and the day</summary><div class="wf"></div></details>' : '')
       + '<details class="opb-more"><summary>Trader detail</summary><ul>' + detail + '</ul></details>'
-      + '<div class="opb-acts"><a class="opb-link" href="' + (base || '') + 'index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro&focus=play">Open the ' + esc(x.sym) + ' play card</a>'
+      + '<div class="opb-acts"><a class="opb-link" href="' + (base || '') + 'index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro&focus=play">Open the ' + esc(x.sym) + ' play card</a> <a class="opb-link" href="' + (base || '') + esc(String(x.sym).toLowerCase()) + '-options.html">' + esc(x.sym) + ' options page</a>'
       + (typeof window !== 'undefined' && window.Share ? window.Share.button('Share the ' + esc(x.sym) + ' play') : '') + '</div>'
       + '</article>';
   }

@@ -42,4 +42,13 @@ ok(TP.model({ sym: 'ZZZZ', screen }) === null, 'unknown name gives nothing');
 ok(TP.detailRows(M).length >= 6, 'trader detail rows');
 ok(!M.hist || M.hist.n === (ivh.names.AAPL || []).filter(p => PP.isSession(p[0])).length, 'IV history skips market holidays');
 ok(!/right about the range|most weeks/.test(all), 'no claim about how often options are right');
+// A to Z page and links from the places that already name a stock
+const az = fs.readFileSync('stocks.html', 'utf8');
+ok(screen.rows.every(r => az.includes('href="' + r.sym.toLowerCase() + '-options.html"')), 'A to Z page links every name');
+ok(az.includes('<link rel="canonical" href="https://options.bpleone.com/stocks.html">') && sm.includes('/stocks.html<'), 'A to Z page has its own address and is in the sitemap');
+ok(/-options\.html">' \+ esc\(n\.sym\) \+ ' options this week/.test(fs.readFileSync('index.html', 'utf8')), 'Today links the name page');
+ok(/options this week<\/a>/.test(fs.readFileSync('chart-screener.html', 'utf8')) && /stocks\.html/.test(fs.readFileSync('chart-screener.html', 'utf8')), 'Screener links each page and the A to Z list');
+ok(/vs-pg/.test(fs.readFileSync('js/vol-sheet.js', 'utf8')) && /stocks\.html/.test(fs.readFileSync('vol-sheet.html', 'utf8')), 'Volatility sheet links each page and the A to Z list');
+ok(/options page<\/a>/.test(fs.readFileSync('js/compare.js', 'utf8')) && /options page<\/a>/.test(fs.readFileSync('js/open-board.js', 'utf8')), 'Compare and Open plays link each page');
+ok(/stocks\.html/.test(fs.readFileSync('js/ticker-page.js', 'utf8')), 'each stock page links the A to Z list');
 console.log(bad ? bad + ' of ' + n + ' failed' : 'all ' + n + ' checks passed'); process.exit(bad ? 1 : 0);

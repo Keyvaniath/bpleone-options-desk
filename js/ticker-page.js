@@ -110,7 +110,7 @@
     if (M.play.list.length) h += '<details class="tp-more"><summary>Past paper plays on ' + esc(M.sym) + '</summary><table><tbody>' + M.play.list.map(function (p) {
       return '<tr><td>' + esc(p.side) + '</td><td>' + esc(day(p.entryDay)) + ' \u2192 ' + esc(day(p.exitDay)) + '</td><td class="' + (p.paper > 0 ? 'g' : 'r') + '">' + usd(p.paper || 0) + (p.how ? ' (' + esc(p.how) + ')' : '') + '</td></tr>'; }).join('') + '</tbody></table></details>';
     h += '<details class="tp-more" open><summary>Trader detail</summary><table><tbody>' + detailRows(M).map(function (r) { return '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>'; }).join('') + '</tbody></table></details>';
-    h += '<p class="tp-links"><a href="index.html?sym=' + esc(M.sym) + '">Full chart read for ' + esc(M.sym) + '</a> \u00b7 <a href="compare.html#' + esc(M.sym) + '-' + (M.sym === 'SPY' ? 'QQQ' : 'SPY') + '">Compare with ' + (M.sym === 'SPY' ? 'QQQ' : 'SPY') + '</a> \u00b7 <a href="vol-sheet.html">All 44 names\u2019 expected moves</a></p>';
+    h += '<p class="tp-links"><a href="index.html?sym=' + esc(M.sym) + '">Full chart read for ' + esc(M.sym) + '</a> \u00b7 <a href="compare.html#' + esc(M.sym) + '-' + (M.sym === 'SPY' ? 'QQQ' : 'SPY') + '">Compare with ' + (M.sym === 'SPY' ? 'QQQ' : 'SPY') + '</a> \u00b7 <a href="vol-sheet.html">All 44 names\u2019 expected moves</a> \u00b7 <a href="stocks.html">Every name A to Z</a></p>';
     h += '<p class="tp-foot">Prices about 15 minutes delayed (Yahoo); chart figures from the ' + esc(day(M.closeDay)) + ' close. This page describes ' + esc(M.sym) + '\u2019s options; it never says to buy or sell. Paper practice and reading only, not advice.</p>';
     el.innerHTML = h;
   }

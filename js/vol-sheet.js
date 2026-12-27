@@ -104,7 +104,7 @@
   ];
   function cell(x, k) {
     switch (k) {
-      case 'sym': return '<a href="index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro">' + esc(x.sym) + '</a>' + (x.earnings ? ' <span class="vs-tag e" title="Earnings ' + esc(x.earnings) + '">ER</span>' : '')
+      case 'sym': return '<a href="index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro">' + esc(x.sym) + '</a> <a class="vs-pg" href="' + esc(String(x.sym).toLowerCase()) + '-options.html" aria-label="' + esc(x.sym) + ' options page" title="' + esc(x.sym) + ' options page">page</a>' + (x.earnings ? ' <span class="vs-tag e" title="Earnings ' + esc(x.earnings) + '">ER</span>' : '')
         + (typeof window !== 'undefined' && window.Share ? ' <button class="vs-sh" type="button" data-sym="' + esc(x.sym) + '" aria-label="Share the ' + esc(x.sym) + ' row">\u2197</button>' : '');
       case 'movePct': return '±' + x.movePct.toFixed(2) + '%<div class="vs-sub">' + m(x.straddle) + ' straddle</div>';
       case 'range': return m(x.lo) + ' to ' + m(x.hi) + '<div class="vs-sub">$' + esc(x.strike) + ' · ' + dd(x.weekExp) + '</div>';

@@ -31,7 +31,7 @@ for (const r of rows) {
 <link rel="stylesheet" href="css/style.css?v=v249">
 <link rel="stylesheet" href="css/coach.css?v=10">
 <link rel="stylesheet" href="css/tracker.css?v=v249">
-<link rel="stylesheet" href="css/ticker-page.css?v=3">
+<link rel="stylesheet" href="css/ticker-page.css?v=4">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
 <link rel="canonical" href="${url}">
@@ -54,9 +54,9 @@ for (const r of rows) {
 <script src="js/options-snap.js?v=v249"></script>
 <script src="js/trade-plan.js?v=2"></script>
 <script src="js/pick-plan.js?v=6"></script>
-<script src="js/vol-sheet.js?v=2"></script>
-<script src="js/open-board.js?v=3"></script>
-<script src="js/ticker-page.js?v=3"></script>
+<script src="js/vol-sheet.js?v=3"></script>
+<script src="js/open-board.js?v=4"></script>
+<script src="js/ticker-page.js?v=4"></script>
 <script src="js/ticker-load.js?v=3"></script>
 <script src="js/analytics.js?v=v249" defer></script>
 </body>
@@ -65,3 +65,47 @@ for (const r of rows) {
   fs.writeFileSync(file(r.sym), html);
 }
 console.log('wrote ' + rows.length + ' pages: ' + rows.map(r => file(r.sym)).join(' '));
+
+// The A to Z list of every name's page (stocks.html), written with the pages.
+const sorted = rows.slice().sort((a, b) => a.sym.localeCompare(b.sym));
+const groups = {};
+sorted.forEach(r => { (groups[r.sym[0]] = groups[r.sym[0]] || []).push(r); });
+const letters = Object.keys(groups).sort();
+const az = `<!DOCTYPE html>
+<html lang="en" class="coach">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Options pages for ${rows.length} stocks and funds, A to Z | bpleone</title>
+<meta name="description" content="One page for each of the ${rows.length} stocks and funds this site reads, from AAPL to XOM: this week's expected move, the next earnings date, cheap or pricey options and any paper play.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/style.css?v=v249">
+<link rel="stylesheet" href="css/coach.css?v=10">
+<link rel="stylesheet" href="css/tracker.css?v=v249">
+<link rel="stylesheet" href="css/ticker-page.css?v=4">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
+<link rel="canonical" href="https://options.bpleone.com/stocks.html">
+</head>
+<body>
+<div id="site-nav"></div>
+<!-- Written by _ticker_pages.js (12/27) with the one-page-per-name pages. -->
+<div class="container" id="main-content">
+  <div class="page-header"><div>
+    <h1 class="page-title">Every name, A to Z</h1>
+    <div class="page-subtitle">One page per stock or fund: this week's expected move, the next earnings date, whether options look cheap or pricey, and any paper play. Prices about 15 minutes delayed; not advice.</div>
+  </div></div>
+  <p class="tp-az-jump">${letters.map(l => '<a href="#az-' + l + '">' + l + '</a>').join(' ')}</p>
+${letters.map(l => '  <section class="tp-az" id="az-' + l + '"><h2>' + l + '</h2><ul>' + groups[l].map(r => '<li><a href="' + file(r.sym) + '"><b>' + esc(r.sym) + '</b> ' + esc(r.name) + '</a></li>').join('') + '</ul></section>').join('\n')}
+</div>
+<div id="site-footer"></div>
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script>try { buildNav('chart-screener'); } catch (e) {}</script>
+<script src="js/analytics.js?v=v249" defer></script>
+</body>
+</html>
+`;
+fs.writeFileSync('stocks.html', az);
+console.log('wrote stocks.html (' + letters.length + ' letters)');
