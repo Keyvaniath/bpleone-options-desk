@@ -11,10 +11,11 @@ const U = 'http://localhost:8080/_sitetp/';
     const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e.message).slice(0, 160)));
     for (const s of ['aapl', 'nvda', 'spy']) {
       await pg.goto(U + s + '-options.html', { waitUntil: 'networkidle' }); await pg.waitForTimeout(1500);
-      const o = await pg.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, lines: [...document.querySelectorAll('.tp-line')].map(x => x.innerText.replace(/\s+/g, ' ').slice(0, 330)), detail: document.querySelectorAll('.tp-more tr').length, title: document.title }));
-      console.log('PAGE ' + tag + ' ' + s + ' ' + JSON.stringify({ over: o.over, detail: o.detail, title: o.title }));
-      if (tag === 'p') o.lines.forEach(l => console.log('LINE ' + s + ' ' + l));
-      if (tag !== 's' && s === 'aapl') await pg.screenshot({ path: `/tmp/shots/tp-${tag}.png`, fullPage: true });
+      try { await pg.getByText('Skip the tour').click({ timeout: 1500 }); } catch (e) {}
+      const o = await pg.evaluate(() => ({ tbl: [...document.querySelectorAll('.tp-more')].map(c => { const t = c.querySelector('table'); return t ? Math.round(t.getBoundingClientRect().right - c.getBoundingClientRect().right) : 0; }).join(','), over: document.documentElement.scrollWidth - innerWidth, lines: [...document.querySelectorAll('.tp-line')].map(x => x.innerText.replace(/\s+/g, ' ').slice(0, 330)), detail: document.querySelectorAll('.tp-more tr').length, title: document.title }));
+      console.log('PAGE ' + tag + ' ' + s + ' ' + JSON.stringify({ tbl: o.tbl, over: o.over, detail: o.detail, title: o.title }));
+      
+      if (tag !== 's') await pg.screenshot({ path: `/tmp/shots/tp-${tag}-${s}.png`, fullPage: true });
     }
     console.log('ERRS ' + tag + ' ' + JSON.stringify(errs)); await ctx.close();
   }
