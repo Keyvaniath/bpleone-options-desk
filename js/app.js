@@ -403,6 +403,8 @@ function buildCoachNav(activePage) {
     + '<a href="index.html" class="coach-brand"><span class="coach-logo">📈</span>bpleone trade</a>'
     + '<div class="coach-links">' + links.map(([k, u, t]) => '<a href="' + u + '" class="' + (k === activePage ? 'on' : '') + '">' + t + '</a>').join('') + '</div>'
     + '</div></nav>' + coachSubNav(activePage);
+  // Phone: when the section's tabs don't fit, bring the current one into view.
+  try { const on = slot && slot.querySelector('.coach-sub a.on'); if (on) { const sc = on.parentNode; if (sc.scrollWidth > sc.clientWidth) sc.scrollLeft = Math.max(0, on.offsetLeft - sc.offsetLeft - (sc.clientWidth - on.offsetWidth) / 2); } } catch (e) {}
   try {
     if (!document.getElementById('main-content')) {
       const main = document.querySelector('main, .container');
@@ -410,19 +412,26 @@ function buildCoachNav(activePage) {
     }
   } catch (e) {}
   buildMobileTabs(activePage);
+  // 12/27: first-visit tour (js/first-tour.js) on the coach pages; it shows itself once and reopens from the footer.
+  try { if (!window.FirstTour && !document.querySelector('script[src*="first-tour.js"]')) { const t = document.createElement('script'); t.src = 'js/first-tour.js?v=1'; document.body.appendChild(t); } } catch (e) {}
 }
 
 // 12/27: the menu keeps five items as pages are added. Pages that belong together share a small second row of tabs
 // under the menu (Screener: chart and volatility; Learn: lessons and the daily drill; Plays: the pick, the open plays
-// board and the lessons from finished plays). About sits in the footer beside Disclosures.
+// board, the weekly recap and the scorecard). About sits in the footer beside Disclosures.
 const COACH_SUB = {
-  'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet']],
-  'learn': [['learn.html', 'Lessons'], ['drill.html', 'Daily drill']],
-  'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['play-lessons.html', 'Play lessons']]
+  'tracker': [['index.html', 'Today'], ['my-watchlist.html', 'My watchlist']],
+  'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet'], ['compare.html', 'Compare']],
+  'learn': [['learn.html', 'Lessons'], ['options-basics.html', 'Options basics'], ['drill.html', 'Daily drill'], ['path.html', 'Your path']],
+  // 12/27: four tabs fit a 360-px phone. Play lessons lost its tab: it opens from Recap (whose tab it lights), the
+  // Daily pick record, Open plays, Is it working yet? and Your path.
+  'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['week.html', 'Recap'], ['working.html', 'Working yet?']]
 };
+const COACH_SUB_ALIAS = { 'play-lessons.html': 'week.html' };
 function coachSubNav(activePage) {
   const subs = COACH_SUB[activePage]; if (!subs) return '';
-  const here = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  let here = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  if (COACH_SUB_ALIAS[here]) here = COACH_SUB_ALIAS[here];   // a page without its own tab lights its parent's
   return '<nav class="coach-sub" aria-label="In this section"><div class="coach-sub-in">' + subs.map(([u, t]) => '<a href="' + u + '"' + (u === here ? ' class="on" aria-current="page"' : '') + '>' + t + '</a>').join('') + '</div></nav>';
 }
 
@@ -568,7 +577,8 @@ function buildFooter() {
   if (!f) return;
   if (isCoachPage()) {
     f.innerHTML = '<div class="coach-foot">Prices are about 15 minutes delayed. Chart signals describe what price has done, not what it will do. '
-      + 'Information only, not investment advice. <a href="about.html">About</a> · <a href="disclosures.html">Disclosures</a> · <a href="all-tools.html">Older desk pages</a> (not kept up to date)</div>';
+      + 'Information only, not investment advice. <a href="about.html">About</a> · <a href="disclosures.html">Disclosures</a> · <a href="all-tools.html">Older desk pages</a> (not kept up to date) · <a href="index.html?tour=1" id="ftAgain">Take the tour</a></div>';
+    const t = document.getElementById('ftAgain'); if (t) t.onclick = e => { if (window.FirstTour) { e.preventDefault(); window.FirstTour.open(); } };
     return;
   }
   // Compact footer — full all-tools page is one click away.

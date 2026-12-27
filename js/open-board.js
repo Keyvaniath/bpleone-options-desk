@@ -82,6 +82,7 @@
       + '<div class="opb-dot ' + cls + '" style="left:' + (x.pos * 100).toFixed(1) + '%"></div></div>'
       + '<div class="opb-ends"><span>Get out<br><b>' + m(x.stop) + '</b></span><span class="opb-mid">In ' + m(x.entry) + '<br>Now <b>' + m(x.px) + '</b></span><span class="opb-r">Take the win<br><b>' + m(x.target) + '</b></span></div>'
       + '<p class="opb-plain">' + esc(plain) + ' ' + esc(ends) + '</p>'
+      + (x.strike > 0 && x.iv > 0 && typeof window !== 'undefined' && window.WhatIf ? '<details class="opb-whatif"><summary>What if? Move the price and the day</summary><div class="wf"></div></details>' : '')
       + '<details class="opb-more"><summary>Trader detail</summary><ul>' + detail + '</ul></details>'
       + '<div class="opb-acts"><a class="opb-link" href="' + (base || '') + 'index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro&focus=play">Open the ' + esc(x.sym) + ' play card</a>'
       + (typeof window !== 'undefined' && window.Share ? window.Share.button('Share the ' + esc(x.sym) + ' play') : '') + '</div>'
@@ -101,13 +102,22 @@
     el.innerHTML = head + key + '<div class="opb-grid">' + M.plays.map(function (x) { return card(x, opts.base); }).join('') + '</div>'
       + '<p class="opb-foot">Paper practice only: these plays come from a rule that lost money in its back-test, and nothing here is advice or places a trade. Option values are estimates.' + (opts.foot ? ' ' + opts.foot : '') + '</p>';
     if (el.querySelectorAll && typeof window !== 'undefined' && window.Share) Array.prototype.forEach.call(el.querySelectorAll('.opb-card'), function (c, i) { var b = c.querySelector('.sh-open'); if (b) b.onclick = function () { window.Share.open(window.Share.play(M.plays[i], M.day)); }; });
+    if (el.querySelectorAll && typeof window !== 'undefined' && window.WhatIf) Array.prototype.forEach.call(el.querySelectorAll('.opb-card'), function (c, i) {
+      var d = c.querySelector('.opb-whatif'); if (!d) return;
+      d.addEventListener('toggle', function () { if (d.open && !d.dataset.on) { d.dataset.on = '1'; window.WhatIf.mount(d.querySelector('.wf'), M.plays[i], { PP: window.PickPlan }); } });
+    });
     hit(el);
   }
   // A shared link (open-plays.html#play-SYM) lands on that card and marks it.
   function hit(el) {
-    if (typeof location === 'undefined' || !/^#play-[A-Z]{1,6}$/.test(location.hash) || !el.querySelector) return;
-    var c = el.querySelector(location.hash); if (!c) return;
-    c.classList.add('sh-hit'); if (c.scrollIntoView) c.scrollIntoView({ block: 'center' });
+    if (typeof location === 'undefined' || !el.querySelector) return;
+    var mm = /^#(play|whatif)-([A-Z]{1,6})$/.exec(location.hash); if (!mm) return;
+    var c = el.querySelector('#play-' + mm[2]); if (!c) return;
+    c.classList.add('sh-hit');
+    // #whatif-SYM (from a watchlist card) opens that play's What if? section too
+    var d = mm[1] === 'whatif' && c.querySelector('.opb-whatif'); if (d) d.open = true;
+    var go = function () { if (c.scrollIntoView) c.scrollIntoView({ block: mm[1] === 'whatif' ? 'start' : 'center' }); };
+    go(); if (typeof setTimeout !== 'undefined') { setTimeout(go, 400); setTimeout(go, 1200); }   // again once fonts and the What if? panel have laid out
   }
 
   var api = { model: model, render: render, card: card, HOLD: HOLD };
