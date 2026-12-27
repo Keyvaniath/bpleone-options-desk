@@ -416,7 +416,7 @@ function buildCoachNav(activePage) {
 // under the menu (Screener: chart and volatility; Learn: lessons and the daily drill; Plays: the pick, the open plays
 // board and the lessons from finished plays). About sits in the footer beside Disclosures.
 const COACH_SUB = {
-  'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet']],
+  'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet'], ['my-watchlist.html', 'My watchlist']],
   'learn': [['learn.html', 'Lessons'], ['drill.html', 'Daily drill']],
   'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['play-lessons.html', 'Play lessons']]
 };
