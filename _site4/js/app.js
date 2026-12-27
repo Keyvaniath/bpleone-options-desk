@@ -421,7 +421,7 @@ const COACH_SUB = {
   'tracker': [['index.html', 'Today'], ['my-watchlist.html', 'My watchlist']],
   'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet'], ['compare.html', 'Compare']],
   'learn': [['learn.html', 'Lessons'], ['drill.html', 'Daily drill']],
-  'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['play-lessons.html', 'Play lessons'], ['week.html', 'Week in review']]
+  'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['play-lessons.html', 'Play lessons'], ['week.html', 'Weekly recap']]
 };
 function coachSubNav(activePage) {
   const subs = COACH_SUB[activePage]; if (!subs) return '';
