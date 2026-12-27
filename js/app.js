@@ -418,16 +418,20 @@ function buildCoachNav(activePage) {
 
 // 12/27: the menu keeps five items as pages are added. Pages that belong together share a small second row of tabs
 // under the menu (Screener: chart and volatility; Learn: lessons and the daily drill; Plays: the pick, the open plays
-// board and the lessons from finished plays). About sits in the footer beside Disclosures.
+// board, the weekly recap and the scorecard). About sits in the footer beside Disclosures.
 const COACH_SUB = {
   'tracker': [['index.html', 'Today'], ['my-watchlist.html', 'My watchlist']],
   'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet'], ['compare.html', 'Compare']],
   'learn': [['learn.html', 'Lessons'], ['options-basics.html', 'Options basics'], ['drill.html', 'Daily drill'], ['path.html', 'Your path']],
-  'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['play-lessons.html', 'Play lessons'], ['week.html', 'Weekly recap']]
+  // 12/27: four tabs fit a 360-px phone. Play lessons lost its tab: it opens from Recap (whose tab it lights), the
+  // Daily pick record, Open plays, Is it working yet? and Your path.
+  'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['week.html', 'Recap'], ['working.html', 'Working yet?']]
 };
+const COACH_SUB_ALIAS = { 'play-lessons.html': 'week.html' };
 function coachSubNav(activePage) {
   const subs = COACH_SUB[activePage]; if (!subs) return '';
-  const here = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  let here = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  if (COACH_SUB_ALIAS[here]) here = COACH_SUB_ALIAS[here];   // a page without its own tab lights its parent's
   return '<nav class="coach-sub" aria-label="In this section"><div class="coach-sub-in">' + subs.map(([u, t]) => '<a href="' + u + '"' + (u === here ? ' class="on" aria-current="page"' : '') + '>' + t + '</a>').join('') + '</div></nav>';
 }
 

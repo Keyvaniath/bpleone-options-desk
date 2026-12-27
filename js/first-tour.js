@@ -21,7 +21,7 @@
       { t: 'Volatility sheet', b: 'All 44 names: this week\u2019s at-the-money straddle move and range, week vs 30-day IV, 25-delta put skew, IV \u00f7 20-day realized, and wide-spread flags.', href: 'vol-sheet.html', go: 'Open the sheet' },
       { t: 'Pro options on any name', b: 'Switch a name to Pro options: the chain by expiry, the priced move and its graded history, and a planner with payout by date.', href: 'index.html?sym=SPY&view=pro', go: 'Open SPY in Pro' },
       { t: 'Open plays and What if?', b: 'Every paper play with distance to stop and target in ATRs. What if? reprices by price, day and volatility, with delta, gamma, theta and vega.', href: 'open-plays.html', go: 'Open the plays' },
-      { t: 'Compare and Weekly recap', b: 'Compare puts two names side by side, bid-ask gap included. Weekly recap grades the week\u2019s moves against what options priced.', href: 'compare.html', go: 'Open Compare' }
+      { t: 'Compare and Recap', b: 'Compare puts two names side by side, bid-ask gap included. Recap grades the week\u2019s moves against what options priced, and Working yet? scores each rule against a coin flip.', href: 'compare.html', go: 'Open Compare' }
     ]
   };
 
