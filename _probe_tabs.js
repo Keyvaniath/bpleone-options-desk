@@ -1,22 +1,19 @@
-const { chromium } = require('playwright');
-const U = 'http://localhost:8080/_sitesw/';
-const C = {
-  A: ['Daily pick', 'Open plays', 'Play lessons', 'Weekly recap', 'Working yet?'],
-  B: ['Daily pick', 'Open plays', 'Lessons', 'Recap', 'Working yet?'],
-  C: ['Pick', 'Open plays', 'Lessons', 'Weekly recap', 'Working yet?'],
-  D: ['Daily pick', 'Open plays', 'Lessons', 'Recap', 'Scorecard'],
-  E: ['Daily pick', 'Open plays', 'Play lessons', 'Weekly recap'],
-  F: ['Today\u2019s pick', 'Open plays', 'Lessons', 'Recap', 'Working yet?'],
-  G: ['Pick', 'Open', 'Lessons', 'Recap', 'Working yet?']
-};
+const { chromium } = require('playwright'); const fs = require('fs');
+const U = 'http://localhost:8080/_sitesw2/';
+const PAGES = ['ta-pick.html', 'open-plays.html', 'week.html', 'working.html', 'play-lessons.html', 'learn.html', 'index.html', 'chart-screener.html'];
 (async () => {
-  const b = await chromium.launch();
-  for (const w of [360, 375, 390, 414]) {
+  const b = await chromium.launch(); fs.mkdirSync('/tmp/shots', { recursive: true });
+  for (const w of [360, 375, 390, 414, 1280]) {
     const ctx = await b.newContext({ viewport: { width: w, height: 800 } }); await ctx.route(/^https?:\/\/(?!localhost)/, r => r.abort());
     await ctx.addInitScript(() => localStorage.setItem('bpl_tour', 'skip'));
-    const pg = await ctx.newPage(); await pg.goto(U + 'working.html', { waitUntil: 'networkidle' });
-    const res = await pg.evaluate(C => { const row = document.querySelector('.coach-sub-in'); const out = {}; for (const [k, L] of Object.entries(C)) { row.innerHTML = L.map((t, i) => '<a href="#" class="' + (i === L.length - 1 ? 'on' : '') + '">' + t + '</a>').join(''); out[k] = row.scrollWidth - row.clientWidth; } return out; }, C);
-    console.log('TABS ' + w + ' ' + JSON.stringify(res));
+    const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e.message).slice(0, 120)));
+    const out = [];
+    for (const p of PAGES) {
+      await pg.goto(U + p, { waitUntil: 'networkidle' });
+      out.push(p + ':' + await pg.evaluate(() => { const r = document.querySelector('.coach-sub-in'); if (!r) return 'none'; return (r.scrollWidth - r.clientWidth) + '/' + [...r.querySelectorAll('a')].map(a => a.textContent + (a.classList.contains('on') ? '*' : '')).join('|') + '/pageOver=' + (document.documentElement.scrollWidth - innerWidth); }));
+      if (w === 390 && (p === 'working.html' || p === 'play-lessons.html')) await pg.screenshot({ path: `/tmp/shots/t-${p}.png` });
+    }
+    console.log('TABS ' + w + ' ' + out.join(' ; ') + ' errs=' + JSON.stringify(errs));
     await ctx.close();
   }
   await b.close();
