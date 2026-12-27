@@ -71,6 +71,13 @@
       g.beginPath(); g.arc(gx(bb.pos), yb, 20, 0, Math.PI * 2); g.fillStyle = bb.good ? C.up : C.dn; g.fill(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
       g.font = '600 24px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; g.fillStyle = C.soft;
       g.fillText('Get out ' + m(bb.stop), L, yb + 66); g.textAlign = 'right'; g.fillText('Take the win ' + m(bb.target), R, yb + 66); g.textAlign = 'center'; g.fillText('in ' + m(bb.entry) + ' \u00b7 now ' + m(bb.px), (L + R) / 2, yb + 66); g.textAlign = 'left';
+    } else if (spec.strip) {   // Replay of the day: which days were spent in a call, a put or out, nothing about prices
+      var cells = String(spec.strip).split(''), cwd = (R - L) / Math.max(1, cells.length), sq = Math.min(46, cwd - 6), ys = 360;
+      var col = { c: C.up, p: C.dn, '-': '#dfe2f2' };
+      cells.forEach(function (k, i) { rr(g, L + i * cwd + (cwd - sq) / 2, ys, sq, sq, 8); g.fillStyle = col[k] || col['-']; g.fill(); });
+      g.font = '600 22px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; g.fillStyle = C.soft;
+      g.fillText('Day 1', L, ys + sq + 34); g.textAlign = 'right'; g.fillText('Day ' + cells.length, R, ys + sq + 34); g.textAlign = 'left';
+      var lx = L; [['c', 'in a call'], ['p', 'in a put'], ['-', 'out']].forEach(function (k) { rr(g, lx, ys + sq + 62, 22, 22, 5); g.fillStyle = col[k[0]]; g.fill(); g.fillStyle = C.soft; g.fillText(k[1], lx + 32, ys + sq + 81); lx += 64 + g.measureText(k[1]).width; });
     } else if (spec.range) {
       var rg = spec.range, span = (rg.hi - rg.lo) * 1.6, lo2 = rg.spot - span / 2, px = function (v) { return L + (v - lo2) / span * (R - L); }, yr = 420;
       g.fillStyle = C.line; rr(g, L, yr - 6, R - L, 12, 6); g.fill();
@@ -79,10 +86,10 @@
       g.font = '600 24px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; g.fillStyle = C.soft; g.textAlign = 'center';
       g.fillText(m(rg.lo), px(rg.lo), yr + 68); g.fillText(m(rg.hi), px(rg.hi), yr + 68); g.fillStyle = C.acc; g.fillText('price ' + m(rg.spot), px(rg.spot), yr - 52); g.textAlign = 'left';
     }
-    // footer: always the same three facts
+    // footer: the same facts on every image (a replay says pretend money instead of the delay)
     g.strokeStyle = C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(80, 566); g.lineTo(W - 80, 566); g.stroke();
     g.fillStyle = C.soft; g.font = '600 22px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    g.fillText('options.bpleone.com \u00b7 prices about 15 minutes delayed \u00b7 Practice only, not advice', 80, 604);
+    g.fillText(spec.foot || 'options.bpleone.com \u00b7 prices about 15 minutes delayed \u00b7 Practice only, not advice', 80, 604);
     return cv;
   }
 
