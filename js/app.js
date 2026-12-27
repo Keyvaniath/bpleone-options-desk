@@ -418,7 +418,7 @@ function buildCoachNav(activePage) {
 const COACH_SUB = {
   'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet']],
   'learn': [['learn.html', 'Lessons'], ['drill.html', 'Daily drill']],
-  'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['play-lessons.html', 'Play lessons']]
+  'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['play-lessons.html', 'Play lessons'], ['working.html', 'Working yet?']]
 };
 function coachSubNav(activePage) {
   const subs = COACH_SUB[activePage]; if (!subs) return '';
