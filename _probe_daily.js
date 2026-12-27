@@ -17,9 +17,9 @@ const D1 = new Date('2026-12-27T19:00:00Z'), D2 = new Date('2026-12-28T19:00:00Z
     await pg.click('#nx'); await pg.waitForTimeout(150); await pg.click('#bc'); await pg.waitForTimeout(150);
     for (let i = 0; i < 2; i++) { await pg.click('#nx'); await pg.waitForTimeout(150); }
     // reload mid-game: the same game comes back on the same day
-    const dayBefore = await pg.$eval('.rp-stats b', e => e.textContent);
+    const dayBefore = await pg.$eval('#rp .rp-stats b', e => e.textContent);
     await pg.reload({ waitUntil: 'networkidle' }); await pg.waitForSelector('.rp-chart');
-    console.log(`RESUME ${tag} before=${dayBefore} after=${await pg.$eval('.rp-stats b', e => e.textContent)} holding=${!!(await pg.$('#sell'))}`);
+    console.log(`RESUME ${tag} before=${dayBefore} after=${await pg.$eval('#rp .rp-stats b', e => e.textContent)} holding=${!!(await pg.$('#sell'))}`);
     if (await pg.$('#sell')) { await pg.click('#nx'); await pg.waitForTimeout(150); await pg.click('#sell'); await pg.waitForTimeout(150); }
     for (let i = 0; i < 25 && await pg.$('#nx'); i++) { await pg.click('#nx'); await pg.waitForTimeout(120); }
     await pg.waitForSelector('.rp-end');
@@ -27,6 +27,9 @@ const D1 = new Date('2026-12-27T19:00:00Z'), D2 = new Date('2026-12-28T19:00:00Z
     const e = await pg.evaluate(() => ({ end: document.querySelector('.rp-end').innerText.slice(0, 260), share: !!document.querySelector('.rp-share .sh-open'), top: document.getElementById('rpTop').innerText.replace(/\n/g, ' | ').slice(0, 300), over: document.documentElement.scrollWidth - innerWidth, saved: (localStorage.getItem('replay_daily_v1') || '').slice(0, 200) }));
     console.log(`END ${tag} reqs=${reqs.length} distinct=${new Set(reqs).size} ` + JSON.stringify(e));
     if (tag === 'p') await pg.screenshot({ path: '/tmp/shots/dl-end.png', fullPage: true });
+    await pg.$eval('#rp', x => x.scrollIntoView()); await pg.waitForTimeout(200); await pg.screenshot({ path: '/tmp/shots/dl-endtop-' + tag + '.png' });
+    await pg.$eval('.rp-share', x => x.scrollIntoView({ block: 'center' })); await pg.waitForTimeout(200); await pg.screenshot({ path: '/tmp/shots/dl-share-' + tag + '.png' });
+    console.log('FIXED ' + tag + ' ' + JSON.stringify(await pg.evaluate(() => [...document.querySelectorAll('body *')].filter(x => { const c = getComputedStyle(x); return (c.position === 'fixed' || c.position === 'sticky') && x.offsetWidth > 0; }).map(x => x.tagName + '.' + x.className + '#' + x.id + ' ' + x.offsetWidth + 'x' + x.offsetHeight))));
     await pg.click('.rp-share .sh-open'); await pg.waitForSelector('#shPanel', { timeout: 4000 }).catch(() => {});
     const sh = await pg.evaluate(() => { const p = document.getElementById('shPanel'); if (!p) return null; const im = p.querySelector('.sh-img'); return { alt: im.alt, link: p.querySelector('.sh-link').textContent, head: p.querySelector('.sh-head').innerText, src: im.src }; });
     if (sh) { if (tag === 'p') fs.writeFileSync('/tmp/shots/dl-card.png', Buffer.from(sh.src.split(',')[1], 'base64')); delete sh.src; }
