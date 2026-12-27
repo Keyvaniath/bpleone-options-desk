@@ -177,7 +177,7 @@
           + '<li><b>Time limit:</b> out within 5 sessions, so ' + cv.lastDay + ' at the latest.</li>'
           + '<li><b>Option price:</b> an <b>estimate</b>, not a quote: about ' + m(cv.est) + ' a share using the ' + p1(cv.iv * 100) + ' implied volatility, an expiry 14 days out (' + cv.expiry + '), plus a 3% cost: ' + m(cv.paid) + ', or ' + usd(cv.paid * 100) + ' for one contract.</li>'
           + '<li><b>What it could do:</b> at the target the estimate is about +' + usd(cv.ifTarget) + '; at the stop about \u2212' + usd(-cv.ifStop) + '. The <a href="open-plays.html">What if?</a> panel on each play shows any price and day.</li></ol>'
-          + '<p class="ob-note">This play was still running when these numbers were taken. The rules have no proven edge; the plays are paper practice only.</p>',
+          + '<p class="ob-note">This play was still running when these numbers were taken. Once it ends, its real result is explained on the <a href="play-lessons.html">Play lessons</a> page, and it can differ from these estimates. The rules have no proven edge; the plays are paper practice only.</p>',
         quiz: { q: 'The CVX play\u2019s stop at $202.26 is measured on what?', opts: ['CVX\u2019s stock price', 'The option\u2019s price'], a: 0, why: 'The stop and target are on the stock price: entry $206.79 minus one ATR of $4.53.' } }
     ];
   }
