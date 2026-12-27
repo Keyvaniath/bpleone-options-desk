@@ -20,7 +20,7 @@ const PR = JSON.stringify({ v: 1, start: 10000, cash: 9000, nextId: 4, open: [{ 
     console.log(`OB ${tag} ` + JSON.stringify(i));
     const q3 = await pg.$$('#o3 [data-oquiz] button'); await q3[0].click(); await q3[1].click();
     console.log(`QUIZ ${tag} ` + await pg.$eval('#o3 .ln-ans', e => e.textContent.slice(0, 80)) + ' | ' + await pg.$eval('#prog', e => e.textContent) + ' | ' + await pg.evaluate(() => localStorage.getItem('ob_done')));
-    if (tag === 'p') for (const id of ['o1', 'o3', 'o4', 'o6', 'o7']) await (await pg.$('#' + id)).screenshot({ path: `/tmp/shots/p-${id}.jpg`, type: 'jpeg', quality: 50 });
+    if (tag === 'p') for (const id of ['o2', 'o3', 'o4', 'o5', 'o7']) await (await pg.$('#' + id)).screenshot({ path: `/tmp/shots/p-${id}.png` });
     // mark all lessons right, then play lessons and what if
     await pg.evaluate(() => localStorage.setItem('ob_done', JSON.stringify({ 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1 })));
     await pg.goto(U + 'path.html', { waitUntil: 'networkidle' }); console.log(`PATH1 ${tag} ` + await pg.$eval('.yp-next p', e => e.textContent));
