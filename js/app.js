@@ -412,6 +412,8 @@ function buildCoachNav(activePage) {
     }
   } catch (e) {}
   buildMobileTabs(activePage);
+  // 12/27: first-visit tour (js/first-tour.js) on the coach pages; it shows itself once and reopens from the footer.
+  try { if (!window.FirstTour && !document.querySelector('script[src*="first-tour.js"]')) { const t = document.createElement('script'); t.src = 'js/first-tour.js?v=1'; document.body.appendChild(t); } } catch (e) {}
 }
 
 // 12/27: the menu keeps five items as pages are added. Pages that belong together share a small second row of tabs
@@ -571,7 +573,8 @@ function buildFooter() {
   if (!f) return;
   if (isCoachPage()) {
     f.innerHTML = '<div class="coach-foot">Prices are about 15 minutes delayed. Chart signals describe what price has done, not what it will do. '
-      + 'Information only, not investment advice. <a href="about.html">About</a> · <a href="disclosures.html">Disclosures</a> · <a href="all-tools.html">Older desk pages</a> (not kept up to date)</div>';
+      + 'Information only, not investment advice. <a href="about.html">About</a> · <a href="disclosures.html">Disclosures</a> · <a href="all-tools.html">Older desk pages</a> (not kept up to date) · <a href="index.html?tour=1" id="ftAgain">Take the tour</a></div>';
+    const t = document.getElementById('ftAgain'); if (t) t.onclick = e => { if (window.FirstTour) { e.preventDefault(); window.FirstTour.open(); } };
     return;
   }
   // Compact footer — full all-tools page is one click away.

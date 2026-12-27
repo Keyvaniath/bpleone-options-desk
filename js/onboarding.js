@@ -43,6 +43,8 @@ const Onboarding = (function() {
   };
 
   function pickFlow() {
+    // 12/27: the coach pages have their own first-visit tour (js/first-tour.js); this old desk tour stays off there.
+    if (document.documentElement.classList.contains('coach')) return null;
     const path = window.location.pathname.split('/').pop().toLowerCase();
     if (path === '' || path === 'index.html' || path === 'dashboard.html') return STEPS.landing;
     return null;
