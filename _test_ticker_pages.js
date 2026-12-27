@@ -37,6 +37,7 @@ ok(!/\b(buy|sell|should|recommend)\b/i.test(all), 'no buy or sell call in the pl
 const N = TP.model({ sym: 'AAPL', screen, vol: null, rec, board: null, crush: { rows: [] }, ivh: null, flow: null });
 ok(/did not load/.test(TP.lines(N)[0].s) && /No report in the next two weeks/.test(TP.lines(N)[1].s), 'missing chain and no earnings said plainly');
 ok(TP.model({ sym: 'AAPL', screen, vol, rec, crush, ivh, PP, flow: { day: '2026-12-25', flows: [{ sym: 'AAPL', netDollarPct: 0.37 }] } }).detail.flowDay === '2026-12-24', 'holiday flow snapshot dated to the session before');
+ok(/^Loading/.test(TP.lines(TP.model({ sym: 'AAPL', screen, vol: undefined, rec, crush, ivh, PP }))[0].s), 'quotes still loading said plainly');
 ok(TP.model({ sym: 'ZZZZ', screen }) === null, 'unknown name gives nothing');
 ok(TP.detailRows(M).length >= 6, 'trader detail rows');
 ok(!M.hist || M.hist.n === (ivh.names.AAPL || []).filter(p => PP.isSession(p[0])).length, 'IV history skips market holidays');

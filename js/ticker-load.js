@@ -13,6 +13,7 @@
     var board = null; try { if (rec) board = OpenBoard.model(rec, screen, quotes, pq, Date.now(), { PP: window.PickPlan, TP: window.TradePlan }); } catch (e) {}
     var rv = (screen.rows.filter(function (r) { return r.sym === sym; })[0] || {}).rv20;
     var draw = function (vol, flow) { TickerPage.render(el, TickerPage.model({ sym: sym, screen: screen, vol: vol, rec: rec, board: board, crush: crush, ivh: ivh, flow: flow, PP: window.PickPlan })); };
+    draw(undefined, null);   // the plain lines that need no option quotes show at once
     (window.OptionsSnap ? OptionsSnap.chain(sym).catch(function () { return null; }) : Promise.resolve(null)).then(function (ch) {
       var vol = null; try { vol = ch ? VolSheet.one(sym, ch, rv, window.PickPlan) : null; } catch (e) {}
       draw(vol, null);
