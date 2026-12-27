@@ -200,7 +200,60 @@
       + '<li><b>Back-tests:</b> the same rules run over past prices, with 2019 onward kept out when each rule was chosen. Daily pick: SPY RSI(2) pullback with the wide plan, QQQ MACD cross held one day. Paper plays: the four-check rule against a random side on the same names (2 calls in 3). Share rule: buy under 20% of the day\u2019s range, sell over 80%, against holding.</li></ul></details>';
   }
 
-  var api = { model: model, render: render, coin: coin, gradePick: gradePick, gradePlay: gradePlay, shareCoin: shareCoin, verdict: verdict, NEED: NEED };
+
+  // ---- "Does a trading rule beat a coin flip?" guide (12/27): the plain answer from the site's own back-tests and
+  // records, then a small calculator for how often pure luck matches a record. Figures come from the files passed in.
+  function lgamma(x) { var c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+    var y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); var s = 1.000000000190015; for (var j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  // Chance that a fair coin gets at least k heads in n flips (exact up to 5,000 flips).
+  function luck(n, k) {
+    n = Math.floor(n); k = Math.floor(k);
+    if (!(n > 0) || k < 0) return null; if (k <= 0) return 1; if (k > n) return 0;
+    if (n > 5000) { var z = (k - 0.5 - n / 2) / Math.sqrt(n / 4); return 0.5 * erfc(z / Math.SQRT2); }
+    var tot = 0, ln2 = n * Math.log(2), base = lgamma(n + 1);
+    for (var i = k; i <= n; i++) tot += Math.exp(base - lgamma(i + 1) - lgamma(n - i + 1) - ln2);
+    return Math.min(1, tot);
+  }
+  function erfc(x) { var t = 1 / (1 + 0.5 * Math.abs(x)), r = t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); return x >= 0 ? r : 2 - r; }
+  function pctTxt(p) { return p == null ? '\u2014' : p >= 0.995 ? 'almost always' : p < 0.001 ? 'less than 1 time in 1,000' : (p * 100 < 1 ? (p * 100).toFixed(1) : Math.round(p * 100)) + '% of the time'; }
+
+  function guide(bt, M) {
+    var tb = bt && bt.ta, S = tb && tb.daily && tb.daily.SPY && tb.daily.SPY['wide/rsi2_pullback'], Q = tb && tb.daily && tb.daily.QQQ && tb.daily.QQQ['hold1/macd_cross'];
+    var pb = bt && bt.play, P = pb && pb.pooled && pb.pooled.late, X = pb && pb.random && pb.random.late;
+    var sb = bt && bt.share && bt.share.names, SS = sb && sb.SPY && sb.SPY.since2019, SQ = sb && sb.QQQ && sb.QQQ.since2019;
+    var dated = [];
+    if (tb && tb.ranAt) dated.push('daily pick back-test run ' + day(String(tb.ranAt).slice(0, 10)));
+    if (pb && pb.updatedAt) dated.push('play back-test run ' + day(new Date(pb.updatedAt).toISOString().slice(0, 10)));
+    var pts = [];
+    if (S && Q) pts.push({ t: 'Daily SPY and QQQ pick', s: 'On 2019 onward, years kept out when the rules were chosen, SPY\u2019s rule called the direction right ' + Math.round(S.test.dir_hit_pct) + '% of ' + S.test.n + ' times, the same as a coin, and lost ' + Math.abs(S.test.total_units).toFixed(1) + ' times what one option cost. QQQ\u2019s was right ' + Math.round(Q.test.dir_hit_pct) + '% of ' + Q.test.n + ' times and made ' + Q.test.total_units.toFixed(1) + ' times one option\u2019s cost: about break-even, on few picks.' });
+    if (P && X) pts.push({ t: 'Paper plays (four chart checks)', s: P.plays.toLocaleString('en-US') + ' back-tested plays were right about direction ' + P.dirRight.toFixed(0) + '% of the time and lost ' + Math.abs(P.avgOpt).toFixed(1) + '% of each option\u2019s cost on average. Picking call or put at random on the same names (' + X.plays.toLocaleString('en-US') + ' plays) lost ' + Math.abs(X.avgOpt).toFixed(1) + '%. The rule did no better than random.' });
+    if (SS && SQ) pts.push({ t: 'Share rule (shares, no options)', s: 'It won ' + Math.round(SS.win_pct) + '% of ' + SS.trades + ' SPY trades since 2019, yet turned $10,000 into $' + SS.rule.grew_10k_to.toLocaleString('en-US') + ' against $' + SS.hold.grew_10k_to.toLocaleString('en-US') + ' for simply holding SPY (QQQ: $' + SQ.rule.grew_10k_to.toLocaleString('en-US') + ' against $' + SQ.hold.grew_10k_to.toLocaleString('en-US') + '). Winning often is not the same as beating a coin flip, or beating holding.' });
+    if (M) pts.push({ t: 'The live paper record', s: 'The most graded so far is ' + M.most + ' of ' + M.need + ' for any rule, far too few to tell skill from luck. Each card below compares the record with coin flips on the same days.' });
+    return { pts: pts, dated: dated };
+  }
+
+  function renderGuide(el, bt, M) {
+    var G = guide(bt, M);
+    el.innerHTML = '<section class="card mb-16 wy-guide" id="coin-flip"><h2>Does a trading rule beat a coin flip?</h2>'
+      + '<p class="wy-h">The short answer for this site\u2019s rules: not so far, and in their back-tests, no.</p>'
+      + '<p>A coin flip is the fair test because it has no skill at all. If a rule cannot do better than picking call or put at random on the same days, with the same stops, targets and costs, its record is luck, however good it looks.</p>'
+      + G.pts.map(function (p) { return '<p><b>' + esc(p.t) + ':</b> ' + esc(p.s) + '</p>'; }).join('')
+      + '<div class="wy-try"><h3>Try it: how often does pure luck look this good?</h3>'
+      + '<p class="wy-row"><label>Trades <input id="wyN" type="number" inputmode="numeric" min="1" max="100000" value="10"></label> <label>Wins <input id="wyK" type="number" inputmode="numeric" min="0" max="100000" value="7"></label></p>'
+      + '<p class="wy-out" id="wyOut" aria-live="polite"></p>'
+      + '<p class="wy-sub">This counts wins only. A real record also has to beat costs and the size of its losses, which the cards below check.</p></div>'
+      + '<p class="wy-sub">From the site\u2019s own files' + (G.dated.length ? ' (' + esc(G.dated.join('; ')) + ')' : '') + '. Back-tests replay past prices and are not a promise about the future. Paper practice only, never advice.</p></section>';
+    var n = el.querySelector('#wyN'), k = el.querySelector('#wyK'), out = el.querySelector('#wyOut');
+    function upd() {
+      var N = Math.max(1, Math.min(100000, Math.floor(+n.value || 0))), K = Math.max(0, Math.min(N, Math.floor(+k.value || 0)));
+      var p = luck(N, K);
+      out.textContent = 'A coin flip gets at least ' + K.toLocaleString('en-US') + ' of ' + N.toLocaleString('en-US') + ' right ' + pctTxt(p) + '.'
+        + (p != null && p > 0.05 ? ' So a record like that could easily be luck.' : p != null ? ' Luck rarely does that well, but it still has to beat costs and keep doing it.' : '');
+    }
+    n.addEventListener('input', upd); k.addEventListener('input', upd); upd();
+  }
+
+  var api = { model: model, render: render, renderGuide: renderGuide, guide: guide, luck: luck, coin: coin, gradePick: gradePick, gradePlay: gradePlay, shareCoin: shareCoin, verdict: verdict, NEED: NEED };
   if (node) module.exports = api;
   if (typeof window !== 'undefined') window.WorkingYet = api;
 })();
