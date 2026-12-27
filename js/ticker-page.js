@@ -13,6 +13,9 @@
   function usd(x) { return (x >= 0 ? '+$' : '\u2212$') + Math.abs(Math.round(x)).toLocaleString('en-US'); }
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
+  // A snapshot taken on a market holiday stands for the session before it (same rule as the volatility sheet).
+  function lastSession(d, PP) { var n = 0; while (d && PP && PP.isSession && !PP.isSession(d) && n++ < 10) d = new Date(Date.parse(d + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10); return d; }
+
   // inp: { sym, screen, vol (VolSheet.one row or null), rec, board (OpenBoard.model or null), crush, ivh, flow, PP (skips non-trading days) }
   function model(inp) {
     var sym = inp.sym, row = ((inp.screen && inp.screen.rows) || []).filter(function (r) { return r.sym === sym; })[0];
@@ -54,7 +57,7 @@
     M.detail = { rsi: row.rsi, atr: row.atr, atrPct: row.close > 0 && row.atr > 0 ? r1(row.atr / row.close * 100) : null, levels: row.levels || {},
       ivWeek: v && v.ivWeek, iv30: v && v.iv30, term: v && v.term, skew: v && v.skew, spreadPct: v && v.spreadPct, thin: v && v.thin, m30Exp: v && v.m30Exp,
       maxPain: f && f.maxPain, callWall: f && f.gex && f.gex.callWall, putWall: f && f.gex && f.gex.putWall, pcOI: f && f.pcOI,
-      flowDay: inp.flow && inp.flow.day, netPct: fl ? r1(fl.netDollarPct * 100) : null, callDollar: fl && fl.callDollar, putDollar: fl && fl.putDollar };
+      flowDay: lastSession(inp.flow && inp.flow.day, inp.PP), netPct: fl ? r1(fl.netDollarPct * 100) : null, callDollar: fl && fl.callDollar, putDollar: fl && fl.putDollar };
     return M;
   }
 
