@@ -295,7 +295,7 @@ function buildNav(activePage) {
     + '<button id="themeBtn" title="Toggle theme" aria-label="Toggle light or dark theme" class="btn btn-ghost" style="padding:6px 10px;">🌓</button>'
     + '<button id="notifyBtn" title="Enable signal alerts" aria-label="Enable signal alert notifications" class="btn btn-ghost" style="padding:6px 10px;">🔔</button>'
     + '<span class="feat-badge feat-new" style="font-size:10px;padding:3px 10px;">🎉 FREE BETA</span>'
-    + '<a href="about.html#subscribe" class="btn btn-primary" style="font-size:11px;padding:6px 12px;">Subscribe (free)</a>'
+    + '<a href="about.html" class="btn btn-primary" style="font-size:11px;padding:6px 12px;">About this site</a>'
     + '</div></div></nav>';
   const slot = document.getElementById('site-nav');
   if (slot) slot.innerHTML = navHtml;
@@ -396,13 +396,13 @@ function buildCoachNav(activePage) {
   if (!document.querySelector('link[href^="css/coach.css"]')) {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/coach.css?v=4'; document.head.appendChild(l);
   }
-  const links = [['tracker', 'index.html', 'Today'], ['chart-screener', 'chart-screener.html', 'Screener'], ['practice', 'practice.html', 'Practice'], ['learn', 'learn.html', 'Learn'], ['ta-pick', 'ta-pick.html', 'Pick']];
+  const links = [['tracker', 'index.html', 'Today'], ['chart-screener', 'chart-screener.html', 'Screener'], ['practice', 'practice.html', 'Practice'], ['learn', 'learn.html', 'Learn'], ['ta-pick', 'ta-pick.html', 'Plays']];
   const slot = document.getElementById('site-nav');
   if (slot) slot.innerHTML = '<a href="#main-content" class="skip-link">Skip to main content</a>'
     + '<nav class="coach-nav" aria-label="Primary"><div class="coach-nav-in">'
     + '<a href="index.html" class="coach-brand"><span class="coach-logo">📈</span>bpleone trade</a>'
     + '<div class="coach-links">' + links.map(([k, u, t]) => '<a href="' + u + '" class="' + (k === activePage ? 'on' : '') + '">' + t + '</a>').join('') + '</div>'
-    + '</div></nav>';
+    + '</div></nav>' + coachSubNav(activePage);
   try {
     if (!document.getElementById('main-content')) {
       const main = document.querySelector('main, .container');
@@ -410,6 +410,20 @@ function buildCoachNav(activePage) {
     }
   } catch (e) {}
   buildMobileTabs(activePage);
+}
+
+// 12/27: the menu keeps five items as pages are added. Pages that belong together share a small second row of tabs
+// under the menu (Screener: chart and volatility; Learn: lessons and the daily drill; Plays: the pick, the open plays
+// board and the lessons from finished plays). About sits in the footer beside Disclosures.
+const COACH_SUB = {
+  'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet']],
+  'learn': [['learn.html', 'Lessons'], ['drill.html', 'Daily drill']],
+  'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['play-lessons.html', 'Play lessons']]
+};
+function coachSubNav(activePage) {
+  const subs = COACH_SUB[activePage]; if (!subs) return '';
+  const here = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  return '<nav class="coach-sub" aria-label="In this section"><div class="coach-sub-in">' + subs.map(([u, t]) => '<a href="' + u + '"' + (u === here ? ' class="on" aria-current="page"' : '') + '>' + t + '</a>').join('') + '</div></nav>';
 }
 
 function buildMobileTabs(activePage) {
@@ -421,7 +435,7 @@ function buildMobileTabs(activePage) {
     { key: 'chart-screener', icon: '🔎', label: 'Screener', url: 'chart-screener.html' },
     { key: 'practice',    icon: '🎮', label: 'Practice', url: 'practice.html' },
     { key: 'learn',       icon: '🎓', label: 'Learn',   url: 'learn.html' },
-    { key: 'ta-pick',     icon: '📐', label: 'Pick',    url: 'ta-pick.html' }
+    { key: 'ta-pick',     icon: '📐', label: 'Plays',   url: 'ta-pick.html' }
   ];
   if (!bar) {
     bar = document.createElement('nav');
@@ -554,7 +568,7 @@ function buildFooter() {
   if (!f) return;
   if (isCoachPage()) {
     f.innerHTML = '<div class="coach-foot">Prices are about 15 minutes delayed. Chart signals describe what price has done, not what it will do. '
-      + 'Information only, not investment advice. <a href="disclosures.html">Disclosures</a> · <a href="all-tools.html">Older desk pages</a> (not kept up to date)</div>';
+      + 'Information only, not investment advice. <a href="about.html">About</a> · <a href="disclosures.html">Disclosures</a> · <a href="all-tools.html">Older desk pages</a> (not kept up to date)</div>';
     return;
   }
   // Compact footer — full all-tools page is one click away.

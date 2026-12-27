@@ -68,7 +68,7 @@
     let html = '<div class="card pv-card"><div class="pv-head"><div class="card-title">Options across the desk</div><span class="pv-src">' + esc('As of ' + asOf(flow.updatedAt) + ' · ~15 min delayed. Dealer gamma is an estimate.') + '</span></div>'
       + '<ul class="pv-lines"><li>' + rows.length + ' names covered. Today ' + P.money(flow.agg_call_dollar || 0) + ' traded in calls and ' + P.money(flow.agg_put_dollar || 0) + ' in puts: '
       + (lean === 'balanced' ? 'balanced' : 'leaning ' + lean) + ' (' + signed(net) + ' net).</li>'
-      + '<li>' + int(flow.agg_unusual) + ' contracts traded more than their open interest. That is a daily total from the chain, not a trade tape, so it cannot tell buyers from sellers.</li></ul>'
+      + '<li>' + int(flow.agg_unusual) + ' contracts traded more than their open interest. That is a daily total from the chain, not a trade tape, so it cannot tell buyers from sellers.</li><li><a href="vol-sheet.html" style="font-weight:700;">Morning volatility sheet</a>: this week\u2019s priced move and range, week vs month IV and put skew for every name.</li></ul>'
       + '<div class="pv-exps" style="margin-top:14px;">' + Object.keys(SORT_NAMES).map(k => '<button class="pv-exp' + (k === sortKey && !TT.sort ? ' on' : '') + '" data-ps="' + k + '">' + SORT_NAMES[k] + '</button>').join('') + '</div>'
       + (window.TableTools ? TableTools.bar(COLS, TT, 'pst', res.hidden, all.length) : '')
       + '<div class="pv-tablewrap" style="margin-top:10px;"><table class="pv-chain ps-table"><thead>' + (window.TableTools ? TableTools.head(COLS, TT, 'pst') : '') + '</thead><tbody>'

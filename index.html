@@ -7,7 +7,9 @@
 <meta name="description" content="A simple daily chart tracker for SPY and QQQ: trend, moving averages, RSI, MACD, daily swing and key levels, each explained in plain English, with lessons to learn chart reading from zero.">
 <link rel="stylesheet" href="css/style.css?v=v249">
 <link rel="stylesheet" href="css/tracker.css?v=v249">
-<link rel="stylesheet" href="css/coach.css?v=8">
+<link rel="stylesheet" href="css/coach.css?v=9">
+<link rel="stylesheet" href="css/morning.css?v=1">
+<link rel="stylesheet" href="css/share.css?v=1">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
 <link rel="canonical" href="https://options.bpleone.com/">
@@ -24,6 +26,7 @@
   .cb-face { flex: none; width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; font-size: 34px; background: #fff; }
   .cb-answer h2 { margin: 0 0 4px; font-size: 24px; line-height: 1.25; }
   .cb-answer p { margin: 0; color: var(--text-secondary); }
+  .cb-share { margin-left: auto; align-self: flex-start; } @media (max-width: 560px) { .cb-answer { flex-wrap: wrap; } .cb-share { margin-left: 0; } }
   .cb-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; align-items: start; }
   .cb-col > .card { margin-bottom: 16px; }
   .cb-qs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
@@ -71,6 +74,7 @@
      The previous home page is kept as old-home.html. -->
 <div class="container" id="main-content">
   <div class="cb-hello" id="hello"></div>
+  <div id="morning"></div>
   <div class="cb-pick"><h1>Here's how</h1><select id="sym" aria-label="Pick a name"></select><h1>looks</h1></div>
   <div class="cb-wl"><span id="wl" class="cb-wl" style="margin:0"></span><div class="cb-mode" role="tablist" aria-label="View"><button data-m="simple">Simple read</button><button data-m="pro">Pro options</button></div></div>
 
@@ -122,11 +126,16 @@
 <script src="js/pro-options.js?v=8"></script>
 <script src="js/trade-plan.js?v=2"></script>
 <script src="js/trade-plan-ui.js?v=5"></script>
-<script src="js/play-card.js?v=9"></script>
+<script src="js/play-card.js?v=10"></script>
 <script src="js/pro-view.js?v=20"></script>
 <script src="js/pick-open.js?v=1"></script>
 <script src="js/pick-plan.js?v=6"></script>
 <script src="js/explain.js?v=3"></script>
+<script src="js/open-board.js?v=2"></script>
+<script src="js/vol-sheet.js?v=2"></script>
+<script src="js/drill.js?v=1"></script>
+<script src="js/morning.js?v=1"></script>
+<script src="js/share.js?v=1"></script>
 <script>
 buildNav('tracker');
 const C = window.Coach;
@@ -148,6 +157,29 @@ const esc = C.esc;
 const tabs = () => { const t = BASE.concat(WATCH.filter(s => BASE.indexOf(s) < 0)); if (t.indexOf(sym) < 0) t.push(sym); return t; };
 const saveWatch = () => localStorage.setItem('tk_watch', JSON.stringify(WATCH));
 async function getJson(p) { try { const r = await fetch(p + '?b=' + Math.floor(Date.now() / 300000)); return r.ok ? await r.json() : null; } catch (e) { return null; } }
+
+// "Your morning in a minute" (12/26): drawn after the page's own read, so it never slows the main answer.
+async function morning() {
+  const el = document.getElementById('morning'); if (!el || !window.Morning) return;
+  const get = async u => { try { const r = await fetch(u + '?b=' + Math.floor(Date.now() / 300000)); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+  const [screen, rec, quotes, pq, ivh] = await Promise.all([get('data/snap/ta-screen.json'), get('data/snap/play-record.json'), get('data/snap/quotes.json'), get('data/snap/play-quotes.json'), get('data/snap/iv-history.json')]);
+  if (!screen) return;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const inp = { screen };
+  try { if (rec && window.OpenBoard) inp.board = OpenBoard.model(rec, screen, quotes, pq, Date.now(), { PP: window.PickPlan, TP: window.TradePlan }); } catch (e) {}
+  try { if (window.Drill) inp.drill = Drill.stats(Drill.loadP(), today); } catch (e) {}
+  const keep = () => { if (paintAnswer.landed && Math.abs(scrollY - (paintAnswer.landY || 0)) < 4) { document.getElementById('answer').scrollIntoView({ block: 'start' }); paintAnswer.landY = scrollY; } };
+  Morning.render(el, Morning.model(inp)); keep();
+  try {
+    if (window.VolSheet && window.OptionsSnap) {
+      const syms = Morning.candidates(ivh, 8).concat(['SPY']).filter((s, i, a) => a.indexOf(s) === i);
+      const chs = await Promise.all(syms.map(s => OptionsSnap.chain(s).catch(() => null)));
+      const chains = {}; syms.forEach((s, i) => { if (chs[i]) chains[s] = chs[i]; });
+      inp.vol = VolSheet.model(chains, screen, null, window.PickPlan);
+      Morning.render(el, Morning.model(inp)); keep();
+    }
+  } catch (e) {}
+}
 
 function hello() {
   const h = +new Date().toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hour12: false });
@@ -173,7 +205,10 @@ function paintAnswer(n, L) {
   const r = n.read;
   document.getElementById('answer').innerHTML = '<div class="cb-answer ' + L + '"><div class="cb-face" aria-hidden="true">' + FACE[L] + '</div>'
     + '<div><h2>' + esc(r.headline) + '</h2><p>' + SAY[L] + ' ' + r.checklist.ticks + ' of 4 checks say up, as of the ' + esc(C.niceDate(r.day)) + ' close.</p>'
-    + playLine(n) + '</div></div>';
+    + playLine(n) + '</div>' + (window.Share ? '<div class="cb-share">' + Share.button('Share the ' + esc(n.sym) + ' chart read') + '</div>' : '') + '</div>';
+  const sb = document.querySelector('#answer .sh-open'); if (sb) sb.onclick = () => Share.open(Share.chartRead(n));
+  // A shared link (index.html?sym=X) lands on that name's read, below the Today card, once.
+  if (!paintAnswer.landed && new URLSearchParams(location.search).get('sym') && !new URLSearchParams(location.search).get('view') && !location.hash) { paintAnswer.landed = true; const a = document.getElementById('answer'); if (a && a.getBoundingClientRect().top > innerHeight * 0.6) a.scrollIntoView({ block: 'start' }); paintAnswer.landY = scrollY; }
   const pl = document.getElementById('playLink');
   if (pl) pl.onclick = ev => { ev.preventDefault(); openPro({ play: true }); };
 }
@@ -352,7 +387,7 @@ async function refreshPickLive() {
   if (CUR) paintPick();
 }
 setInterval(() => { if (!document.hidden) refreshPickLive(); }, 2 * 60 * 1000);
-hello(); load();
+hello(); load(); morning();
 document.getElementById('chartMore').addEventListener('toggle', drawChart);
 let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(drawChart, 200); });
 setInterval(() => { if (!document.hidden && CUR) paintPrice(CUR, C.light(CUR.read)); }, 2 * 60 * 1000);
