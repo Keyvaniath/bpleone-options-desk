@@ -1,11 +1,12 @@
 const { chromium } = require('playwright'); const fs = require('fs');
 const U = 'https://options.bpleone.com/';
-const PAGES = ['index.html', 'my-watchlist.html', 'chart-screener.html', 'vol-sheet.html', 'compare.html', 'practice.html', 'month-replay.html', 'learn.html', 'options-basics.html', 'drill.html', 'path.html', 'ta-pick.html', 'open-plays.html', 'week.html', 'working.html', 'play-lessons.html', 'about.html'];
+const PAGES = ['compare.html', 'my-watchlist.html', 'index.html?sym=SPY&view=pro', ];
+const OLD = ['index.html', 'my-watchlist.html', 'chart-screener.html', 'vol-sheet.html', 'compare.html', 'practice.html', 'month-replay.html', 'learn.html', 'options-basics.html', 'drill.html', 'path.html', 'ta-pick.html', 'open-plays.html', 'week.html', 'working.html', 'play-lessons.html', 'about.html'];
 (async () => {
   const b = await chromium.launch(); fs.mkdirSync('/tmp/shots', { recursive: true });
-  for (const w of [360, 390, 1280]) {
+  for (const w of [390]) {
     const ctx = await b.newContext({ viewport: { width: w, height: 800 } });
-    await ctx.route(/^https?:\/\/(?!options\.bpleone\.com)/, r => r.abort());
+    await ctx.route(/^https?:\/\/(?!options\.bpleone\.com|raw\.githubusercontent\.com)/, r => r.abort());
     await ctx.addInitScript(() => { if (!localStorage.getItem('bpl_tour')) localStorage.setItem('bpl_tour', 'skip'); });
     const pg = await ctx.newPage(); const errs = [], bad = [];
     pg.on('pageerror', e => errs.push(pg.url().split('/').pop() + ': ' + String(e.message).slice(0, 120)));
@@ -13,7 +14,7 @@ const PAGES = ['index.html', 'my-watchlist.html', 'chart-screener.html', 'vol-sh
     const out = [];
     for (const p of PAGES) {
       await pg.goto(U + p + '?b=' + Date.now(), { waitUntil: 'networkidle' }); await pg.waitForTimeout(200);
-      out.push(p + ':' + await pg.evaluate(() => { const r = document.querySelector('.coach-sub-in'); const po = document.documentElement.scrollWidth - innerWidth; const h = (document.querySelector('.page-title') || {}).textContent || ''; return (r ? (r.scrollWidth - r.clientWidth) + '/' + [...r.querySelectorAll('a')].map(a => a.textContent).join('|') : 'notabs') + '/pg' + po + '/' + h.trim().slice(0, 30); }));
+      out.push(p + ':' + (await pg.evaluate(() => document.getElementById('main-content') ? document.getElementById('main-content').innerText.replace(/\s+/g,' ').slice(0, 260) : '')) + ' :: ' + await pg.evaluate(() => { const r = document.querySelector('.coach-sub-in'); const po = document.documentElement.scrollWidth - innerWidth; const h = (document.querySelector('.page-title') || {}).textContent || ''; return (r ? (r.scrollWidth - r.clientWidth) + '/' + [...r.querySelectorAll('a')].map(a => a.textContent).join('|') : 'notabs') + '/pg' + po + '/' + h.trim().slice(0, 30); }));
     }
     console.log('LIVE ' + w + ' ' + out.join(' ; '));
     await pg.goto(U + 'month-replay.html?b=' + Date.now(), { waitUntil: 'networkidle' }); await pg.waitForSelector('.rp-chart', { timeout: 15000 });
