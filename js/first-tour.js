@@ -11,7 +11,7 @@
   var PATHS = {
     'new': [
       { t: 'Start on Today', b: 'Pick a name at the top and read one plain sentence: is the chart going up, down or sideways, and why. Tap any number to see what it means.', href: 'index.html', go: 'Open Today' },
-      { t: 'Learn the words', b: 'Eight short lessons explain the chart words one at a time. The Daily drill gives you five real past charts to read in about two minutes.', href: 'learn.html', go: 'Open the lessons' },
+      { t: 'Learn the words', b: 'Eight short lessons explain the chart words one at a time, and seven more explain how options work. The Daily drill gives you five real past charts to read in about two minutes.', href: 'learn.html', go: 'Open the lessons' },
       { t: 'Watch the paper plays', b: 'Each paper play has a stop (where it gets out) and a target (where it takes the win). Open plays shows where each one stands, and What if? lets you drag the price to see what the option would be worth.', href: 'open-plays.html', go: 'Open the paper plays' },
       { t: 'Keep your own list', b: 'Add the names you follow to My watchlist. Each gets one short card, saved only on this device, with no account.', href: 'my-watchlist.html', go: 'Open My watchlist' },
       { t: 'One thing to remember', b: 'The rules behind the plays have no proven edge. Use them to learn how charts and options behave, not as tips.', href: 'index.html', go: 'Start on Today' }

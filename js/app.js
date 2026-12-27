@@ -422,7 +422,7 @@ function buildCoachNav(activePage) {
 const COACH_SUB = {
   'tracker': [['index.html', 'Today'], ['my-watchlist.html', 'My watchlist']],
   'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet'], ['compare.html', 'Compare']],
-  'learn': [['learn.html', 'Lessons'], ['drill.html', 'Daily drill'], ['path.html', 'Your path']],
+  'learn': [['learn.html', 'Lessons'], ['options-basics.html', 'Options basics'], ['drill.html', 'Daily drill'], ['path.html', 'Your path']],
   'ta-pick': [['ta-pick.html', 'Daily pick'], ['open-plays.html', 'Open plays'], ['play-lessons.html', 'Play lessons'], ['week.html', 'Weekly recap']]
 };
 function coachSubNav(activePage) {

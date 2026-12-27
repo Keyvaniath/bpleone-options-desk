@@ -93,6 +93,8 @@
 
   // Draw the sliders into box for one board play x (from OpenBoard.model) and keep them live.
   function mount(box, x, deps) {
+    // Your path counts What if? as used once a panel opens (kept in this browser only).
+    try { if (typeof localStorage !== 'undefined') { var seen = JSON.parse(localStorage.getItem('opt_seen') || '{}') || {}; if (!seen.wf) { seen.wf = new Date().toISOString().slice(0, 10); localStorage.setItem('opt_seen', JSON.stringify(seen)); } } } catch (e) {}
     var PP = deps.PP, days = sessions(x, PP), rg = range(x);
     var di = Math.max(0, days.indexOf(x.pxDay)); if (days.indexOf(x.pxDay) < 0) di = x.pxDay > days[days.length - 1] ? days.length - 1 : 0;
     var at = { px: Math.min(rg.hi, Math.max(rg.lo, x.px)), day: days[di], volPts: 0 };
