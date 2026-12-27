@@ -99,16 +99,16 @@
 
   // ---- drawing
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function m(x) { return '$' + Number(x).toFixed(2); }
+  function m(x) { return (x < 0 ? '\u2212$' : '$') + Math.abs(Number(x)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   // Candles for everything already seen (never more). Replay days sit on a light band; the 20-day average is the blue line.
   function chart(g) {
-    var bars = g.hist.concat(g.days), W = 640, H = 250, padR = 46, n = Math.max(bars.length, g.hist.length + g.of), cw = (W - padR) / n;
+    var bars = g.hist.concat(g.days), W = 640, H = 320, padR = 74, n = Math.max(bars.length, g.hist.length + g.of), cw = (W - padR) / n;
     var lo = Infinity, hi = -Infinity; bars.forEach(function (b) { lo = Math.min(lo, b.l, b.e20 || b.l); hi = Math.max(hi, b.h, b.e20 || b.h); });
     if (g.pos) { lo = Math.min(lo, g.pos.stop); hi = Math.max(hi, g.pos.stop); }
     var pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
     var y = function (v) { return 8 + (hi - v) / (hi - lo) * (H - 24); }, x = function (i) { return i * cw + cw / 2; };
-    var h = '<svg class="rp-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Price chart up to day ' + today(g).n + '" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, sans-serif" font-size="11">';
-    h += '<rect x="' + (g.hist.length * cw) + '" y="0" width="' + (g.of * cw) + '" height="' + (H - 14) + '" fill="#5b52f0" opacity=".06"/>';
+    var h = '<svg class="rp-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Price chart up to day ' + today(g).n + '" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, sans-serif" font-size="15">';
+    h += '<rect x="' + (g.hist.length * cw) + '" y="0" width="' + (g.of * cw) + '" height="' + (H - 20) + '" fill="#5b52f0" opacity=".06"/>';
     h += '<text x="' + (g.hist.length * cw + 4) + '" y="' + (H - 3) + '" fill="#5f6587">Day 1</text><text x="4" y="' + (H - 3) + '" fill="#9aa0c0">Before</text>';
     bars.forEach(function (b, i) { var up = b.c >= b.o, col = up ? '#0e7a55' : '#d64545', top = y(Math.max(b.o, b.c)), bh = Math.max(1, Math.abs(y(b.o) - y(b.c)));
       h += '<line x1="' + x(i) + '" y1="' + y(b.h) + '" x2="' + x(i) + '" y2="' + y(b.l) + '" stroke="' + col + '"/><rect x="' + (x(i) - cw * 0.32) + '" y="' + top + '" width="' + (cw * 0.64) + '" height="' + bh + '" fill="' + col + '"/>'; });
@@ -117,7 +117,7 @@
     if (g.pos) h += '<line x1="0" x2="' + (W - padR) + '" y1="' + y(g.pos.stop) + '" y2="' + y(g.pos.stop) + '" stroke="#d64545" stroke-dasharray="4 3"/><text x="' + (W - padR + 3) + '" y="' + (y(g.pos.stop) + 4) + '" fill="#d64545">stop</text>';
     g.log.forEach(function (l) { var i = g.hist.length + l.n - 1, b = bars[i]; if (!b) return; var buy = /^buy/.test(l.act);
       h += '<text x="' + x(i) + '" y="' + (buy ? y(b.l) + 13 : y(b.h) - 5) + '" text-anchor="middle" fill="' + (buy ? '#5b52f0' : '#222844') + '" font-weight="700">' + (buy ? (/call/.test(l.act) ? 'C' : 'P') : (l.act === 'expired' ? 'x' : 'S')) + '</text>'; });
-    h += '<text x="' + (W - padR + 3) + '" y="14" fill="#5f6587">' + m(hi) + '</text><text x="' + (W - padR + 3) + '" y="' + (H - 18) + '" fill="#5f6587">' + m(lo) + '</text>';
+    h += '<text x="' + (W - padR + 3) + '" y="18" fill="#5f6587">' + m(hi) + '</text><text x="' + (W - padR + 3) + '" y="' + (H - 18) + '" fill="#5f6587">' + m(lo) + '</text>';
     return h + '</svg>';
   }
   function status(g) {
