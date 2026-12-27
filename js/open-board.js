@@ -73,7 +73,7 @@
       + '<li><b>Distance in ATRs</b> (one ATR is ' + m(x.atr) + ', a normal day\u2019s move): ' + x.atrStop.toFixed(2) + ' to the stop, ' + x.atrTgt.toFixed(2) + ' to the target.</li>'
       + (x.est ? '<li><b>Option estimate</b> ($' + esc(x.strike) + ' ' + esc(x.side) + ', ' + Math.round(x.iv * 100) + '% volatility, about two weeks out at entry): ' + m(x.est.v0) + ' in, about ' + m(x.est.v1) + ' now, ' + sgn(x.est.pct) + '% (' + usd(x.est.usd) + ' a contract). A Black-Scholes estimate, not a quote.</li>' : '')
       + (x.real ? '<li><b>Real delayed quotes</b> ($' + esc(x.real.strike) + ' expiring ' + day(x.real.exp) + '): ' + m(x.real.ask) + ' ask at entry, ' + m(x.real.bid) + ' bid now, ' + sgn(x.real.pct) + '% (' + usd(x.real.usd) + ' a contract).</li>' : '');
-    return '<article class="opb-card" aria-label="' + esc(who) + ', ' + esc(chip) + '">'
+    return '<article class="opb-card" id="play-' + esc(x.sym) + '" aria-label="' + esc(who) + ', ' + esc(chip) + '">'
       + '<div class="opb-top"><div class="opb-name"><b>' + esc(x.sym) + '</b> <span class="opb-side ' + (x.call ? 'c' : 'p') + '">' + (x.call ? 'Call' : 'Put') + '</span></div>'
       + '<span class="opb-chip ' + cls + '">' + chip + ' ' + sgn(x.movePct) + '%</span></div>'
       + '<div class="opb-bar" role="img" aria-label="Price ' + m(x.px) + ' between the stop ' + m(x.stop) + ' and the target ' + m(x.target) + '">'
@@ -83,7 +83,8 @@
       + '<div class="opb-ends"><span>Get out<br><b>' + m(x.stop) + '</b></span><span class="opb-mid">In ' + m(x.entry) + '<br>Now <b>' + m(x.px) + '</b></span><span class="opb-r">Take the win<br><b>' + m(x.target) + '</b></span></div>'
       + '<p class="opb-plain">' + esc(plain) + ' ' + esc(ends) + '</p>'
       + '<details class="opb-more"><summary>Trader detail</summary><ul>' + detail + '</ul></details>'
-      + '<a class="opb-link" href="' + (base || '') + 'index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro&focus=play">Open the ' + esc(x.sym) + ' play card</a>'
+      + '<div class="opb-acts"><a class="opb-link" href="' + (base || '') + 'index.html?sym=' + encodeURIComponent(x.sym) + '&view=pro&focus=play">Open the ' + esc(x.sym) + ' play card</a>'
+      + (typeof window !== 'undefined' && window.Share ? window.Share.button('Share the ' + esc(x.sym) + ' play') : '') + '</div>'
       + '</article>';
   }
 
@@ -99,6 +100,14 @@
     var key = '<p class="opb-key">Each bar runs from <b>get out</b> (the stop) on the left to <b>take the win</b> (the target) on the right, so moving right is good for a call or a put. The thin line is where the play went in; the dot is the price now.</p>';
     el.innerHTML = head + key + '<div class="opb-grid">' + M.plays.map(function (x) { return card(x, opts.base); }).join('') + '</div>'
       + '<p class="opb-foot">Paper practice only: these plays come from a rule that lost money in its back-test, and nothing here is advice or places a trade. Option values are estimates.' + (opts.foot ? ' ' + opts.foot : '') + '</p>';
+    if (el.querySelectorAll && typeof window !== 'undefined' && window.Share) Array.prototype.forEach.call(el.querySelectorAll('.opb-card'), function (c, i) { var b = c.querySelector('.sh-open'); if (b) b.onclick = function () { window.Share.open(window.Share.play(M.plays[i], M.day)); }; });
+    hit(el);
+  }
+  // A shared link (open-plays.html#play-SYM) lands on that card and marks it.
+  function hit(el) {
+    if (typeof location === 'undefined' || !/^#play-[A-Z]{1,6}$/.test(location.hash) || !el.querySelector) return;
+    var c = el.querySelector(location.hash); if (!c) return;
+    c.classList.add('sh-hit'); if (c.scrollIntoView) c.scrollIntoView({ block: 'center' });
   }
 
   var api = { model: model, render: render, card: card, HOLD: HOLD };
