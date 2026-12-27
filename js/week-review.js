@@ -132,14 +132,14 @@
     opts = opts || {};
     var W = M.week;
     var nav = '<div class="wr-nav"><a href="#' + M.prevMon + '" data-w="' + M.prevMon + '">\u2039 Week before</a>' + (M.hasNext ? '<a href="#' + M.nextMon + '" data-w="' + M.nextMon + '">Week after \u203a</a>' : '') + '</div>';
-    el.innerHTML = '<div class="wr-head"><div><div class="wr-week">Week of ' + esc(weekLabel(W)) + '</div><div class="wr-sub">Written from the ' + esc(day(W.last)) + ' close. About 15 minutes delayed data.</div></div>'
+    el.innerHTML = '<div class="wr-head"><div><div class="wr-week">Week of ' + esc(weekLabel(W)) + '</div><div class="wr-sub">Written from the ' + esc(day(W.last)) + ' close.</div></div>'
       + (typeof window !== 'undefined' && window.Share ? window.Share.button('Share this week') : '') + '</div>'
       + (W.days.length ? '' : '<p class="wr-note">The market was closed all of this week.</p>')
       + (M.recordStart && W.last < M.recordStart ? '<p class="wr-note">The paper record and the priced-move grading started on ' + esc(day(M.recordStart)) + ', so this week shows only what the market did.</p>' : '')
       + '<dl class="wr-story">' + plain(M).map(function (x) { return '<dt>' + esc(x.k) + '</dt><dd>' + esc(x.t) + '</dd>'; }).join('') + '</dl>'
       + '<p class="wr-lesson"><b>Lesson of the week:</b> ' + esc(M.lesson) + '</p>'
       + tables(M) + nav
-      + '<p class="wr-foot">Paper practice only. The plays and picks come from rules that lost money in their back-tests; one week shows what happened, not what comes next. Not advice; this site never places a trade.</p>';
+      + '<p class="wr-foot">Paper practice only. The plays and picks come from rules with no proven edge; one week shows what happened, not what comes next. Not advice; this site never places a trade.</p>';
     var sb = el.querySelector && el.querySelector('.sh-open'); if (sb && window.Share) sb.onclick = function () { window.Share.open(shareSpec(M)); };
     if (opts.onWeek && el.querySelectorAll) Array.prototype.forEach.call(el.querySelectorAll('.wr-nav a'), function (a) { a.onclick = function (e) { e.preventDefault(); opts.onWeek(a.getAttribute('data-w')); }; });
   }
