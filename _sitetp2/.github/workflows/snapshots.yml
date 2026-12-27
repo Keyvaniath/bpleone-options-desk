@@ -1,0 +1,228 @@
+name: Publish read snapshots (CDN offload)
+
+# Pass 303 (scale): publish the two hot, universal read endpoints as static JSON
+# under /data/snap/, served by the site's free Fastly CDN. The browser pollers
+# (js/worker-quotes.js) prefer these over the metered Cloudflare Workers endpoints
+# and fall back to the live worker only when a snapshot is missing or >30 min stale.
+# Effect: ~all steady-state browser read traffic leaves the Workers request budget,
+# so the free tier serves effectively unlimited read clients (cost scales with
+# writes/cron, not readers). Data is ~15-min delayed and this refreshes ~every
+# 15 min, so the CDN copy is current-enough; the worker remains the fresh fallback.
+#
+# Pass 337 (2026-11-11): THE CHAIN. GitHub started this job about 5 times a day for weeks (scheduled
+# events start hours late at random minutes or never), and the Worker's dispatch (pass-320/322) needs a
+# GitHub token the Worker does not have. So each run starts its own successor: publish, wait out the
+# 15 minutes, then `gh workflow run` with the job's own GITHUB_TOKEN (workflow_dispatch is the one
+# event that token may trigger). The chain runs on weekdays until 17:00 ET from the first run GitHub grants (pass 346; 6:00 in pass 344, 8:30 before); the run after 17:00 makes
+# the closing pass and stops. The schedule below only (re)starts it: morning kicks at off-peak minutes,
+# plus a pass every two hours that also re-ignites a broken chain during desk hours.
+# Off switch: set the repository variable SNAPSHOT_CHAIN to "off" (Settings > Secrets and variables >
+# Actions > Variables); runs then publish once and never start a successor.
+on:
+  schedule:
+    - cron: '7,22,37,52 12-14 * * 1-5'   # morning kicks: 7:07-9:52 ET in winter, 8:07-10:52 ET in summer
+    - cron: '41 */2 * * *'               # every two hours: off-hours freshness + chain restart in desk hours
+  workflow_dispatch: {}                  # the chain's successors, the Worker's dispatch, manual runs
+
+permissions:
+  contents: write
+  issues: write    # flow alerts post to one issue when FLOW_ALERTS is on
+  actions: write   # to start the successor run (workflow_dispatch via GITHUB_TOKEN)
+
+concurrency:
+  group: read-snapshots
+  cancel-in-progress: false   # at most one running + one pending; a newer pending replaces an older one
+
+jobs:
+  snapshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Mark the start
+        run: echo "RUN_T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - name: Fetch worker read endpoints + write snapshots
+        run: |
+          W="https://bpleone-brain-worker.brandonpleone.workers.dev"
+          UNI="SPY,QQQ,IWM,DIA,AAPL,NVDA,TSLA,MSFT,META,AMZN,GOOGL,AMD,VIX,GLD,TLT,USO,SMCI,PLTR,COIN,MARA,RIVN,XLE,BABA,SHOP,CRM,UBER,SLV,UNG,DBA,FXI,MCHI,EWJ,EWG,EWU,INDA,EWZ,EWY,EWT,EEM,EFA,VEA,VWO,UUP,FXE,FXY,FXB,FXC,FXA,FXF,SHY,IEF,TBT,HYG,LQD,TIP,VXX,UVXY,VNQ,NFLX,ORCL,AVGO,MU,JPM,BAC,GS,XLF,XLK,XLV,XLY,XLP,XLI,XLU,XLC,XLB,XLRE,XOM,CVX,UNH,LLY,COST,WMT,HD,DIS,BA,SMH"   # last 10 (12/21): Chart Screener names
+          mkdir -p data/snap
+          # Warm the worker quote cache (24 fresh fetches/request) so the snapshot
+          # carries the whole 75-name universe, not just the currently-cached slice.
+          for i in 1 2 3 4 5; do curl -fsS --max-time 25 "$W/brain/quotes?syms=$UNI&warm=$i" >/dev/null || true; sleep 2; done
+          curl -fsS --max-time 25 "$W/brain/signals" -o /tmp/signals.json || true
+          curl -fsS --max-time 25 "$W/brain/quotes?syms=$UNI" -o /tmp/quotes.json || true
+          node -e '
+            const fs = require("fs");
+            // Strip request-time fields so a commit fires only when the underlying
+            // data actually changed (keeps updatedAt as the freshness marker).
+            const publish = (src, dst, volatile) => {
+              try {
+                const d = JSON.parse(fs.readFileSync(src, "utf8"));
+                if (!d || typeof d !== "object") { console.log("skip " + dst + ": not an object"); return; }
+                (volatile || []).forEach(k => { delete d[k]; });
+                // sanity: only publish a non-empty, plausible payload
+                const ok = (dst.indexOf("signals") >= 0) ? (Array.isArray(d.signals) && d.signals.length > 0)
+                         : (d.quotes && Object.keys(d.quotes).length > 0);
+                if (!ok) { console.log("skip " + dst + ": empty/implausible payload"); return; }
+                fs.writeFileSync(dst, JSON.stringify(d));
+                console.log("wrote " + dst);
+              } catch (e) { console.log("skip " + dst + ": " + e.message); }
+            };
+            publish("/tmp/signals.json", "data/snap/signals.json", ["ageSec"]);
+            publish("/tmp/quotes.json",  "data/snap/quotes.json",  []);
+          '
+      # Flow desk (2026-12-15): the worker's free CBOE chain has been blocked since ~11/19 (cdn.cboe.com answers
+      # 403 to the Worker and to GitHub's runners alike), so every options page went dark. Yahoo's chain still
+      # answers from the runners via yfinance. This step pulls the flow basket's chains (~30 s) and publishes
+      # small derived files: data/snap/options-flow.json (same shape as the worker's /brain/options-flow, plus
+      # unusual contracts, expected move, IV, max pain and GEX levels) and data/snap/options-tide.json (the day's
+      # running call vs put premium). Market hours only. It can never break the quotes snapshot above.
+      - name: Options flow snapshot (market hours)
+        id: optwin
+        run: |
+          dow=$(TZ=America/New_York date +%u); hm=$((10#$(TZ=America/New_York date +%H%M)))
+          mkt=$(node _closed_days.js --today 2>/dev/null || echo open)   # NYSE calendar: on Christmas 2026 this step saved a fake session
+          if [ "$dow" -le 5 ] && [ "$mkt" = open ] && [ "$hm" -ge 935 ] && [ "$hm" -le 1645 ] || [ ! -f data/snap/options-flow.json ]; then
+            echo "run=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "Outside market hours: options snapshot left as is."
+          fi
+      # Chart Tracker + Daily Chart Pick (12/21; own step since 12/22 so grading never depends on the options window).
+      # Due when the pick file has not read the latest finished session: from 17:00 ET on a trading day, or any later run
+      # (12/22 audit: at 16:21 ET Yahoo's daily bar still had a provisional close and open, e.g. SPY 728.57 vs 728.70 final)
+      # (evening two-hourly runs, the next morning). Each script writes its file once per new session.
+      - name: Chart pick due?
+        id: tawin
+        run: |
+          if node -e "
+            const P = require('./js/pick-plan.js'); let st = null;
+            try { st = JSON.parse(require('fs').readFileSync('data/snap/ta-pick.json', 'utf8')); } catch (e) {}
+            const ph = P.phase(Date.now());
+            let want = ph.today; if (!P.isSession(want) || ph.hm < 1700) { want = ph.today; do { want = new Date(Date.parse(want + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10); } while (!P.isSession(want)); }
+            let sh = null; try { sh = JSON.parse(require('fs').readFileSync('data/snap/share-pick.json', 'utf8')); } catch (e) {}
+            const ok = st && st.lastDay >= want && sh && sh.lastDay >= want && require('fs').existsSync('data/snap/ta-tracker.json') && require('fs').existsSync('data/snap/play-record.json');   // 12/22: no play record yet = catch up once
+            console.log('pick file read ' + (st && st.lastDay) + ', latest finished session ' + want);
+            process.exit(ok ? 1 : 0);
+          "; then echo "run=1" >> "$GITHUB_OUTPUT"; else echo "Chart pick is up to date."; fi
+      - uses: actions/setup-python@v5
+        if: steps.optwin.outputs.run == '1' || steps.tawin.outputs.run == '1'
+        with:
+          python-version: "3.12"
+      - name: Fetch chains + publish options snapshot
+        if: steps.optwin.outputs.run == '1'
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          FLOW_ALERT_MIN: ${{ vars.FLOW_ALERT_MIN }}
+        run: |
+          pip install -q yfinance
+          node _closed_days.js data/snap || true   # take any market-holiday session back out of the history files
+          python -I _options_fetch.py /tmp/chains.json
+          node _options_snapshot.js data/snap --from /tmp/chains.json --chain-dir /tmp/snapdata/chain
+          node _flow_alerts.js data/snap/options-flow.json data/flow-alerts-state.json /tmp/flow-alert.md || true
+          node _iv_history.js data/snap/options-flow.json data/snap/iv-history.json || true   # one IV30 per name per day, for IV rank
+          node _flow_history.js data/snap/options-flow.json data/snap/flow-history.json || true   # one flow row per name per day (Flow by day)
+          node _flow_grade.js data/snap/options-flow.json data/snap/flow-grade.json || true   # once a day near the close: log and grade the flow lean
+          node _earnings_flow.js /tmp/chains.json data/iv-crush.json data/snap/earnings-flow.json || true   # flow into each report on the earnings scanner
+          node _play_quotes.js data/snap/play-record.json /tmp/snapdata/chain data/snap/play-quotes.json || true   # real delayed quotes beside the play-card paper record (12/22)
+      - name: Chart pick + tracker (after the close)
+        if: steps.tawin.outputs.run == '1'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          pip install -q yfinance
+          if python -I _ta_bars_fetch.py /tmp/ta-bars.json; then
+            node _ta_pick.js /tmp/ta-bars.json data/snap/ta-pick.json || true
+            node _ta_tracker.js /tmp/ta-bars.json data/snap/ta-tracker.json || true
+            node _play_record.js data/snap data/snap/play-record.json || true   # Pro play card paper record (12/22)
+            node _share_pick.js /tmp/ta-bars.json data/snap/share-pick.json || true   # share rule (12/22): own paper record
+          fi
+      # Expected-move grading (12/21): after the close, grades saved ranges that expire today and saves tomorrow's.
+      # Runs on every pass, not only in market hours, and goes by the snapshot's own time, so an evening pass still
+      # records the day's ranges from the after-close snapshot. Never fails the run.
+      - name: Grade the expected move
+        continue-on-error: true
+        run: node _em_grade.js data/snap/options-flow.json data/snap/em-grade.json || true
+      # Premarket check record (12/22): weekdays 4:00 to 9:29 AM ET, on the morning a new Daily Chart Pick starts, logs
+      # keep or skip from the free premarket price; copies results from the after-close record once graded. Not
+      # back-tested and kept apart from the after-close record. Runs on every pass; never fails the run.
+      - name: Premarket check record
+        continue-on-error: true
+        run: node _pm_pick.js data/snap/ta-pick.json data/snap/pm-pick.json || true
+      - name: Commit if data changed
+        run: |
+          git config user.name "snapshot-bot"
+          git config user.email "noreply@bpleone.com"
+          git add data/snap/*.json
+          if ls data/snap/ta/*.json >/dev/null 2>&1; then git add data/snap/ta/*.json; fi   # Chart Tracker per-name files (watchlist)
+          if [ -f data/flow-alerts-state.json ]; then git add data/flow-alerts-state.json; fi
+          if git diff --cached --quiet; then
+            echo "no data change — nothing to commit"
+          else
+            git commit -m "data: read snapshots [skip ci]"
+            # Another data job may have pushed since checkout: rebase onto it and retry (twice).
+            for i in 1 2 3; do
+              git push && break
+              [ "$i" = 3 ] && { echo "::warning::snapshot push failed 3 times"; break; }
+              git pull --rebase origin main
+            done
+          fi
+      # Stale data check (12/15): notes any desk file that stopped updating. Warning only here, so a stale file
+      # never fails a snapshot run; the brain health workflow is the one that fails and emails.
+      - name: Check the desk data is still updating (warning only)
+        run: node _stale_check.js . || echo "::warning title=Desk data check::a file above is stale"
+      # Per-name chains (~1 MB a run) go to the snap-data branch as ONE force-pushed commit, so main's history does not
+      # grow by megabytes a day. Pages read them via raw.githubusercontent.com (js/options-snap.js).
+      - name: Publish per-name chains (snap-data branch, no history)
+        if: steps.optwin.outputs.run == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls /tmp/snapdata/chain/*.json >/dev/null 2>&1 || { echo "no chain files this run"; exit 0; }
+          cd /tmp/snapdata
+          printf 'Per-name option chains written by snapshots.yml about every 15 minutes in market hours.\nForce-pushed as a single commit each run so history does not grow. Read by js/options-snap.js.\n' > README.md
+          git init -q -b snap-data
+          git config user.name "snapshot-bot"; git config user.email "noreply@bpleone.com"
+          git add -A && git commit -qm "data: option chains [skip ci]"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" snap-data
+      # One digest per run of the $1M+ unusual contracts not alerted earlier today (same-day expiries left out). Posted as a comment on the
+      # issue "📈 Options flow alerts" so GitHub emails the repo owner; only when the repo variable FLOW_ALERTS is "on".
+      - name: Post flow alert (when FLOW_ALERTS is on)
+        if: ${{ vars.FLOW_ALERTS == 'on' && steps.optwin.outputs.run == '1' }}
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('/tmp/flow-alert.md')) return;
+            const body = fs.readFileSync('/tmp/flow-alert.md', 'utf8');
+            const title = '📈 Options flow alerts';
+            const { owner, repo } = context.repo;
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 });
+            let issue = open.find(i => i.title === title && !i.pull_request);
+            if (!issue) issue = (await github.rest.issues.create({ owner, repo, title, body: 'New $1M+ unusual options contracts from the 15-minute snapshot. Watch this issue to get them by email.' })).data;
+            await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
+      # Pass 344 (11/13): GitHub started ONE morning kick (7:38 ET) and no other scheduled run until 14:35 ET, and a
+      # run before 8:30 stopped the chain, so the desk had no 15-minute snapshots from 7:38 to 14:35.
+      # Pass 346 (11/16): GitHub's only weekday run before 14:00 ET came at 5:10 ET, before the 6:00 start, and no
+      # morning kick or two-hourly run fired at all. Any weekday run before 17:00 ET now starts the chain, whatever the
+      # hour, so the first run GitHub grants on a weekday carries the session (public repo: runner minutes are free).
+      - name: Start the next run (the chain; weekdays until 17:00 ET)
+        if: ${{ vars.SNAPSHOT_CHAIN != 'off' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dow=$(TZ=America/New_York date +%u)                  # 1 = Monday ... 7 = Sunday
+          hm=$((10#$(TZ=America/New_York date +%H%M)))         # base 10: 0830 is not octal
+          if [ "$dow" -gt 5 ] || [ "$hm" -ge 1700 ] || [ "$(node _closed_days.js --today 2>/dev/null || echo open)" = closed ]; then
+            echo "Outside weekdays before 17:00 ET, or a market holiday ($(TZ=America/New_York date '+%a %H:%M')): the chain stops here."
+            exit 0
+          fi
+          wait=$(( 900 - ($(date +%s) - RUN_T0) - 30 ))        # ~15 min run to run; the successor needs ~30 s to start
+          [ "$wait" -gt 0 ] && sleep "$wait"
+          for i in 1 2 3; do
+            gh workflow run snapshots.yml --ref main --repo "$GITHUB_REPOSITORY" && { echo "Started the next run."; exit 0; }
+            sleep 20
+          done
+          echo "::warning::could not start the next run; the two-hourly pass restarts the chain"
