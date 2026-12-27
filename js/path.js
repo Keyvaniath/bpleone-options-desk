@@ -15,7 +15,7 @@
     { key: 'momentum', name: 'Read momentum', can: 'Tell when a move is getting tired, and when it is turning.', lessons: [3, 4], skills: ['rsi', 'macd'] },
     { key: 'levels', name: 'Swings and levels', can: 'Know how far a stock normally moves in a day, and find the prices where it tends to stall.', lessons: [5, 6], skills: ['level'] },
     { key: 'plan', name: 'Put it together with a plan', can: 'Read a chart start to finish and set a stop before any trade.', lessons: [7, 8], skills: ['stop'] },
-    { key: 'practice', name: 'Make practice trades', can: 'Place a paper trade with a stop, a target and a reason, and see how it ends.', practice: { trades: 3, closed: 1 } },
+    { key: 'practice', name: 'Make practice trades', can: 'Place a paper trade with a stop, a target and a reason, and see how it ends.', practice: { trades: 3, closed: 1 }, also: { label: 'Also try: Replay a month', href: 'month-replay.html?day', how: 'a real past month with the name hidden; optional, it does not change this stage' } },
     { key: 'basics', name: 'How options work', can: 'Say what a call and a put are, what one costs, the most a buyer can lose, and why time and volatility change the price.', ob: [1, 2, 3, 4, 5, 6, 7] },
     { key: 'options', name: 'Read an options play', can: 'Look at an options play and say what it costs, where it gets out, and what time and volatility do to it.', seen: true, practice: { options: 1 } }
   ];
@@ -45,7 +45,9 @@
       }
       if (S.practice && S.practice.options) items.push({ kind: 'practice', label: 'A practice call or put', ok: opt >= 1, have: opt, need: 1, href: 'practice.html', how: opt ? opt + ' made' : 'none yet' });
       var nOk = items.filter(function (x) { return x.ok; }).length;
-      return { key: S.key, name: S.name, can: S.can, items: items, nOk: nOk, ok: nOk === items.length };
+      // 12/27: an optional extra (Replay a month), shown under the stage but never counted toward it.
+      var also = S.also ? { label: S.also.label, href: S.also.href, how: inp.replays ? inp.replays + ' played in this browser' : S.also.how } : null;
+      return { key: S.key, name: S.name, can: S.can, items: items, nOk: nOk, ok: nOk === items.length, also: also };
     });
     var cur = stages.filter(function (s) { return !s.ok; })[0] || null;
     return { stages: stages, current: cur ? cur.key : null, doneCount: stages.filter(function (s) { return s.ok; }).length, next: next(cur, inp.weak), weak: inp.weak || null, started: !!(Object.keys(done).length || Object.keys(ob).length || seen.pl || seen.wf || all.length || (inp.skills || []).some(function (s) { return s.n; })) };
@@ -85,6 +87,7 @@
         return '<li class="yp-stage ' + state + '"><div class="yp-top"><span class="yp-n">' + (s.ok ? '\u2713' : i + 1) + '</span><div><div class="yp-name">' + esc(s.name) + '</div>'
           + '<div class="yp-can">After this you can: ' + esc(s.can) + '</div></div><span class="yp-st">' + (s.ok ? 'Done' : s.key === M.current ? 'You are here' : s.nOk + ' of ' + s.items.length) + '</span></div>'
           + '<ul class="yp-items">' + s.items.map(function (x) { return '<li class="' + (x.ok ? 'ok' : '') + '"><span>' + (x.ok ? '\u2713' : '\u25cb') + '</span><a href="' + esc(x.href) + '">' + esc(x.label) + '</a> <i>' + esc(x.ok ? (x.kind === 'lesson' || x.kind === 'olesson' ? 'quick check right' : x.how) : x.how) + '</i></li>'; }).join('') + '</ul>'
+          + (s.also ? '<p class="yp-also"><a href="' + esc(s.also.href) + '">' + esc(s.also.label) + '</a> <i>' + esc(s.also.how) + '</i></p>' : '')
           + '</li>';
       }).join('') + '</ol>'
       + '<p class="yp-foot">Finishing the path means you can read the charts and the plays on this site. It does not mean the rules make money: they have no proven edge, and the plays are paper practice only.</p>';

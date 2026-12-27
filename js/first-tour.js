@@ -14,7 +14,7 @@
       { t: 'Learn the words', b: 'Eight short lessons explain the chart words one at a time, and seven more explain how options work. The Daily drill gives you five real past charts to read in about two minutes.', href: 'learn.html', go: 'Open the lessons' },
       { t: 'Watch the paper plays', b: 'Each paper play has a stop (where it gets out) and a target (where it takes the win). Open plays shows where each one stands, and What if? lets you drag the price to see what the option would be worth.', href: 'open-plays.html', go: 'Open the paper plays' },
       { t: 'Keep your own list', b: 'Add the names you follow to My watchlist. Each gets one short card, saved only on this device, with no account.', href: 'my-watchlist.html', go: 'Open My watchlist' },
-      { t: 'One thing to remember', b: 'The rules behind the plays have no proven edge. Use them to learn how charts and options behave, not as tips.', href: 'index.html', go: 'Start on Today' }
+      { t: 'Practice on a past month', b: 'Replay of the day hides the name and dates of a real past month and lets you buy calls and puts one day at a time with pretend money; everyone gets the same month, so friends can compare. The rules behind the plays have no proven edge: use the site to learn how charts and options behave, not as tips.', href: 'month-replay.html?day', go: 'Play today\u2019s replay' }
     ],
     trader: [
       { t: 'What the numbers are', b: 'Option quotes are about 15 minutes delayed (Yahoo chains, Nasdaq open interest). Values away from the chain are Black-Scholes estimates with no rate or dividend. Plays are paper, from rules with no proven edge.', href: 'about.html', go: 'Read how it works' },

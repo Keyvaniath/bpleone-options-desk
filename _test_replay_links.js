@@ -1,0 +1,21 @@
+// Replay brought together with the rest (12/27): Practice tabs, Your path's practice stage, the beginner tour.
+const assert = require('assert'); const fs = require('fs');
+let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+const P = require('./js/path.js'), T = require('./js/first-tour.js');
+const app = fs.readFileSync('js/app.js', 'utf8');
+ok(/'practice': \[\['practice\.html', 'Paper trades'\], \['month-replay\.html', 'Replay a month'\]\]/.test(app), 'Practice has two tabs: Paper trades and Replay a month');
+ok(/first-tour\.js\?v=2/.test(app), 'tour script version bumped');
+const st = P.STAGES.find(s => s.key === 'practice');
+ok(st.also && st.also.href === 'month-replay.html?day', 'practice stage links Replay of the day');
+const base = { done: {}, skills: [], pr: { open: [], closed: [] } };
+const M0 = P.model(base), M1 = P.model(Object.assign({}, base, { replays: 4 }));
+const s0 = M0.stages.find(s => s.key === 'practice'), s1 = M1.stages.find(s => s.key === 'practice');
+ok(s0.items.length === s1.items.length && s0.nOk === s1.nOk && !s1.ok, 'replays are optional: they never tick the stage');
+ok(/optional/.test(s0.also.how) && s1.also.how === '4 played in this browser', 'shows how many replays were played');
+const el = { innerHTML: '' }; P.render(el, M1);
+ok(/class="yp-also"><a href="month-replay\.html\?day">Also try: Replay a month<\/a>/.test(el.innerHTML), 'Your path page shows the replay link under the practice stage');
+ok(/replay_v1/.test(fs.readFileSync('path.html', 'utf8')) && /replay_daily_v1/.test(fs.readFileSync('path.html', 'utf8')), 'Your path counts both kinds of replay from this browser');
+const last = T.steps('new')[4];
+ok(last.href === 'month-replay.html?day' && /no proven edge/.test(last.b) && /pretend money/.test(last.b), 'beginner tour ends on Replay of the day and keeps the no-edge line');
+ok(T.steps('new').length === 5 && T.steps('trader').length === 5, 'still five steps on each path');
+console.log('replay links: ' + n + ' checks passed');

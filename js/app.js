@@ -413,7 +413,7 @@ function buildCoachNav(activePage) {
   } catch (e) {}
   buildMobileTabs(activePage);
   // 12/27: first-visit tour (js/first-tour.js) on the coach pages; it shows itself once and reopens from the footer.
-  try { if (!window.FirstTour && !document.querySelector('script[src*="first-tour.js"]')) { const t = document.createElement('script'); t.src = 'js/first-tour.js?v=1'; document.body.appendChild(t); } } catch (e) {}
+  try { if (!window.FirstTour && !document.querySelector('script[src*="first-tour.js"]')) { const t = document.createElement('script'); t.src = 'js/first-tour.js?v=2'; document.body.appendChild(t); } } catch (e) {}
 }
 
 // 12/27: the menu keeps five items as pages are added. Pages that belong together share a small second row of tabs
@@ -421,6 +421,7 @@ function buildCoachNav(activePage) {
 // board, the weekly recap and the scorecard). About sits in the footer beside Disclosures.
 const COACH_SUB = {
   'tracker': [['index.html', 'Today'], ['my-watchlist.html', 'My watchlist']],
+  'practice': [['practice.html', 'Paper trades'], ['month-replay.html', 'Replay a month']],   // 12/27: both replay modes live on month-replay.html
   'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet'], ['compare.html', 'Compare']],
   'learn': [['learn.html', 'Lessons'], ['options-basics.html', 'Options basics'], ['drill.html', 'Daily drill'], ['path.html', 'Your path']],
   // 12/27: four tabs fit a 360-px phone. Play lessons lost its tab: it opens from Recap (whose tab it lights), the
