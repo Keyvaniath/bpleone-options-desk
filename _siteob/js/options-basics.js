@@ -95,7 +95,7 @@
     P[3] = svg(320, 130, '<line x1="20" y1="' + y(0) + '" x2="300" y2="' + y(0) + '" stroke="' + MUT + '"/>'
       + '<polyline fill="none" stroke="' + ACC + '" stroke-width="3" points="' + x(720) + ',' + y(-N.callCost) + ' ' + x(740) + ',' + y(-N.callCost) + ' ' + x(760) + ',' + y((760 - 740) * 100 - N.callCost) + '"/>'
       + '<circle cx="' + x(N.callBE) + '" cy="' + y(0) + '" r="4" fill="' + GRN + '"/>'
-      + t(x(N.callBE), y(0) - 8, 'breakeven ' + m(N.callBE), { fill: GRN, b: 1 }) + t(x(728), y(-N.callCost) + 16, 'most you lose: ' + usd(N.callCost), { fill: RED, b: 1 })
+      + t(x(N.callBE), y(0) - 8, 'breakeven ' + m(N.callBE), { fill: GRN, b: 1 }) + t(x(721), y(-N.callCost) - 8, 'most you lose: ' + usd(N.callCost), { a: 'start', fill: RED, b: 1 })
       + t(x(720), 126, '$720', { a: 'start' }) + t(x(740), 126, '$740') + t(x(760), 126, '$760', { a: 'end' }),
       'Profit or loss at expiry for one $740 call bought at $9.13');
     // 4: same call, three expiries
@@ -155,10 +155,10 @@
         body: '<p>Time value shrinks every day, even when the stock does not move. Traders call that daily loss <span class="ln-term">theta</span>. It is not steady: the decay gets steeper as expiry gets close, and it hits short-dated, at-the-money options hardest.</p>' + P[4]
           + past('The same $740 SPY call cost about ' + N.decay.map(function (d) { return m(d.mid) + ' with ' + d.days + ' days left'; }).join(', ') + '. The site\u2019s estimate of what one more day would cost (theta) was ' + N.decay.map(function (d) { return m(-d.theta); }).join(', ') + ' a share. As a share of the price, that is ' + N.decay.map(function (d) { return p1(d.pct); }).join(', ') + ' a day: the shortest one lost a share of its value more than three times as fast as the longest.'),
         quiz: { q: 'Which $740 call lost the biggest share of its value per day?', opts: ['6 days left', '14 days left', '21 days left'], a: 0, why: 'About ' + p1(N.decay[0].pct) + ' a day with 6 days left, against ' + p1(N.decay[2].pct) + ' with 21 days left. Decay speeds up near expiry.' } },
-      { id: 5, title: 'Implied volatility', sub: 'How big a move the price of the option expects',
+      { id: 5, title: 'Implied volatility', sub: 'The size of move an option\u2019s price expects',
         body: '<p><span class="ln-term">Implied volatility</span> (IV) is the size of move the market expects, worked backwards from the option\u2019s price. It says how big, not which way. Higher IV means a higher premium.</p>'
           + '<p>A rough rule, the <b>Rule of 16</b>: IV divided by 16 is about the average daily move it implies.</p>' + P[5]
-          + past('The $740 SPY call\u2019s IV was ' + p1(c.iv * 100) + '. Divided by 16 that is about ' + p1(N.daily16) + ' a day, or about ' + m(N.daily16usd) + ' on SPY. TSLA\u2019s $395 call had an IV of ' + p1(EX.tsla.iv * 100) + ', about ' + p1(N.tDaily16) + ' a day. That is why the TSLA call cost ' + p1(N.tslaPremPct) + ' of TSLA\u2019s price while the SPY call cost ' + p1(N.spyPremPct) + '.')
+          + past('The $740 SPY call\u2019s IV was ' + p1(c.iv * 100) + '. Divided by 16 that is about ' + N.daily16.toFixed(2) + '% a day, or about ' + m(N.daily16usd) + ' on SPY. TSLA\u2019s $395 call had an IV of ' + p1(EX.tsla.iv * 100) + ', about ' + N.tDaily16.toFixed(2) + '% a day. That is the main reason the TSLA call cost ' + p1(N.tslaPremPct) + ' of TSLA\u2019s price while the SPY call cost ' + p1(N.spyPremPct) + '.')
           + '<p>IV can drop fast after a big event like earnings. A bought option can then lose value even when the stock moves the way you hoped.</p>',
         quiz: { q: 'SPY\u2019s IV is 11.8%. About how much does that say SPY moves on an average day?', opts: ['0.07%', '0.7%', '7%'], a: 1, why: '11.8 \u00f7 16 is about 0.74%.' } },
       { id: 6, title: 'The bid-ask gap', sub: 'A cost you pay the moment you trade',
