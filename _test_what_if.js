@@ -26,3 +26,6 @@ const w2 = W.words(cvx, stp, { px: 202, day: '2026-12-28' }); ok(/loss of about 
 global.window = { WhatIf: W }; delete require.cache[require.resolve('./js/open-board.js')]; const OB = require('./js/open-board.js');
 ok(/What if\? Move the price and the day/.test(OB.card(Object.assign({ movePct: 1.4, near: 1, nearWhat: 'target', pos: 0.5, posEntry: 0.3, toTgt: 1.8, toStop: 3.6, atrStop: 1.6, atrTgt: 0.8, dayN: 2, lastDay: '2026-12-30', est: null, real: null, call: true }, cvx))), 'board card offers What if?');
 console.log('what if: ' + n + ' checks passed');
+{ const els = {}; const box = { innerHTML: '', querySelector: s => els[s] || (els[s] = { set textContent(v) { this.t = v; }, set innerHTML(v) { this.h = v; }, open: false }), querySelectorAll: () => [] };
+  W.mount(box, Object.assign({}, cvx, { side: 'put', stop: 211.32, target: 200 }), { PP });
+  assert(/<span>Target \$200\.00<\/span><span>Stop \$211\.32<\/span>/.test(box.innerHTML), 'put slider: target on the low (left) end, stop on the right'); console.log('what if: put ticks ok'); }

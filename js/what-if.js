@@ -98,7 +98,7 @@
     var at = { px: Math.min(rg.hi, Math.max(rg.lo, x.px)), day: days[di], volPts: 0 };
     box.innerHTML = '<p class="wf-intro">Move the price and the day to see what the ' + esc(x.sym) + ' ' + esc(x.side) + ' would be worth. These are estimates for practice.</p>'
       + '<label class="wf-row"><span>Price <b class="wf-pv"></b> <i class="wf-mv"></i></span><input type="range" class="wf-px" min="' + rg.lo + '" max="' + rg.hi + '" step="' + rg.step + '" value="' + at.px + '" aria-label="' + esc(x.sym) + ' price"></label>'
-      + '<div class="wf-ticks"><span>Stop ' + m(x.stop) + '</span><span>Target ' + m(x.target) + '</span></div>'
+      + '<div class="wf-ticks">' + (x.side === 'call' ? '<span>Stop ' + m(x.stop) + '</span><span>Target ' + m(x.target) + '</span>' : '<span>Target ' + m(x.target) + '</span><span>Stop ' + m(x.stop) + '</span>') + '</div>'
       + '<label class="wf-row"><span>Day <b class="wf-dv"></b></span><input type="range" class="wf-day" min="0" max="' + (days.length - 1) + '" step="1" value="' + di + '" aria-label="Day of the play"></label>'
       + '<div class="wf-ticks"><span>Day 1</span><span>Day 5</span></div>'
       + '<div class="wf-res" aria-live="polite"></div>'
