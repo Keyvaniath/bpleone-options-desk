@@ -79,7 +79,7 @@
     var N = M.next;
     var h = '<div class="yp-next"><div class="yp-k">Your next step</div><p>' + esc(N.text) + '</p><a class="yp-go" href="' + esc(N.href) + '">' + esc(N.go) + ' \u203a</a>'
       + (N.also ? ' <a class="yp-go yp-go2" href="' + esc(N.also.href) + '">' + esc(N.also.go) + ' \u203a</a>' : '') + '</div>'
-      + '<p class="yp-sum"><b>' + M.doneCount + ' of ' + M.stages.length + '</b> stages done' + (M.started ? '' : '. Nothing done in this browser yet, so you start at stage 1') + '. Progress comes from what you have done on this device; nothing is sent anywhere.</p>'
+      + '<p class="yp-sum"><b>' + M.doneCount + ' of ' + M.stages.length + '</b> stages done' + (M.started ? '' : '. Nothing done in this browser yet, so you start at stage 1') + '. Progress comes from what you have done on this device and is never sent anywhere.</p>'
       + '<ol class="yp-list">' + M.stages.map(function (s, i) {
         var state = s.ok ? 'done' : s.key === M.current ? 'now' : 'later';
         return '<li class="yp-stage ' + state + '"><div class="yp-top"><span class="yp-n">' + (s.ok ? '\u2713' : i + 1) + '</span><div><div class="yp-name">' + esc(s.name) + '</div>'
