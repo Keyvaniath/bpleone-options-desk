@@ -118,7 +118,7 @@
       + row('Stop / target', m(x.stop) + ' / ' + m(x.target) + (x.atr ? ' (ATR ' + m(x.atr) + ')' : ''))
       + row('Contract', '$' + x.strike + ' ' + x.side + ', ' + x.T0d + ' days to expiry at entry, about ' + x.T1d + ' days at exit')
       + row('Volatility', (x.iv0 * 100).toFixed(1) + '% at entry' + (x.src === 'pick' ? ', ' + (x.iv1 * 100).toFixed(1) + '% at exit (from VIX)' : ', held fixed in this estimate'))
-      + row('Delta at entry', x.delta0 != null ? x.delta0.toFixed(2) : '\u2014')
+      + row('Delta at entry', x.delta0 != null ? (x.delta0 < 0 ? '\u2212' : '') + Math.abs(x.delta0).toFixed(2) : '\u2014')
       + row('Option', m(x.optIn) + ' \u2192 ' + m(x.optOut) + ', ' + pct(x.optPct) + ' after ' + Math.round(x.cost * 100) + '% cost')
       + '</tbody></table><p class="pl-sub">Black-Scholes estimates, not fills. The four parts are reprices in order (price, then time, then volatility), so they add up to the result give or take rounding.</p></details>'
       + '</article>';
