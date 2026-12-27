@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en" class="coach">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Options practice game on a real past month, name hidden | bpleone</title>
+<meta name="description" content="Buy calls and puts one day at a time on a real past chart with pretend money, then see the name and how you did against holding the stock.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="bpleone / trade">
+<meta property="og:title" content="Options practice game on a real past month, name hidden | bpleone">
+<meta property="og:description" content="Buy calls and puts one day at a time on a real past chart with pretend money, then see the name and how you did against holding the stock.">
+<meta property="og:url" content="https://options.bpleone.com/month-replay.html">
+<meta property="og:image" content="https://options.bpleone.com/assets/share/month-replay.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Options practice game on a real past month, name hidden | bpleone">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Options practice game on a real past month, name hidden | bpleone">
+<meta name="twitter:description" content="Buy calls and puts one day at a time on a real past chart with pretend money, then see the name and how you did against holding the stock.">
+<meta name="twitter:image" content="https://options.bpleone.com/assets/share/month-replay.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/style.css?v=v249">
+<link rel="stylesheet" href="css/coach.css?v=10">
+<link rel="stylesheet" href="css/tracker.css?v=v249">
+<link rel="stylesheet" href="css/replay.css?v=2">
+<link rel="stylesheet" href="css/share.css?v=1">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
+<link rel="canonical" href="https://options.bpleone.com/month-replay.html">
+</head>
+<body>
+<div id="site-nav"></div>
+<!-- Replay a month (12/27): js/replay.js. Loads data/replay/index.json, then one day file at a time (each names the
+     next), so days not yet played are never in the page. Results are kept in this browser only (replay_v1).
+     ?day (12/27): Replay of the day, js/replay-daily.js. Everyone gets the same month that day (from the Eastern date);
+     its name and dates open tomorrow. ?day=N plays an older daily, whose answer is already open, without counting it.
+     Streak and daily results: replay_daily_v1, this browser only. -->
+<div class="container" id="main-content">
+  <div class="page-header"><div>
+    <div class="page-title" id="rpTitle">⏪ Replay a month</div>
+    <div class="page-subtitle" id="rpSub">A real past month, name and dates hidden · pretend money · <span id="mine"></span></div>
+  </div></div>
+  <div class="rp-modes" role="navigation" aria-label="Replay modes"><a id="mDaily" href="month-replay.html?day">Replay of the day</a><a id="mFree" href="month-replay.html">Any month</a></div>
+  <div class="tk-new mb-16">Practice only. Each day you act at the close: buy a call, buy a put, sell what you hold, or wait for the next day. Option prices are estimates, and one replay proves nothing. <a href="practice.html">Back to Practice</a></div>
+  <div id="rpTop"></div>
+  <div class="card mb-16" id="rp"><p class="rp-sub">Loading a past month…</p></div>
+</div>
+<div id="site-footer"></div>
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/replay.js?v=3"></script>
+<script src="js/replay-daily.js?v=2"></script>
+<script src="js/share.js?v=2"></script>
+<script>
+buildNav('practice');
+(async () => {
+  const el = document.getElementById('rp'), topEl = document.getElementById('rpTop'), D = ReplayDaily;
+  const get = async u => { try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+  const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dt = d => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } };
+  const q = new URLSearchParams(location.search), today = D.dayNum(D.etDate());
+  let mode = 'free', N = null;
+  if (q.has('day')) { const n = parseInt(q.get('day'), 10); N = n >= 1 && n < today ? n : today; mode = N === today ? 'daily' : 'older'; }
+  document.getElementById(mode === 'free' ? 'mFree' : 'mDaily').classList.add('on');
+  const saved = Replay.load(), ds = D.load();
+  const showMine = () => {
+    if (mode === 'free') { const s = Replay.summary(saved); document.getElementById('mine').textContent = s.n ? s.n + ' played here, ' + s.beatHold + ' beat holding the stock' : 'kept in this browser only'; return; }
+    document.getElementById('rpTitle').textContent = '\u23ea Replay of the day #' + N;
+    document.title = 'Replay of the day #' + N + ' \u00b7 bpleone / trade';
+    document.getElementById('rpSub').textContent = mode === 'daily' ? 'The same hidden month for everyone today \u00b7 pretend money \u00b7 a new one at midnight Eastern (9 PM Pacific)' : 'From ' + dt(D.dateOf(N)) + ' \u00b7 its answer is already open, so it does not count toward a streak';
+  };
+  showMine();
+  const idx = await get('data/replay/index.json');
+  if (!idx || !idx.start || !idx.start.length) { el.innerHTML = '<p>The replays could not be loaded. Try again in a moment.</p>'; return; }
+
+  // Walk a month's chain to its reveal (for a past daily nobody here finished): one small file per day.
+  const reveal = async id => { let f = await get('data/replay/' + id + '.json'); for (let i = 0; f && i < 30; i++) { if (f.end) { const r = await get('data/replay/' + f.end + '.json'); return r && r.reveal; } if (!f.next) return null; f = await get('data/replay/' + f.next + '.json'); } return null; };
+  const answerOf = async (n, walk) => {
+    if (ds.answers[n]) return ds.answers[n];
+    const rec = ds.days[n]; let rv = null;
+    if (rec && rec.end) { const r = await get('data/replay/' + rec.end + '.json'); rv = r && r.reveal; }
+    else if (walk) rv = await reveal(D.pick(idx, n));
+    if (rv) { D.remember(ds, n, rv); D.save(ds); }
+    return ds.answers[n] || null;
+  };
+  const pct = x => (x >= 0 ? '+' : '\u2212') + Math.abs(x).toFixed(1) + '%';
+  // Streak, yesterday's answer and past daily results (daily mode only).
+  const drawTop = async () => {
+    if (mode !== 'daily') { topEl.innerHTML = ''; return; }
+    const st = D.streak(ds, today), y = today - 1;
+    let h = st.played ? '<p class="rp-streak"><b>Streak: ' + st.current + ' day' + (st.current === 1 ? '' : 's') + '</b> (best ' + st.best + ') \u00b7 ' + st.played + ' played \u00b7 ' + st.beatHold + ' beat holding the stock</p>' : '';
+    if (y >= 1) {
+      const a = await answerOf(y, false), mine = ds.days[y];
+      h += '<p class="rp-y" id="rpY">' + (a ? 'Yesterday\u2019s replay (#' + y + ') was <b>' + esc(a.name) + ' (' + esc(a.sym) + ')</b>, ' + esc(dt(a.from)) + ' to ' + esc(dt(a.to)) + '. Holding the stock: ' + pct(a.holdPct) + '.' + (mine ? ' You: <b class="' + (mine.pnl >= 0 ? 'g' : 'r') + '">' + D.usd(mine.pnl) + '</b> with ' + mine.trades + ' trade' + (mine.trades === 1 ? '' : 's') + '.' : '')
+        : 'Yesterday\u2019s replay (#' + y + ') is open now. <button class="rp-link" id="rpYBtn">See yesterday\u2019s answer</button>') + '</p>';
+    }
+    const rows = D.recent(ds, today, 10);
+    if (rows.length) h += '<details class="rp-d" id="rpPast"><summary>Your past daily results (this browser only)</summary><div class="rp-scroll"><table><thead><tr><th>#</th><th>Date</th><th>You</th><th>Holding</th><th>Trades</th><th>It was</th></tr></thead><tbody>'
+      + rows.map(r => '<tr><td>' + r.n + '</td><td>' + esc(dt(r.date)) + '</td><td class="' + (r.pnl >= 0 ? 'g' : 'r') + '">' + D.usd(r.pnl) + '</td><td>' + D.usd(r.hold) + '</td><td>' + r.trades + '</td><td>' + (r.n === today ? 'opens tomorrow' : r.answer ? esc(r.answer.sym) : '<span data-n="' + r.n + '">\u2026</span>') + '</td></tr>').join('') + '</tbody></table></div></details>';
+    topEl.innerHTML = h ? '<div class="card mb-16 rp-top">' + h + '</div>' : '';
+    const yb = document.getElementById('rpYBtn');
+    if (yb) yb.onclick = async () => { yb.disabled = true; yb.textContent = 'Opening\u2026'; const a = await answerOf(y, true); if (a) drawTop(); else yb.textContent = 'Could not open it; try again'; yb.disabled = false; };
+    const past = document.getElementById('rpPast');
+    if (past) past.ontoggle = async () => { if (!past.open) return; for (const s of past.querySelectorAll('span[data-n]')) { const a = await answerOf(+s.dataset.n, false); s.textContent = a ? a.sym : '\u2014'; } };
+  };
+
+  let id, g, busy = false, msg = '';
+  const keep = () => { if (mode === 'daily' && g && !g.done) { ds.live = { n: N, id, g }; D.save(ds); } };
+  const begin = async () => {
+    msg = '';
+    if (mode === 'daily' && ds.days[N]) {
+      if (ds.last && ds.last.n === N) { g = ds.last.g; draw(); return; }
+      const r = ds.days[N];
+      el.innerHTML = '<p class="rp-big">You finished today\u2019s replay: <b class="' + (r.pnl >= 0 ? 'g' : 'r') + '">' + D.usd(r.pnl) + '</b> with options, against ' + D.usd(r.hold) + ' for holding the stock. The name and dates open tomorrow.</p>' + shareBox() + '<div class="rp-acts"><a class="rp-btn" href="month-replay.html">Play any month</a><a class="rp-btn" href="replay-review.html">What your replays say</a></div>';
+      wireShare(); return;
+    }
+    if (mode === 'daily' && ds.live && ds.live.n === N && ds.live.g) { id = ds.live.id; g = ds.live.g; draw(); return; }
+    if (mode === 'free') { const skip = D.pick(idx, today); id = Replay.pickStart({ start: idx.start.filter(s => s !== skip) }, saved); }
+    else id = D.pick(idx, N);
+    const f = await get('data/replay/' + id + '.json');
+    if (!f || !f.day) { el.innerHTML = '<p>This replay could not be loaded. <button id="again">Try again</button></p>'; document.getElementById('again').onclick = begin; return; }
+    g = Replay.start(f); keep(); draw();
+  };
+  const shareBox = () => '<div class="rp-share"><div><b>Share your result.</b> The image and link show your result, what holding the stock did and your number of trades. No name, dates or chart, so friends can play the same month and compare.</div>' + Share.button('Share your Replay of the day result') + '</div>';
+  const wireShare = () => { const b = el.querySelector('.sh-open'); if (b) b.onclick = () => Share.open(D.shareSpec(N, ds.days[N], Share.SITE)); };
+  const draw = () => {
+    if (g.done) {
+      if (mode === 'daily') {
+        el.innerHTML = Replay.chart(g) + Replay.end(g, { hide: true }).replace('<div class="rp-lesson">', shareBox() + '<div class="rp-lesson">') + '<div class="rp-acts"><a class="rp-btn" href="month-replay.html">Play any month</a><a class="rp-btn" href="replay-review.html">What your replays say</a></div>';
+        wireShare(); drawTop(); return;
+      }
+      el.innerHTML = Replay.chart(g) + Replay.end(g) + (mode === 'older' ? '<p class="rp-sub">This was Replay of the day #' + N + ' from ' + esc(dt(D.dateOf(N))) + '. It does not count toward a streak.</p><div class="rp-acts"><a class="rp-btn next" href="month-replay.html?day">Play today\u2019s replay</a><a class="rp-btn" href="month-replay.html">Play any month</a><a class="rp-btn" href="replay-review.html">What your replays say</a></div>' : '<div class="rp-acts"><button class="next" id="again">Play another month</button><a class="rp-btn" href="replay-review.html">What your replays say</a></div>');
+      const ag = document.getElementById('again'); if (ag) ag.onclick = () => { begin(); window.scrollTo(0, 0); };
+      return;
+    }
+    keep();
+    const last = Replay.today(g).n === g.of, wk = +(document.getElementById('wk') || {}).value || 1, qty = +(document.getElementById('qty') || {}).value || 1;
+    const cc = Replay.cost(g, 'call', wk), cp = Replay.cost(g, 'put', wk);
+    el.innerHTML = Replay.chart(g) + Replay.status(g)
+      + '<div class="rp-acts">'
+      + (g.pos ? '<button id="sell">Sell what I hold</button>' : '<button class="call" id="bc">Buy call</button><button class="put" id="bp">Buy put</button>')
+      + '<button class="next" id="nx">' + (last ? (mode === 'daily' ? 'Finish' : 'Finish and reveal') : 'Next day \u203a') + '</button></div>'
+      + (g.pos ? '' : '<div class="rp-acts"><label>Contracts <select id="qty">' + [1, 2, 3, 5].map(n => '<option' + (n === qty ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label><label>Expiry <select id="wk"><option value="1"' + (wk === 1 ? ' selected' : '') + '>about a week</option><option value="2"' + (wk === 2 ? ' selected' : '') + '>about two weeks</option></select></label></div>'
+        + '<p class="rp-cost">At today\u2019s close: a $' + cc.K + ' call costs about $' + (cc.per * 100).toFixed(0) + ' a contract; a $' + cp.K + ' put about $' + (cp.per * 100).toFixed(0) + '. Volatility used: ' + Math.round(Replay.today(g).iv * 100) + '%.</p>')
+      + '<p class="rp-msg">' + (msg || '') + '</p>';
+    const on = (i, f) => { const b = document.getElementById(i); if (b) b.onclick = f; };
+    ['qty', 'wk'].forEach(i => { const s = document.getElementById(i); if (s) s.onchange = draw; });
+    on('bc', () => { msg = Replay.buy(g, 'call', +document.getElementById('qty').value, +document.getElementById('wk').value) || ''; draw(); });
+    on('bp', () => { msg = Replay.buy(g, 'put', +document.getElementById('qty').value, +document.getElementById('wk').value) || ''; draw(); });
+    on('sell', () => { msg = Replay.sell(g) || ''; draw(); });
+    on('nx', async () => {
+      if (busy) return; busy = true; msg = '';
+      if (last || !g.next) {
+        if (mode === 'daily') { Replay.finish(g, null); D.record(ds, N, g, Replay.detail(g)); D.save(ds); }
+        else {
+          const rv = g.end ? await get('data/replay/' + g.end + '.json') : null;
+          Replay.finish(g, rv && rv.reveal);
+          Replay.record(saved, id, g); Replay.save(saved);
+          if (mode === 'free') showMine(); else { D.remember(ds, N, rv && rv.reveal); D.save(ds); }
+        }
+      } else {
+        const f = await get('data/replay/' + g.next + '.json');
+        const before = g.trades.length;
+        if (f && f.day) { Replay.advance(g, f); if (g.trades.length > before && g.trades[g.trades.length - 1].why === 'expired') msg = '<span style="color:#5f6587">Your option expired at this close and was settled at what it was worth: ' + (g.trades[g.trades.length - 1].pnl >= 0 ? '+$' : '\u2212$') + Math.abs(Math.round(g.trades[g.trades.length - 1].pnl)) + '.</span>'; } else msg = 'The next day could not be loaded. Try again.';
+      }
+      busy = false; draw();
+    });
+  };
+  drawTop();
+  begin();
+})();
+</script>
+<script src="js/analytics.js?v=v249" defer></script>
+</body>
+</html>
