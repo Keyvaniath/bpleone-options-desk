@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en" class="coach">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Visitors (owner page) · bpleone / trade</title>
+<link rel="stylesheet" href="css/style.css?v=v249">
+<link rel="stylesheet" href="css/coach.css?v=10">
+<link rel="stylesheet" href="css/tracker.css?v=v249">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#f3f5ff">
+<style>
+.vz-status { padding: 12px 14px; border-radius: 10px; font-weight: 600; margin-bottom: 16px; background: #eef1ff; }
+.vz-status.ok { background: #e7f6ec; color: #17603a; }
+.vz-status.no { background: #fff4e5; color: #8a4b00; }
+.vz-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.vz-big > div { background: #fff; border: 1px solid #e3e6f3; border-radius: 12px; padding: 14px; min-width: 0; }
+.vz-big b { display: block; font-size: 26px; line-height: 1.1; }
+.vz-big span { font-size: 13px; color: #5b6075; }
+.vz-row { display: grid; grid-template-columns: minmax(0, 1fr) 56px; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eef0f7; font-size: 14px; }
+.vz-row:last-child { border-bottom: 0; }
+.vz-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-bar { height: 7px; border-radius: 4px; background: #e8ebfa; margin-top: 4px; overflow: hidden; }
+.vz-bar i { display: block; height: 100%; background: #5b5bd6; }
+.vz-ct { text-align: right; font-weight: 700; }
+.vz-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 700px) { .vz-two { grid-template-columns: 1fr; } .vz-big b { font-size: 21px; } }
+.vz-note { font-size: 13px; color: #5b6075; line-height: 1.5; }
+</style>
+</head>
+<body>
+<!-- Owner page: not linked from the site, not in the sitemap, marked noindex, and it does not count itself.
+     It reads only the aggregate counts the worker already serves publicly at /track/stats. -->
+<div class="container" id="main-content">
+  <div class="page-header"><div>
+    <div class="page-title">Visitors</div>
+    <div class="page-subtitle">Anonymous visit counts for this site. Only for you: not linked anywhere and hidden from search.</div>
+  </div></div>
+
+  <div id="vzStatus" class="vz-status">Checking the counting server…</div>
+
+  <div class="vz-big">
+    <div><b id="vzUniq">–</b><span>people seen</span></div>
+    <div><b id="vzPv">–</b><span>page views (estimate)</span></div>
+    <div><b id="vzToday">–</b><span>counts today (estimate)</span></div>
+  </div>
+
+  <div class="card mb-16"><div class="card-title">Last 14 days (page views plus clicks to other sites)</div><div class="tk-body" id="vzDays"></div></div>
+  <div class="vz-two">
+    <div class="card mb-16"><div class="card-title">Most-visited pages</div><div class="tk-body" id="vzPages"></div></div>
+    <div class="card mb-16"><div class="card-title">Where visitors came from</div><div class="tk-body" id="vzRefs"></div></div>
+  </div>
+
+  <div class="card mb-16"><div class="card-title">How to read this</div><div class="tk-body vz-note">
+    <p>Each page sends one anonymous count: the page, the site that linked to it and a random number kept in the visitor's browser. No cookies, names or emails.</p>
+    <p>To save the server's free write allowance, it keeps 1 page view in 5 and counts it as 5. So with only a few visitors the numbers are rough, and "people seen" runs low, because a person is only seen when one of their views is kept.</p>
+    <p id="vzSince"></p>
+    <p><button type="button" id="vzMe" class="btn btn-sm"></button> <span id="vzMeNote"></span></p>
+  </div></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var WORKER = 'https://bpleone-brain-worker.brandonpleone.workers.dev';
+  var $ = function (id) { return document.getElementById(id); };
+  // /track accepts writes from anyone, so every stored string is untrusted: escape before showing it.
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function n(x) { return (+x || 0).toLocaleString('en-US'); }
+  function ago(ts) {
+    var m = Math.round((Date.now() - ts) / 60000);
+    if (m < 2) return 'just now'; if (m < 90) return m + ' minutes ago';
+    var h = Math.round(m / 60); if (h < 36) return h + ' hours ago';
+    return Math.round(h / 24) + ' days ago';
+  }
+  function rows(el, obj, limit, label) {
+    var e = Object.keys(obj || {}).map(function (k) { return [k, +obj[k] || 0]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, limit);
+    if (!e.length) { el.innerHTML = '<p class="vz-note">Nothing yet.</p>'; return; }
+    var max = e[0][1] || 1;
+    el.innerHTML = e.map(function (r) {
+      return '<div class="vz-row"><div><div class="vz-nm">' + (label ? label(r[0]) : esc(r[0])) + '</div><div class="vz-bar"><i style="width:' + Math.max(3, r[1] / max * 100) + '%"></i></div></div><div class="vz-ct">' + n(r[1]) + '</div></div>';
+    }).join('');
+  }
+  function days(obj) {
+    var out = {}, d = new Date();
+    for (var i = 13; i >= 0; i--) { var x = new Date(d.getTime() - i * 864e5).toISOString().slice(0, 10); out[x] = (obj && obj[x]) || 0; }
+    var keys = Object.keys(out), max = Math.max.apply(null, keys.map(function (k) { return out[k]; })) || 1;
+    $('vzDays').innerHTML = keys.reverse().map(function (k) {
+      var lbl = new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+      return '<div class="vz-row"><div><div class="vz-nm">' + lbl + '</div><div class="vz-bar"><i style="width:' + (out[k] ? Math.max(3, out[k] / max * 100) : 0) + '%"></i></div></div><div class="vz-ct">' + n(out[k]) + '</div></div>';
+    }).join('');
+  }
+  function me() {
+    var off = false; try { off = localStorage.getItem('bpleone_no_track') === '1'; } catch (e) {}
+    $('vzMe').textContent = off ? 'Count my visits again' : "Don't count my visits on this device";
+    $('vzMeNote').textContent = off ? 'Your own visits on this device are not counted.' : 'Your own visits on this device are being counted.';
+  }
+  $('vzMe').addEventListener('click', function () {
+    try { if (localStorage.getItem('bpleone_no_track') === '1') localStorage.removeItem('bpleone_no_track'); else localStorage.setItem('bpleone_no_track', '1'); } catch (e) {}
+    me();
+  });
+  me();
+
+  fetch(WORKER + '/track/stats', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+    var st = $('vzStatus');
+    if (!d || d.empty || !d.total) {
+      st.className = 'vz-status no';
+      st.textContent = 'The counting server answered, but it has no counts yet. Either nobody has visited since counting started, or counts are not arriving.';
+    } else if (d.updatedAt) {
+      var fresh = Date.now() - d.updatedAt < 3 * 864e5;
+      st.className = 'vz-status ' + (fresh ? 'ok' : 'no');
+      st.textContent = (fresh ? 'Counts are arriving. ' : 'No new counts lately. ') + 'The last one came in ' + ago(d.updatedAt) + '.';
+    } else {
+      st.className = 'vz-status ok'; st.textContent = 'Counts are arriving.';
+    }
+    $('vzUniq').textContent = n(d.unique);
+    $('vzPv').textContent = n(d.pageviews);
+    var today = new Date().toISOString().slice(0, 10);
+    $('vzToday').textContent = n(d.days && d.days[today]);
+    days(d.days);
+    rows($('vzPages'), d.pages, 12, function (k) { return esc(k === '/' ? 'Today (home)' : k.replace(/^\//, '').replace(/\.html$/, '')); });
+    rows($('vzRefs'), d.refs, 8, function (k) { return k ? esc(k) : 'typed in or bookmarked'; });
+    if (d.since) $('vzSince').textContent = 'Counting since ' + new Date(d.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + '.';
+  }).catch(function () {
+    var st = $('vzStatus'); st.className = 'vz-status no';
+    st.textContent = 'Could not reach the counting server from here, so there is nothing to show. If it is down, visits are not being recorded.';
+  });
+})();
+</script>
+</body>
+</html>

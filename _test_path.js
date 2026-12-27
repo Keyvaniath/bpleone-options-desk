@@ -36,7 +36,7 @@ ok(M.current === null && M.doneCount === 7 && /finished the path/.test(M.next.te
 ok(P.model({ seen: { wf: '2026-12-27' } }).started, 'What if? use counts as started');
 const el = { innerHTML: '' }; P.render(el, P.model({ done: { 1: 1 } })); const h = el.innerHTML;
 ok(/Your next step/.test(h) && /You are here/.test(h) && /After this you can/.test(h) && /How options work/.test(h) && /Read a Play lesson/.test(h) && /Try What if\?/.test(h), 'page parts');
-ok(/does not mean the rules make money/.test(h) && /no proven edge/.test(h) && /paper practice only/.test(h) && /nothing is sent anywhere/.test(h), 'plain warnings and privacy');
+ok(/does not mean the rules make money/.test(h) && /no proven edge/.test(h) && /paper practice only/.test(h) && /never sent anywhere/.test(h), 'plain warnings and privacy');
 const hrefs = [...h.matchAll(/href="([a-z-]+\.html)/g)].map(m => m[1]); ok(hrefs.every(f => fs.existsSync(f)), 'every link points to a page in the repo');
 ok(/'path\.html', 'Your path'/.test(fs.readFileSync('js/app.js', 'utf8')), 'Your path tab under Learn');
 console.log('your path: ' + n + ' checks passed');
