@@ -403,6 +403,8 @@ function buildCoachNav(activePage) {
     + '<a href="index.html" class="coach-brand"><span class="coach-logo">📈</span>bpleone trade</a>'
     + '<div class="coach-links">' + links.map(([k, u, t]) => '<a href="' + u + '" class="' + (k === activePage ? 'on' : '') + '">' + t + '</a>').join('') + '</div>'
     + '</div></nav>' + coachSubNav(activePage);
+  // Phone: when the section's tabs don't fit, bring the current one into view.
+  try { const on = slot && slot.querySelector('.coach-sub a.on'); if (on) { const sc = on.parentNode; if (sc.scrollWidth > sc.clientWidth) sc.scrollLeft = Math.max(0, on.offsetLeft - sc.offsetLeft - (sc.clientWidth - on.offsetWidth) / 2); } } catch (e) {}
   try {
     if (!document.getElementById('main-content')) {
       const main = document.querySelector('main, .container');

@@ -103,11 +103,10 @@
     if (M.qqq) mk += (mk ? ' and QQQ ' : 'QQQ ') + (M.qqq.pct >= 0 ? 'rose ' : 'fell ') + Math.abs(M.qqq.pct).toFixed(1) + '%';
     var best = M.moves[0], worst = M.moves[M.moves.length - 1];
     s.push({ k: 'The market', t: (mk ? mk + ' over the week. ' : '') + M.up + ' of ' + M.moves.length + ' names finished the week higher' + (best && worst ? '; the biggest gain was ' + best.sym + ' (' + pct(best.pct) + ') and the biggest drop ' + worst.sym + ' (' + pct(worst.pct) + ').' : '.') });
-    s.push({ k: 'Paper plays', t: M.closed.length ? M.closed.length + ' closed this week, ' + usd(M.closedUsd) + ' on paper in all: ' + M.closed.map(function (x) { return x.sym + ' ' + x.side + ' ' + usd(x.usd); }).join(', ') + '.' + (M.opened.length ? ' ' + M.opened.length + ' new plays started.' : '')
+    s.push({ k: 'Paper plays', t: M.closed.length ? M.closed.length + ' closed this week, ' + usd(M.closedUsd) + ' on paper in all: ' + M.closed.map(function (x) { return x.sym + ' ' + x.side + ' ' + usd(x.usd); }).join(', ') + '.' + (M.opened.length ? ' ' + M.opened.length + ' new plays started' + (M.stillOpen.length ? ', and ' + M.stillOpen.length + ' are still running.' : '.') : '')
       : 'None closed this week.' + (M.opened.length ? ' ' + M.opened.length + ' new plays started (' + M.opened.join(', ') + ')' + (M.stillOpen.length ? '; ' + M.stillOpen.length + ' are still running.' : '.') : '') });
-    var pk = M.picks.filter(function (p) { return p.status === 'done' && inWeek(W, p.exitDay); });
-    s.push({ k: 'Daily SPY and QQQ picks', t: (M.picks.length ? M.picks.map(function (p) { return p.sym + ' ' + p.side + (p.status === 'done' ? ' ' + (p.optPct >= 0 ? 'won ' : 'lost ') + Math.abs(p.optPct).toFixed(0) + '% (' + usd(p.usd) + ')' : ' still open'); }).join('; ') + '.' : 'No pick this week.')
-      + (M.pickTotal ? ' All time: ' + M.pickTotal.wins + ' won, ' + M.pickTotal.losses + ' lost, ' + usd(M.pickTotal.usd) + '. That is far too few to judge: the record waits for 30.' : '') + (pk.length ? '' : '') });
+    s.push({ k: 'Daily SPY and QQQ picks', t: (M.picks.length ? M.picks.map(function (p) { return p.sym + ' ' + p.side + (p.status === 'done' && inWeek(W, p.exitDay) ? ' ' + (p.optPct >= 0 ? 'won ' : 'lost ') + Math.abs(p.optPct).toFixed(0) + '% (' + usd(p.usd) + ')' : p.exitDay && p.exitDay > W.last ? ' signal on ' + day(p.day) + ', played out the week after' : ' still open'); }).join('; ') + '.' : 'No pick this week.')
+      + (M.pickTotal ? ' All time: ' + M.pickTotal.wins + ' won, ' + M.pickTotal.losses + ' lost, ' + usd(M.pickTotal.usd) + '. That is far too few to judge: the record waits for 30.' : '') });
     if (M.em.n) {
       var more = M.em.names.filter(function (x) { return x.used > 1; }).slice(0, 3), less = M.em.names.slice().reverse().filter(function (x) { return x.used < 1; }).slice(0, 3);
       s.push({ k: 'Moves vs what options priced', t: M.em.inside + ' of ' + M.em.n + ' daily moves (' + Math.round(M.em.inside / M.em.n * 100) + '%) stayed inside the range the options priced. '
@@ -133,14 +132,14 @@
     opts = opts || {};
     var W = M.week;
     var nav = '<div class="wr-nav"><a href="#' + M.prevMon + '" data-w="' + M.prevMon + '">\u2039 Week before</a>' + (M.hasNext ? '<a href="#' + M.nextMon + '" data-w="' + M.nextMon + '">Week after \u203a</a>' : '') + '</div>';
-    el.innerHTML = '<div class="wr-head"><div><div class="wr-week">Week of ' + esc(weekLabel(W)) + '</div><div class="wr-sub">Written from the ' + esc(day(W.last)) + ' close. About 15 minutes delayed data.</div></div>'
+    el.innerHTML = '<div class="wr-head"><div><div class="wr-week">Week of ' + esc(weekLabel(W)) + '</div><div class="wr-sub">Written from the ' + esc(day(W.last)) + ' close.</div></div>'
       + (typeof window !== 'undefined' && window.Share ? window.Share.button('Share this week') : '') + '</div>'
       + (W.days.length ? '' : '<p class="wr-note">The market was closed all of this week.</p>')
       + (M.recordStart && W.last < M.recordStart ? '<p class="wr-note">The paper record and the priced-move grading started on ' + esc(day(M.recordStart)) + ', so this week shows only what the market did.</p>' : '')
       + '<dl class="wr-story">' + plain(M).map(function (x) { return '<dt>' + esc(x.k) + '</dt><dd>' + esc(x.t) + '</dd>'; }).join('') + '</dl>'
       + '<p class="wr-lesson"><b>Lesson of the week:</b> ' + esc(M.lesson) + '</p>'
       + tables(M) + nav
-      + '<p class="wr-foot">Paper practice only. The plays and picks come from rules that lost money in their back-tests; one week shows what happened, not what comes next. Not advice; this site never places a trade.</p>';
+      + '<p class="wr-foot">Paper practice only. The plays and picks come from rules with no proven edge; one week shows what happened, not what comes next. Not advice; this site never places a trade.</p>';
     var sb = el.querySelector && el.querySelector('.sh-open'); if (sb && window.Share) sb.onclick = function () { window.Share.open(shareSpec(M)); };
     if (opts.onWeek && el.querySelectorAll) Array.prototype.forEach.call(el.querySelectorAll('.wr-nav a'), function (a) { a.onclick = function (e) { e.preventDefault(); opts.onWeek(a.getAttribute('data-w')); }; });
   }
