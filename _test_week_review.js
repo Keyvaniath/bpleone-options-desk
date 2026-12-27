@@ -40,4 +40,6 @@ ok(!/Week after/.test(h) && /Week before/.test(h), 'latest week links back only'
 ok(/Paper practice only/.test(h) && /Not advice/.test(h) && /never places a trade/.test(h), 'practice wording');
 ok(/Every name/.test(h) && /Paper plays closed \(2\)/.test(h) && /Moves vs priced, by name/.test(h), 'full tables underneath');
 const S = W.shareSpec(M); ok(S.url === 'https://options.bpleone.com/week.html#2026-12-21' && /not advice/.test(S.text) && S.bars.every(b => b.d !== '2026-12-25'), 'share card: week link, no holiday bar');
+const P2 = W.plain(O).map(x => x.t).join('\n'); ok(/signal on Fri, Dec 18, played out the week after/.test(P2), 'a Friday signal is told as playing out the next week');
+ok(/still running/.test(W.plain(M)[1].t), 'still-running count');
 console.log('week review: ' + n + ' checks passed');
