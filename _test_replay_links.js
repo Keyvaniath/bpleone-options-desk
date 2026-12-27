@@ -3,7 +3,7 @@ const assert = require('assert'); const fs = require('fs');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 const P = require('./js/path.js'), T = require('./js/first-tour.js');
 const app = fs.readFileSync('js/app.js', 'utf8');
-ok(/'practice': \[\['practice\.html', 'Paper trades'\], \['month-replay\.html', 'Replay a month'\]\]/.test(app), 'Practice has two tabs: Paper trades and Replay a month');
+ok(/'practice': \[\['practice\.html', 'Paper trades'\], \['month-replay\.html', 'Replay a month'\], \['replay-review\.html', 'Your habits'\]\]/.test(app), 'Practice tabs: Paper trades, Replay a month, Your habits');
 ok(/first-tour\.js\?v=2/.test(app), 'tour script version bumped');
 const st = P.STAGES.find(s => s.key === 'practice');
 ok(st.also && st.also.href === 'month-replay.html?day', 'practice stage links Replay of the day');

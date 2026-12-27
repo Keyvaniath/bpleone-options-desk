@@ -34,8 +34,8 @@
       return t ? (t.side === 'call' ? 'c' : 'p') : '-';
     }).join('');
   }
-  function record(saved, n, g) {
-    saved.days[n] = { pnl: g.result.pnl, hold: g.result.hold, holdPct: g.result.holdPct, trades: g.result.trades, lesson: g.lesson.key, strip: strip(g), end: g.end || null };
+  function record(saved, n, g, tr) {   // tr: Replay.detail(g), each trade in a few numbers (What your replays say)
+    saved.days[n] = { pnl: g.result.pnl, hold: g.result.hold, holdPct: g.result.holdPct, trades: g.result.trades, lesson: g.lesson.key, strip: strip(g), end: g.end || null, tr: tr || [] };
     saved.live = null; saved.last = { n: n, g: g };
     return saved;
   }
