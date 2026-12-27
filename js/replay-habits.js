@@ -26,6 +26,7 @@
   }
   function sum(a, f) { return a.reduce(function (s, x) { return s + f(x); }, 0); }
   function avg(a, f) { return a.length ? sum(a, f) / a.length : null; }
+  function sg(x) { return (x > 0 ? '+' : '') + usd(x); }   // a result, with its sign
   function usd(x) { return (x < 0 ? '\u2212$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US'); }
   function plural(n, w, ws) { return n + ' ' + (n === 1 ? w : (ws || w + 's')); }
 
@@ -67,7 +68,7 @@
     if (busy.length >= MIN_GROUP && calm.length >= MIN_GROUP) {
       var gap = avg(calm, function (r) { return r.pnl; }) - avg(busy, function (r) { return r.pnl; });
       if (gap > 0) H.push({ key: 'often', title: 'Trading too often', cost: gap * busy.length, n: busy.length, of: judged.length,
-        text: 'Your ' + plural(busy.length, 'replay') + ' with 4 or more trades ended ' + usd(avg(busy, function (r) { return r.pnl; })) + ' on average; your ' + plural(calm.length, 'replay') + ' with 1 or 2 trades ended ' + usd(avg(calm, function (r) { return r.pnl; })) + '. Every option trade pays for time, so each one needs a reason.',
+        text: 'Your ' + plural(busy.length, 'replay') + ' with 4 or more trades ended' + sg(avg(busy, function (r) { return r.pnl; })) + ' on average; your ' + plural(calm.length, 'replay') + ' with 1 or 2 trades ended' + sg(avg(calm, function (r) { return r.pnl; })) + '. Every option trade pays for time, so each one needs a reason.',
         href: 'learn.html#l7', link: 'Lesson 7: putting it together' });
     }
     // 4. buying against the trend (calls under the 20-day average, puts above it)
@@ -76,7 +77,7 @@
       var d4 = avg(wt, function (t) { return t.pnl; }) - avg(ag, function (t) { return t.pnl; });
       var agc = ag.filter(function (t) { return t.s === 'c'; }).length;
       if (d4 > 0) H.push({ key: 'trend', title: agc >= ag.length - agc ? 'Buying calls in downtrends' : 'Buying against the trend', cost: d4 * ag.length, n: ag.length, of: T.length,
-        text: ag.length + ' of your ' + plural(T.length, 'trade') + ' went against the 20-day average (' + plural(agc, 'call') + ' with the stock below it, ' + plural(ag.length - agc, 'put') + ' with it above). They averaged ' + usd(avg(ag, function (t) { return t.pnl; })) + ' a trade, against ' + usd(avg(wt, function (t) { return t.pnl; })) + ' for your other trades.',
+        text: ag.length + ' of your ' + plural(T.length, 'trade') + ' went against the 20-day average (' + [agc ? plural(agc, 'call') + ' with the stock below it' : '', ag.length - agc ? plural(ag.length - agc, 'put') + ' with it above' : ''].filter(Boolean).join(', ') + '). They averaged' + sg(avg(ag, function (t) { return t.pnl; })) + ' a trade, against' + sg(avg(wt, function (t) { return t.pnl; })) + ' for your other trades.',
         href: 'learn.html#l2', link: 'Lesson 2: trend and moving averages' });
     }
     // 5. chasing a big day
@@ -84,7 +85,7 @@
     if (ch.length >= MIN_GROUP && nc.length >= MIN_GROUP) {
       var d5 = avg(nc, function (t) { return t.pnl; }) - avg(ch, function (t) { return t.pnl; });
       if (d5 > 0) H.push({ key: 'chase', title: 'Chasing a big day', cost: d5 * ch.length, n: ch.length, of: T.length,
-        text: ch.length + ' of your ' + plural(T.length, 'trade') + ' were bought right after a day that moved more than one daily swing the same way. They averaged ' + usd(avg(ch, function (t) { return t.pnl; })) + ' a trade, against ' + usd(avg(nc, function (t) { return t.pnl; })) + ' for the rest.',
+        text: ch.length + ' of your ' + plural(T.length, 'trade') + ' were bought right after a day that moved more than one daily swing the same way. They averaged' + sg(avg(ch, function (t) { return t.pnl; })) + ' a trade, against' + sg(avg(nc, function (t) { return t.pnl; })) + ' for the rest.',
         href: 'learn.html#l5', link: 'Lesson 5: how much it swings' });
     }
     // 6. time decay on trades that were right
