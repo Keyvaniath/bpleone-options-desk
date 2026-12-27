@@ -23,7 +23,7 @@
     var M = { sym: sym, name: row.name || sym, closeDay: row.day, close: row.close, chgPct: row.chgPct, headline: row.headline, tone: row.tone };
 
     var v = inp.vol;
-    M.move = v ? { pm: v.straddle, pct: v.movePct, lo: v.lo, hi: v.hi, exp: v.weekExp, quoteDay: v.day, strike: v.strike } : null;
+    M.move = v === undefined ? undefined : v ? { pm: v.straddle, pct: v.movePct, lo: v.lo, hi: v.hi, exp: v.weekExp, quoteDay: v.day, strike: v.strike } : null;
 
     var crush = inp.crush || {}, er = ((crush.rows) || []).filter(function (x) { return x.sym === sym && x.date; }).map(function (x) { return x.date; }).sort()[0] || null;
     M.earnings = { date: er, checked: crush.fetchedAt ? String(crush.fetchedAt).slice(0, 10) : null, windowDays: crush.windowDays || 14,
@@ -31,7 +31,7 @@
 
     // Cheap or pricey: 30-day implied volatility against the last 20 days of real moves (same cut-offs as Compare
     // and the volatility sheet), plus where IV30 sits in its own short history.
-    M.price = v && v.ivRv != null ? { word: v.ivRv >= 1.25 ? 'pricey' : v.ivRv <= 0.8 ? 'cheap' : 'fairly priced', iv30: v.iv30, rv20: v.rv20, ratio: v.ivRv, quoteDay: v.day } : null;
+    M.price = v === undefined ? undefined : v && v.ivRv != null ? { word: v.ivRv >= 1.25 ? 'pricey' : v.ivRv <= 0.8 ? 'cheap' : 'fairly priced', iv30: v.iv30, rv20: v.rv20, ratio: v.ivRv, quoteDay: v.day } : null;
     var hist = (inp.ivh && inp.ivh.names && inp.ivh.names[sym]) || [], seen = {}, pts = [];
     var PPm = inp.PP;
     hist.forEach(function (p) { if (p && p[0] && p[1] > 0 && !seen[p[0]] && !(PPm && PPm.isSession && !PPm.isSession(p[0]))) { seen[p[0]] = 1; pts.push({ d: p[0], iv: p[1] * 100 }); } });
@@ -66,14 +66,14 @@
     var L = [];
     if (M.move) L.push({ k: 'move', t: 'Expected move this week', s: 'Options price ' + M.sym + ' to move about \u00b1' + m(M.move.pm) + ' (\u00b1' + M.move.pct.toFixed(1) + '%) by ' + day(M.move.exp) + ', so roughly between ' + m(M.move.lo) + ' and ' + m(M.move.hi) + '.',
       d: 'From the at-the-money straddle in the ' + day(M.move.quoteDay) + ' quotes. The real move can be bigger or smaller.' });
-    else L.push({ k: 'move', t: 'Expected move this week', s: 'Not available right now: the option quotes for ' + M.sym + ' did not load.', d: '' });
+    else L.push({ k: 'move', t: 'Expected move this week', s: M.move === undefined ? 'Loading this week\u2019s option quotes for ' + M.sym + '\u2026' : 'Not available right now: the option quotes for ' + M.sym + ' did not load.', d: '' });
     var e = M.earnings;
     L.push({ k: 'earn', t: 'Next earnings', s: e.date ? M.sym + ' reports on ' + day(e.date) + '.' + (e.inWeek ? ' That is before this week\u2019s expiry, so the move above includes the report.' : '')
       : 'No report in the next ' + (e.windowDays === 14 ? 'two weeks' : e.windowDays + ' days') + '.', d: e.checked ? 'Earnings calendar checked ' + day(e.checked) + '.' : '' });
     if (M.price) L.push({ k: 'price', t: 'Cheap or pricey?', s: M.sym + '\u2019s options look ' + M.price.word + ' next to how much it has really moved: 30-day implied volatility is ' + M.price.iv30.toFixed(0) + '%, against ' + M.price.rv20.toFixed(0) + '% over the last 20 trading days.'
       + (M.hist ? ' Implied volatility is ' + M.hist.where + ' of its range since ' + day(M.hist.first) + ' (' + M.hist.lo.toFixed(0) + '% to ' + M.hist.hi.toFixed(0) + '%, ' + M.hist.n + ' days, a short history).' : ''),
       d: 'Quotes from ' + day(M.price.quoteDay) + '. Options that look ' + M.price.word + ' can stay that way; this describes, it does not predict.' });
-    else L.push({ k: 'price', t: 'Cheap or pricey?', s: 'Not available right now: the option quotes for ' + M.sym + ' did not load.', d: '' });
+    else L.push({ k: 'price', t: 'Cheap or pricey?', s: M.price === undefined ? 'Loading the option quotes\u2026' : 'Not available right now: the option quotes for ' + M.sym + ' did not load.', d: '' });
     var P = M.play, pl;
     if (P.open) pl = 'A paper ' + P.open.side + ' is open, in at ' + m(P.open.entry) + ' on ' + day(P.open.entryDay) + ', day ' + P.open.dayN + ' of 5. ' + M.sym + ' is ' + sgn(P.open.movePct) + '% in its favour (' + day(P.open.pxDay) + ' price ' + m(P.open.px) + ')'
       + (P.open.est ? ' and the option is about ' + usd(P.open.est.usd) + ' a contract on paper' : '') + '. Target ' + m(P.open.target) + ', stop ' + m(P.open.stop) + '.';

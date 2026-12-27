@@ -10,7 +10,7 @@ const U = 'http://localhost:8080/_sitetp/';
       return r.abort(); });
     const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e.message).slice(0, 160)));
     for (const s of ['aapl', 'nvda', 'spy']) {
-      await pg.goto(U + s + '-options.html', { waitUntil: 'networkidle' }); await pg.waitForTimeout(1500);
+      await pg.goto(U + s + '-options.html', { waitUntil: 'networkidle' }); await pg.waitForFunction(() => !/Loading/.test((document.querySelector(".tp-move")||{}).innerText||"Loading"), null, { timeout: 15000 }).catch(() => {}); await pg.waitForTimeout(800);
       try { await pg.getByText('Skip the tour').click({ timeout: 1500 }); } catch (e) {}
       const o = await pg.evaluate(() => ({ tbl: [...document.querySelectorAll('.tp-more')].map(c => { const t = c.querySelector('table'); return t ? Math.round(t.getBoundingClientRect().right - c.getBoundingClientRect().right) : 0; }).join(','), over: document.documentElement.scrollWidth - innerWidth, lines: [...document.querySelectorAll('.tp-line')].map(x => x.innerText.replace(/\s+/g, ' ').slice(0, 330)), detail: document.querySelectorAll('.tp-more tr').length, title: document.title }));
       console.log('PAGE ' + tag + ' ' + s + ' ' + JSON.stringify({ tbl: o.tbl, over: o.over, detail: o.detail, title: o.title }));
