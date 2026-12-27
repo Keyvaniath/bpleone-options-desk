@@ -57,9 +57,9 @@ let saved = R.load(mem); R.record(saved, idx.start[0], g); R.save(saved, mem); s
 ok(saved.played.length === 1 && R.summary(saved).n === 1, 'results kept in this browser');
 ok(R.pickStart(idx, saved, 0) !== idx.start[0], 'an unseen month comes next');
 // page: fetches only the index, the start file and the files each day names
-const page = fs.readFileSync('replay.html', 'utf8');
+const page = fs.readFileSync('month-replay.html', 'utf8');
 const fetches = [...page.matchAll(/get\('data\/replay\/' \+ ([a-z.]+)/g)].map(m => m[1]).sort().join();
 ok(fetches === 'g.end,g.next,id' && /data\/replay\/index\.json/.test(page) && !/data\/snap\/ta\//.test(page), 'page loads one day at a time, never the full history');
-ok(/buildNav\('practice'\)/.test(page) && /href="replay\.html"/.test(fs.readFileSync('practice.html', 'utf8')), 'page wiring and a card on Practice');
+ok(/buildNav\('practice'\)/.test(page) && /href="month-replay\.html"/.test(fs.readFileSync('practice.html', 'utf8')), 'page wiring and a card on Practice');
 ok(/proves nothing/.test(page) && /estimates/.test(page), 'page says estimates and proves nothing');
 console.log('replay: ' + n + ' checks passed');
