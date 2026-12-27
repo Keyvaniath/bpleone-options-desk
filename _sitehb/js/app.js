@@ -421,7 +421,7 @@ function buildCoachNav(activePage) {
 // board, the weekly recap and the scorecard). About sits in the footer beside Disclosures.
 const COACH_SUB = {
   'tracker': [['index.html', 'Today'], ['my-watchlist.html', 'My watchlist']],
-  'practice': [['practice.html', 'Paper trades'], ['month-replay.html', 'Replay a month']],   // 12/27: both replay modes live on month-replay.html
+  'practice': [['practice.html', 'Paper trades'], ['month-replay.html', 'Replay a month'], ['replay-review.html', 'Your habits']],   // 12/27: both replay modes live on month-replay.html
   'chart-screener': [['chart-screener.html', 'Chart screener'], ['vol-sheet.html', 'Volatility sheet'], ['compare.html', 'Compare']],
   'learn': [['learn.html', 'Lessons'], ['options-basics.html', 'Options basics'], ['drill.html', 'Daily drill'], ['path.html', 'Your path']],
   // 12/27: four tabs fit a 360-px phone. Play lessons lost its tab: it opens from Recap (whose tab it lights), the

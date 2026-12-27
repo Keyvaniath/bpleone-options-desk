@@ -49,7 +49,7 @@
     var parts = { price: Math.round((a - p0) * 100 * p.qty), time: Math.round((b - a) * 100 * p.qty), vol: Math.round((v.v - b) * 100 * p.qty) };
     g.cash = r2(g.cash + got);
     g.trades.push({ side: p.side, qty: p.qty, K: p.K, boughtN: p.boughtN, soldN: d.n, paid: p.paid, got: got, pnl: r2(got - p.paid), S0: p.S0, S1: d.c, why: why || 'you sold',
-      parts: parts, expDays: p.expDays, chased: p.chased, against20: p.against20, pastStop: p.pastStop, stockRight: call ? d.c > p.S0 : d.c < p.S0, stop: p.stop });
+      parts: parts, expDays: p.expDays, chased: p.chased, against20: p.against20, pastStop: p.pastStop, stopVal: p.stopVal == null ? null : p.stopVal, stockRight: call ? d.c > p.S0 : d.c < p.S0, stop: p.stop });
     g.log.push({ n: d.n, act: why === 'expired' ? 'expired' : 'sell' });
     g.pos = null; return null;
   }
@@ -59,7 +59,7 @@
     var held = g.pos;
     g.days.push(file.day); g.next = file.next || null; if (file.end) g.end = file.end;
     var d = file.day;
-    if (held) { var hit = held.side === 'call' ? d.l <= held.stop : d.h >= held.stop; if (hit) held.pastStop = true; if (value(g, held).left <= 0) sell(g, 'expired'); }
+    if (held) { var hit = held.side === 'call' ? d.l <= held.stop : d.h >= held.stop; if (hit && !held.pastStop) { held.pastStop = true; held.stopVal = r2(value(g, held).v); } if (value(g, held).left <= 0) sell(g, 'expired'); }
   }
   function finish(g, reveal) {
     if (g.pos) sell(g, 'sold at the end');
@@ -76,7 +76,7 @@
     var worst = T.slice().sort(function (a, b) { return a.pnl - b.pnl; })[0];
     if (worst.pnl < 0 && worst.pastStop) return { key: 'stop', title: 'Holding past the stop', text: 'Your ' + worst.side + ' crossed the stop the site\u2019s rule would use (one ATR, at $' + worst.stop.toFixed(2) + ') and you kept holding. It ended ' + usd(worst.pnl) + '. A stop set before the trade, and kept, is what turns a bad trade into a small loss.', href: 'learn.html#l8', link: 'Lesson 8: stops and size' };
     if (worst.pnl < 0 && worst.chased) return { key: 'chase', title: 'Chasing a move', text: 'You bought the ' + worst.side + ' right after a big day the same way (more than an ATR). Big days often give some back the next day, and the option had priced in the move. It ended ' + usd(worst.pnl) + '.', href: 'learn.html#l5', link: 'Lesson 5: how much it swings' };
-    if (worst.pnl < 0 && worst.parts.time < 0 && (worst.stockRight || -worst.parts.time >= Math.abs(worst.parts.price))) return { key: 'time', title: 'Time decay', text: 'Your ' + worst.side + ' lost about $' + Math.abs(worst.parts.time).toLocaleString('en-US') + ' to time alone' + (worst.stockRight ? ', even though the stock moved your way' : '') + '. A short-dated option needs a move that is big and quick; waiting costs money every day.', href: 'play-lessons.html', link: 'Play lessons: price, time and volatility' };
+    if (worst.pnl < 0 && worst.parts.time < 0 && (worst.stockRight || -worst.parts.time >= Math.abs(worst.parts.price))) return { key: 'time', title: 'Time decay', text: 'Your ' + worst.side + ' lost about $' + Math.abs(worst.parts.time).toLocaleString('en-US') + ' to time alone' + (worst.stockRight ? ', even though the stock moved your way' : '') + '. A short-dated option needs a move that is big and quick; waiting costs money every day.', href: 'options-basics.html#o4', link: 'Options lesson 4: why time costs you' };
     if (worst.pnl < 0 && worst.against20) return { key: 'trend', title: 'Against the trend', text: 'You bought the ' + worst.side + ' against the 20-day average (the blue line). Trades against the short-term trend need more luck. It ended ' + usd(worst.pnl) + '.', href: 'learn.html#l2', link: 'Lesson 2: trend and moving averages' };
     if (R.pnl < 0) return { key: 'loss', title: 'A losing month', text: 'You ended ' + usd(R.pnl) + '. An option buyer needs the stock to move far enough, soon enough, to beat what the option cost.', href: 'learn.html#l8', link: 'Lesson 8: stops and size' };
     return { key: 'won', title: 'It worked this time', text: 'You ended ' + usd(R.pnl) + ', against ' + (R.hold >= 0 ? '+' : '\u2212') + '$' + Math.abs(R.hold).toLocaleString('en-US') + ' for holding the stock. One good replay is luck as often as skill; what counts is doing it the same way many times.', href: 'learn.html#l7', link: 'Lesson 7: putting it together' };
@@ -148,11 +148,27 @@
   // ---- saved results (this browser only)
   function load(store) { try { var s = JSON.parse((store || localStorage).getItem(KEY) || 'null'); return s && s.v === 1 ? s : { v: 1, played: [] }; } catch (e) { return { v: 1, played: [] }; } }
   function save(s, store) { try { (store || localStorage).setItem(KEY, JSON.stringify(s)); } catch (e) {} }
-  function record(saved, id, g) { saved.played.push({ id: id, pnl: g.result.pnl, hold: g.result.hold, trades: g.result.trades, lesson: g.lesson.key, at: new Date().toISOString().slice(0, 10) }); return saved; }
+  // 12/27 (What your replays say): each trade in a few numbers, kept with the result. b/x: days bought and sold;
+  // atStop: what selling at the close of the first day through the stop would have brought; later: the best the same
+  // option was worth at a later close before its expiry, when you sold it yourself (to spot winners sold early).
+  function detail(g) {
+    return g.trades.map(function (t) {
+      var later = null;
+      if (t.why === 'you sold') {
+        var cal = 0; g.days.forEach(function (d) { if (d.n > t.boughtN) cal += d.cal; if (d.n <= t.soldN) return; var left = t.expDays - cal; if (left <= 0) return;
+          var v = bs(d.c, t.K, left / 365, d.iv, t.side === 'call'); if (later == null || v > later) later = v; });
+        if (later != null) later = r2(later * 100 * t.qty);
+      }
+      return { s: t.side === 'call' ? 'c' : 'p', q: t.qty, b: t.boughtN, x: t.soldN, paid: t.paid, got: t.got, pnl: t.pnl, why: t.why === 'you sold' ? 'sold' : t.why === 'expired' ? 'exp' : 'end',
+        time: t.parts.time, price: t.parts.price, right: t.stockRight ? 1 : 0, chase: t.chased ? 1 : 0, ag: t.against20 ? 1 : 0, stop: t.pastStop ? 1 : 0,
+        atStop: t.pastStop && t.stopVal != null ? r2(t.stopVal * 100 * t.qty) : null, later: later };
+    });
+  }
+  function record(saved, id, g) { saved.played.push({ id: id, pnl: g.result.pnl, hold: g.result.hold, trades: g.result.trades, lesson: g.lesson.key, at: new Date().toISOString().slice(0, 10), tr: detail(g) }); return saved; }
   function pickStart(index, saved, rnd) { var seen = {}; (saved.played || []).forEach(function (p) { seen[p.id] = 1; }); var fresh = index.start.filter(function (s) { return !seen[s]; }); var pool = fresh.length ? fresh : index.start; return pool[Math.floor((rnd == null ? Math.random() : rnd) * pool.length)]; }
   function summary(saved) { var p = saved.played || []; return { n: p.length, beatHold: p.filter(function (x) { return x.pnl > x.hold; }).length, total: p.reduce(function (a, x) { return a + x.pnl; }, 0) }; }
 
-  var api = { START: START, KEY: KEY, bs: bs, greeks: greeks, strikeFor: strikeFor, start: start, today: today, value: value, cost: cost, buy: buy, sell: sell, advance: advance, finish: finish, lesson: lesson, rows: rows, load: load, save: save, record: record, pickStart: pickStart, summary: summary, chart: chart, status: status, end: end };
+  var api = { START: START, KEY: KEY, bs: bs, greeks: greeks, strikeFor: strikeFor, start: start, today: today, detail: detail, value: value, cost: cost, buy: buy, sell: sell, advance: advance, finish: finish, lesson: lesson, rows: rows, load: load, save: save, record: record, pickStart: pickStart, summary: summary, chart: chart, status: status, end: end };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.Replay = api;
 })();
