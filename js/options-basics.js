@@ -100,10 +100,10 @@
       'Profit or loss at expiry for one $740 call bought at $9.13');
     // 4: same call, three expiries
     var bw = 26;
-    P[4] = svg(320, 120, N.decay.map(function (d, i) {
-      var h = d.mid * 9, xx = 30 + i * 100;
-      return '<rect x="' + xx + '" y="' + (90 - h) + '" width="' + bw * 2 + '" height="' + h + '" rx="5" fill="' + ACC + '" opacity="' + (0.4 + i * 0.25) + '"/>'
-        + t(xx + bw, 86 - h, m(d.mid), { b: 1 }) + t(xx + bw, 104, d.days + ' days') + t(xx + bw, 117, '\u2212' + p1(d.pct) + ' a day', { fill: RED });
+    P[4] = svg(320, 134, N.decay.map(function (d, i) {
+      var h = d.mid * 8, xx = 30 + i * 100;
+      return '<rect x="' + xx + '" y="' + (100 - h) + '" width="' + bw * 2 + '" height="' + h + '" rx="5" fill="' + ACC + '" opacity="' + (0.4 + i * 0.25) + '"/>'
+        + t(xx + bw, 95 - h, m(d.mid), { b: 1 }) + t(xx + bw, 115, d.days + ' days') + t(xx + bw, 129, '\u2212' + p1(d.pct) + ' a day', { fill: RED });
     }).join(''), 'The same $740 call costs less with fewer days left, and loses a bigger share of its value each day');
     // 5: premium as a share of the stock price
     P[5] = svg(320, 80, t(4, 16, 'SPY $740 call, implied volatility ' + p1(EX.c740.iv * 100), { a: 'start', b: 1 })
@@ -122,8 +122,8 @@
     // 7: the CVX play on the stock price
     var cv = EX.cvx, yy = function (px) { return 112 - (px - 200) * 7.2; };
     P[7] = svg(320, 124, '<line x1="120" y1="' + yy(200) + '" x2="120" y2="' + yy(215) + '" stroke="' + MUT + '" stroke-width="2"/>'
-      + [['Target', cv.target, GRN], ['Strike', cv.strike, ACC], ['Entry', cv.entry, 'currentColor'], ['Stop', cv.stop, RED]].map(function (q) {
-        return '<line x1="110" y1="' + yy(q[1]) + '" x2="130" y2="' + yy(q[1]) + '" stroke="' + q[2] + '" stroke-width="3"/>' + t(104, yy(q[1]) + 4, q[0], { a: 'end', b: 1, fill: q[2] }) + t(138, yy(q[1]) + 4, m(q[1]), { a: 'start' });
+      + [['Target', cv.target, GRN, 0], ['Strike', cv.strike, ACC, -6], ['Entry', cv.entry, 'currentColor', 9], ['Stop', cv.stop, RED, 0]].map(function (q) {
+        return '<line x1="110" y1="' + yy(q[1]) + '" x2="130" y2="' + yy(q[1]) + '" stroke="' + q[2] + '" stroke-width="3"/>' + t(104, yy(q[1]) + 4 + q[3], q[0], { a: 'end', b: 1, fill: q[2] }) + t(138, yy(q[1]) + 4 + q[3], m(q[1]), { a: 'start' });
       }).join('') + t(230, yy(210.5), '+1.5 ATR', { fill: GRN }) + t(230, yy(204.5), '\u22121 ATR', { fill: RED }), 'The CVX play: stop, entry, strike and target on the stock price');
     return P;
   }
