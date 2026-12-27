@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — bpleone / trade</title>
+<meta name="description" content="Market dashboard: index quotes, breadth, top movers, your watchlist, news - real market data (equities delayed ~15 min via Yahoo through the desk worker, crypto real-time).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=v249">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<style>
+.idx-card { padding: 16px 18px; background: var(--bg-elevated); border-radius: 10px; cursor: pointer; transition: border-color 0.15s; border: 1px solid transparent; }
+.idx-card:hover { border-color: var(--accent); }
+.idx-card .lab { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.idx-card .price { font-family: var(--font-mono); font-size: 22px; font-weight: 700; margin-top: 4px; }
+.idx-card .chg { font-family: var(--font-mono); font-size: 12px; font-weight: 600; margin-top: 2px; }
+.mover-row td { padding: 8px 12px; }
+.mover-row:hover { background: var(--bg-elevated); cursor: pointer; }
+.news-snap { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.news-snap a { color: var(--text-primary); text-decoration: none; font-size: 13px; line-height: 1.4; }
+.news-snap a:hover { color: var(--accent); }
+.news-snap .src { font-size: 10px; color: var(--text-muted); font-family: var(--font-mono); margin-top: 2px; }
+.breadth-bar { display: flex; height: 28px; border-radius: 6px; overflow: hidden; background: var(--bg-tertiary); }
+.breadth-bar > div { display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: white; }
+.quick-card { padding: 18px; background: var(--bg-elevated); border-radius: 10px; cursor: pointer; transition: all 0.15s; text-decoration: none; color: var(--text-primary); display: block; }
+.quick-card:hover { border-color: var(--accent); background: rgba(0,212,255,0.05); }
+.quick-card .icon { font-size: 28px; }
+.quick-card .name { font-weight: 700; margin-top: 8px; }
+.quick-card .desc { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+</style>
+  <link rel="canonical" href="https://options.bpleone.com/dashboard.html">
+</head>
+<body data-needs="live">
+<div id="site-nav"></div>
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">Dashboard <span class="feat-badge feat-live" id="dashLiveBadge">DELAYED</span></div>
+      <div class="page-subtitle"><span id="market-clock">--</span> · <span id="kAsOf">—</span></div>
+    </div>
+  </div>
+
+  <!-- Welcome banner for first-time visitors -->
+  <div id="welcomeBanner" style="display:none;padding:18px 22px;background:linear-gradient(135deg, rgba(0,212,255,0.10), rgba(16,185,129,0.06));border:1px solid rgba(0,212,255,0.35);border-radius:14px;margin-bottom:24px;position:relative;">
+    <button onclick="document.getElementById('welcomeBanner').style.display='none';localStorage.setItem('bpleone_welcomed_v1','1');" style="position:absolute;top:8px;right:12px;background:transparent;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;">×</button>
+    <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;">
+      <span style="font-size:32px;line-height:1;">👋</span>
+      <div style="flex:1;min-width:260px;">
+        <div style="font-size:11px;color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:4px;">Welcome to bpleone</div>
+        <h3 style="margin:0 0 6px;font-size:18px;">Prices are already flowing</h3>
+        <div style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
+          Equities load from the desk’s Worker (Yahoo, delayed ~15 min) and BTC/ETH from Coinbase in real time, no key needed.
+          Optional: a free <a href="https://finnhub.io/register" target="_blank" rel="noopener" style="color:var(--accent);">Finnhub key</a> in <a href="settings.html" style="color:var(--accent);">Settings → Market Data</a> streams real-time trades for the symbols it covers; the nav pill shows how many are streaming.
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="settings.html" class="btn btn-primary" style="font-size:12px;padding:6px 14px;">⚙ Open Settings</a>
+        <a href="learn-engine-explained.html" class="btn btn-ghost" style="font-size:12px;padding:6px 14px;">🧠 How it learns</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Index strip -->
+  <div class="grid grid-6 mb-24" style="gap:10px;">
+    <div class="idx-card" onclick="location.href='ticker.html?sym=SPY'"><div class="lab">SPY</div><div class="price mono" id="iSpy">—</div><div class="chg" id="iSpyChg">—</div></div>
+    <div class="idx-card" onclick="location.href='ticker.html?sym=QQQ'"><div class="lab">QQQ</div><div class="price mono" id="iQqq">—</div><div class="chg" id="iQqqChg">—</div></div>
+    <div class="idx-card" onclick="location.href='ticker.html?sym=IWM'"><div class="lab">IWM</div><div class="price mono" id="iIwm">—</div><div class="chg" id="iIwmChg">—</div></div>
+    <div class="idx-card" onclick="location.href='ticker.html?sym=DIA'"><div class="lab">DIA</div><div class="price mono" id="iDia">—</div><div class="chg" id="iDiaChg">—</div></div>
+    <div class="idx-card" onclick="location.href='ticker.html?sym=VIX'"><div class="lab">VIX</div><div class="price mono" id="iVix">—</div><div class="chg" id="iVixSub">—</div></div>
+    <div class="idx-card" onclick="location.href='ticker.html?sym=BTC'"><div class="lab">BTC</div><div class="price mono" id="iBtc">—</div><div class="chg" id="iBtcChg">—</div></div>
+  </div>
+
+  <!-- Smart-money quick access (pass 324: surfaced on the main dashboard) -->
+  <div class="mb-24" style="padding:14px 18px;border-radius:12px;border:1px solid rgba(124,58,237,0.4);background:linear-gradient(135deg,rgba(124,58,237,0.08),rgba(124,58,237,0.02));display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+    <div style="font-size:22px;">🐋</div>
+    <div style="flex:1;min-width:220px;">
+      <div style="font-weight:800;font-size:14px;">Smart Money Dashboard</div>
+      <div style="font-size:12px;color:var(--text-muted);">Whale 13F moves ranked · SEC insider tape · options $-flow — one screen, all real filings.</div>
+    </div>
+    <a href="smart-money-dashboard.html" class="btn btn-primary" style="font-size:12px;padding:8px 18px;background:linear-gradient(135deg,#7c3aed,#5b21b6);border:none;">Open →</a>
+  </div>
+
+  <!-- Breadth + Top Movers -->
+  <div class="grid grid-12 mb-24">
+    <div class="card col-5">
+      <div class="card-header"><div class="card-title">📊 Live Breadth</div></div>
+      <div style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-bottom:4px;"><span>Advancers</span><span>Decliners</span></div>
+        <div class="breadth-bar" id="breadthBar"></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-top:4px;"><span id="kAdv">—</span><span id="kDec">—</span></div>
+      </div>
+      <div style="font-size:13px;color:var(--text-secondary);line-height:1.6;" id="breadthNote">Computing breadth from the desk&rsquo;s delayed quotes…</div>
+    </div>
+
+    <div class="card col-7">
+      <div class="card-header"><div class="card-title">🏆 Top Movers (Live)</div><a href="hot-movers.html" style="font-size:11px;color:var(--accent);">All →</a></div>
+      <div class="grid grid-2" style="gap:14px;">
+        <div>
+          <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Top Gainers</div>
+          <table style="font-size:12px;"><tbody id="topGain"></tbody></table>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Top Losers</div>
+          <table style="font-size:12px;"><tbody id="topLose"></tbody></table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick actions -->
+  <div class="grid grid-6 mb-24" style="gap:10px;">
+    <a href="game-plan.html" class="quick-card"><div class="icon">📋</div><div class="name">Game Plan</div><div class="desc">Today's morning brief</div></a>
+    <a href="plays.html" class="quick-card"><div class="icon">⭐</div><div class="name">Plays</div><div class="desc">Live momentum ideas</div></a>
+    <a href="trade-of-the-day.html" class="quick-card"><div class="icon">🎯</div><div class="name">TOTD</div><div class="desc">Featured pick</div></a>
+    <a href="trade-plan.html" class="quick-card"><div class="icon">🗺</div><div class="name">Build Plan</div><div class="desc">Write a trade</div></a>
+    <a href="paper-trade.html" class="quick-card"><div class="icon">🎮</div><div class="name">Paper Trade</div><div class="desc">Practice</div></a>
+    <a href="ai-scout.html" class="quick-card"><div class="icon">🤖</div><div class="name">AI Scout</div><div class="desc">Claude ideas</div></a>
+  </div>
+
+  <!-- News + Mindset -->
+  <div class="grid grid-12">
+    <div class="card col-7">
+      <div class="card-header"><div class="card-title">📰 Market Headlines</div><a href="news.html" style="font-size:11px;color:var(--accent);">All →</a></div>
+      <div id="newsSnap"><div style="padding:24px;text-align:center;color:var(--text-muted);">Loading…</div></div>
+    </div>
+
+    <div class="card col-5">
+      <div class="card-header"><div class="card-title">🧘 Today's Tilt Check</div><a href="mindset.html" style="font-size:11px;color:var(--accent);">Open →</a></div>
+      <div id="mindsetSnap"><div style="padding:24px;text-align:center;color:var(--text-muted);">Loading…</div></div>
+    </div>
+  </div>
+
+  <div class="related-bar mt-24">
+    <span class="lbl">Related →</span>
+    <a href="pre-market.html">🌅 Pre-Market</a>
+    <a href="signals.html">⚡ Signals</a>
+    <a href="momentum.html">🚀 Momentum</a>
+    <a href="market-internals.html">📈 Internals</a>
+    <a href="watchlists.html">⭐ Watchlists</a>
+  </div>
+</div>
+
+<div id="site-footer"></div>
+
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/notify.js?v=v249"></script>
+<script src="js/live.js?v=v249"></script>
+<script src="js/ta.js?v=v249"></script>
+<script src="js/learn.js?v=v249"></script>
+<script src="js/discord.js?v=v249"></script>
+<script src="js/alerts-engine.js?v=v249"></script>
+<script>
+buildNav('dashboard');
+const $ = id => document.getElementById(id);
+
+function fmt$(v) { return v == null || !isFinite(v) ? '—' : '$' + Number(v).toFixed(2); }
+function pct(v) { return v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : '') + v.toFixed(2) + '%'; }
+
+function renderIndices() {
+  if (typeof QUOTES === 'undefined') return;
+  function set(idPrefix, sym, sub) {
+    const q = QUOTES[sym];
+    if (q && q.fresh) {
+      $('i' + idPrefix).textContent = fmt$(q.last);
+      const e = $('i' + idPrefix + (sub || 'Chg'));
+      e.textContent = pct(q.changePct);
+      e.className = 'chg mono ' + (q.changePct >= 0 ? 'green-text' : 'red-text');
+    }
+  }
+  set('Spy','SPY'); set('Qqq','QQQ'); set('Iwm','IWM'); set('Dia','DIA'); set('Btc','BTC');
+  const v = QUOTES.VIX;
+  if (v && v.fresh) {
+    $('iVix').textContent = v.last.toFixed(2);
+    const sub = $('iVixSub');
+    sub.textContent = v.last < 14 ? 'Complacent' : v.last < 20 ? 'Normal' : v.last < 30 ? 'Elevated' : 'Panic';
+    sub.className = 'chg mono ' + (v.last < 20 ? 'green-text' : v.last < 30 ? 'yellow-text' : 'red-text');
+  }
+}
+
+function renderBreadth() {
+  if (typeof QUOTES === 'undefined') return;
+  const items = Object.values(QUOTES).filter(q => q.fresh && q.symbol !== 'VIX' && isFinite(q.changePct));
+  const adv = items.filter(q => q.changePct > 0).length;
+  const dec = items.filter(q => q.changePct < 0).length;
+  const total = adv + dec;
+  if (!total) { $('breadthBar').innerHTML = '<div style="flex:1;background:var(--bg-tertiary);"></div>'; return; }
+  const advPct = adv / total * 100;
+  const decPct = dec / total * 100;
+  $('breadthBar').innerHTML = `<div style="flex:${advPct};background:var(--green);color:#06261a;">${advPct.toFixed(0)}%</div><div style="flex:${decPct};background:var(--red);">${decPct.toFixed(0)}%</div>`;
+  $('kAdv').textContent = adv + ' up';
+  $('kDec').textContent = dec + ' down';
+
+  let note;
+  if (advPct > 70) note = '<strong style="color:var(--green);">Strong breadth</strong> — broad-based buying. Trend day candidate.';
+  else if (advPct > 55) note = '<strong style="color:var(--green);">Healthy breadth.</strong> Risk-on bias.';
+  else if (advPct > 45) note = '<strong style="color:var(--yellow);">Mixed tape.</strong> Stock-by-stock environment.';
+  else if (advPct > 30) note = '<strong style="color:var(--red);">Weak breadth.</strong> Defensive — size down.';
+  else note = '<strong style="color:var(--red);">Very weak breadth.</strong> Panic conditions — wait for capitulation reversal signals.';
+  $('breadthNote').innerHTML = note;
+}
+
+function renderMovers() {
+  if (typeof QUOTES === 'undefined') return;
+  const items = Object.values(QUOTES).filter(q => q.fresh && q.symbol !== 'VIX' && isFinite(q.changePct));
+  const gainers = items.slice().sort((a, b) => b.changePct - a.changePct).slice(0, 5);
+  const losers = items.slice().sort((a, b) => a.changePct - b.changePct).slice(0, 5);
+  function row(q) { return `<tr class="mover-row" onclick="location.href='ticker.html?sym=${q.symbol}'">
+    <td class="mono"><strong>${q.symbol}</strong></td>
+    <td class="mono">${fmt$(q.last)}</td>
+    <td class="mono ${q.changePct >= 0 ? 'green-text' : 'red-text'}">${pct(q.changePct)}</td>
+  </tr>`; }
+  $('topGain').innerHTML = gainers.map(row).join('') || '<tr><td colspan="3" style="color:var(--text-muted);font-size:11px;">No data</td></tr>';
+  $('topLose').innerHTML = losers.map(row).join('') || '<tr><td colspan="3" style="color:var(--text-muted);font-size:11px;">No data</td></tr>';
+  // Honesty (pass 270): "Live" while the market is closed contradicts the data
+  // banner. Reflect the actual freshness of the index bellwethers (shared helper).
+  const _sess = (typeof detectSession === 'function') ? detectSession() : 'open';
+  const _stale = _sess !== 'open';
+  const _t = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  let _rt = false;
+  try { const _c = (typeof DataProvider !== 'undefined' && DataProvider.getConfig) ? DataProvider.getConfig() : null; _rt = !!(_c && _c.apiKey && /finnhub|polygon|alpaca|tradier/i.test(_c.provider || '')); } catch (e) {}
+  $('kAsOf').textContent = (_stale ? 'Last close · ' : (_rt ? 'Live · ' : 'Delayed ~15 min · ')) + _t;
+  const _badge = document.getElementById('dashLiveBadge');
+  if (_badge) {
+    if (_stale || !_rt) { _badge.textContent = 'DELAYED'; _badge.style.background = 'rgba(245,158,11,0.15)'; _badge.style.color = 'var(--yellow)'; _badge.style.borderColor = 'rgba(245,158,11,0.4)'; }
+    else { _badge.textContent = 'LIVE'; _badge.style.background = ''; _badge.style.color = ''; _badge.style.borderColor = ''; }
+  }
+}
+
+async function loadNews() {
+  // Pass 342: this card said "Connect Finnhub in Settings" to every visitor without a key, although the desk's
+  // Worker serves the same Finnhub headlines with no key (/brain/news, used by news.html). Links are checked to be
+  // http(s) before they reach an href (pass 299).
+  const W = (window.WorkerBridge && WorkerBridge.getUrl && WorkerBridge.getUrl()) || 'https://bpleone-brain-worker.brandonpleone.workers.dev';
+  try {
+    const r = await fetch(W + '/brain/news', { cache: 'no-store' });
+    const j = r.ok ? await r.json() : null;
+    const items = (j && j.ok && Array.isArray(j.items)) ? j.items.slice() : [];
+    if (!items.length) { $('newsSnap').innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted);">Headlines unavailable right now; nothing fabricated. <a href="news.html" style="color:var(--accent);">News →</a></div>'; return; }
+    const ms = t => (t > 1e12 ? t : t * 1000);
+    items.sort((a, b) => ms(b.datetime || 0) - ms(a.datetime || 0));
+    $('newsSnap').innerHTML = items.slice(0, 8).map(n => {
+      const url = /^https?:\/\//i.test(n.url || '') ? n.url : '';
+      const head = escapeHtml(n.headline);
+      return `<div class="news-snap">
+      ${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${head}</a>` : head}
+      <div class="src">${escapeHtml(n.source || '')} · ${n.datetime ? new Date(ms(n.datetime)).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET' : ''}</div>
+    </div>`; }).join('');
+  } catch (e) {
+    $('newsSnap').innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted);">Headlines unavailable right now; nothing fabricated.</div>';
+  }
+}
+
+function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function renderMindset() {
+  try {
+    const today = new Date().toISOString().slice(0,10);
+    const arr = JSON.parse(localStorage.getItem('bpleone_mindset_v1') || '[]');
+    const entry = arr.find(e => e.date === today);
+    if (!entry) {
+      $('mindsetSnap').innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted);">No check-in today. <a href="mindset.html" style="color:var(--accent);">Do one now →</a></div>';
+      return;
+    }
+    const tilt = entry.tiltScore || 0;
+    const cls = tilt < 25 ? 'green-text' : tilt < 50 ? 'yellow-text' : 'red-text';
+    const label = tilt < 25 ? 'CLEAR — trade your plan' : tilt < 50 ? 'CAUTION — size down' : tilt < 75 ? 'ELEVATED — break only' : 'STOP — don\'t trade';
+    $('mindsetSnap').innerHTML = `<div style="padding:14px;">
+      <div style="font-size:11px;color:var(--text-muted);">Mood: ${entry.mood || '—'} · Sleep: ${entry.sleep}h · Focus: ${entry.focus}/10</div>
+      <div class="mono ${cls}" style="font-size:28px;font-weight:800;margin-top:8px;">Tilt ${tilt}/100</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">${label}</div>
+    </div>`;
+  } catch (e) {
+    $('mindsetSnap').innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted);"><a href="mindset.html" style="color:var(--accent);">Do today\'s check-in →</a></div>';
+  }
+}
+
+// Show welcome banner only if user hasn't dismissed it AND data provider isn't configured
+try {
+  const dismissed = localStorage.getItem('bpleone_welcomed_v1');
+  const cfg = (typeof DataProvider !== 'undefined') ? DataProvider.getConfig() : { provider: 'mock' };
+  if (!dismissed && (cfg.provider === 'mock' || !cfg.apiKey)) {
+    document.getElementById('welcomeBanner').style.display = 'block';
+  }
+} catch (e) {}
+
+renderIndices(); renderBreadth(); renderMovers(); renderMindset();
+loadNews();
+if (typeof Feed !== 'undefined') Feed.subscribe('*', () => { renderIndices(); renderBreadth(); renderMovers(); });
+</script>
+</body>
+</html>

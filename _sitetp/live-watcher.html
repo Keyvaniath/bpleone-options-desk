@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Watcher — bpleone / trade</title>
+<meta name="description" content="Single-ticker focus page — giant delayed price, recent daily bars, real brain read.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=v249">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<style>
+.mega-px { font-family:var(--font-mono); font-size:120px; font-weight:800; letter-spacing:-3px; text-align:center; line-height:1; }
+.mega-chg { font-family:var(--font-mono); font-size:22px; text-align:center; margin-top:6px; }
+.tape-row { display:grid; grid-template-columns: 70px 70px 80px 1fr; gap:6px; padding:5px 10px; font-family:var(--font-mono); font-size:11px; }
+.tape-row.buy { color:var(--green); background:rgba(16,185,129,0.04); }
+.tape-row.sell { color:var(--red); background:rgba(239,68,68,0.04); }
+.alert-pop { position:fixed; bottom:30px; right:30px; padding:14px 20px; background:var(--bg-elevated); border:1px solid var(--accent); border-radius:10px; box-shadow:0 8px 32px rgba(0,212,255,0.3); transform:translateX(420px); transition:transform 0.3s; max-width:380px; }
+.alert-pop.show { transform:translateX(0); }
+@keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+.flash-up { color:var(--green); animation:pulse 0.3s; }
+.flash-dn { color:var(--red); animation:pulse 0.3s; }
+</style>
+  <link rel="canonical" href="https://options.bpleone.com/live-watcher.html">
+</head>
+<body>
+<div id="site-nav"></div>
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">👁 Live Watcher</div>
+      <div class="page-subtitle">Single-ticker focus · giant price · daily bars · brain read · delayed ~15 min · <span id="market-clock">--</span></div>
+    </div>
+    <div class="flex gap-8">
+      <input type="text" id="symInput" value="SPY" style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;padding:8px 14px;color:var(--text-primary);font-family:var(--font-mono);font-size:16px;text-transform:uppercase;width:140px;">
+      <button class="btn btn-primary" id="loadBtn">Load</button>
+    </div>
+  </div>
+
+  <!-- MEGA PRICE -->
+  <div class="card mb-24" style="padding:40px;background:linear-gradient(135deg,rgba(0,212,255,0.04),transparent);">
+    <div style="text-align:center;font-size:11px;color:var(--text-muted);font-weight:700;letter-spacing:1px;" id="symDisplay">SPY</div>
+    <div class="mega-px" id="megaPx">--</div>
+    <div class="mega-chg" id="megaChg">--</div>
+  </div>
+
+  <!-- STATS GRID -->
+  <div class="grid grid-5 mb-24">
+    <div class="card"><div class="card-header"><div class="card-title">DAY HIGH</div></div><div class="mono" style="font-size:22px;font-weight:700;color:var(--green);" id="kBid">--</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">DAY LOW</div></div><div class="mono" style="font-size:22px;font-weight:700;color:var(--red);" id="kAsk">--</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">PREV CLOSE</div></div><div class="mono" style="font-size:22px;font-weight:700;" id="kSpread">--</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">VOLUME</div></div><div class="mono" style="font-size:22px;font-weight:700;" id="kVol">--</div></div>
+    <div class="card"><div class="card-header"><div class="card-title">BRAIN SCORE</div></div><div class="mono" style="font-size:22px;font-weight:700;color:var(--accent);" id="kBrain">--</div></div>
+  </div>
+
+  <!-- TAPE + BRAIN SIGNALS -->
+  <div class="grid grid-12">
+    <div class="card col-7" style="padding:0;">
+      <div class="card-header" style="padding:14px 16px;"><div class="card-title">📊 Recent Daily Bars</div><div class="badge" style="background:rgba(245,158,11,0.12);color:var(--yellow);">DELAYED ~15 MIN</div></div>
+      <div class="tape-row" style="background:var(--bg-elevated);color:var(--text-muted);font-weight:800;font-size:9px;letter-spacing:0.5px;">
+        <div>DATE</div><div>CLOSE</div><div>CHG</div><div>VOL</div>
+      </div>
+      <div id="tapeBody" style="max-height:520px;overflow-y:auto;"></div>
+    </div>
+    <div class="card col-5">
+      <div class="card-header"><div class="card-title">🧠 Brain Signals (this symbol)</div></div>
+      <div id="signalsBody"></div>
+    </div>
+  </div>
+</div>
+
+<div id="site-footer"></div>
+
+<!-- Alert popup -->
+<div class="alert-pop" id="alertPop">
+  <div id="alertContent"></div>
+</div>
+
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/notify.js?v=v249"></script>
+<script src="js/live.js?v=v249"></script>
+<script>
+buildNav('live-watcher');
+
+const WORKER = (window.WorkerBridge && WorkerBridge.getUrl && WorkerBridge.getUrl()) || 'https://bpleone-brain-worker.brandonpleone.workers.dev';
+let currentSym = 'SPY', lastPx = null;
+let DATA = { q: null, bars: [], predict: null, signal: null };
+
+// Single-ticker focus fed entirely by the 24/7 worker: real quote, real daily
+// bars, real model prediction, real scanner signal. No synthesized tape/bid/ask.
+async function fetchSym(sym) {
+  const [qr, br, pr, sr] = await Promise.all([
+    fetch(WORKER + '/brain/quotes?syms=' + encodeURIComponent(sym), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(WORKER + '/brain/bars?syms=' + encodeURIComponent(sym) + '&days=30', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(WORKER + '/brain/predict?sym=' + encodeURIComponent(sym), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(WORKER + '/brain/signals', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
+  ]);
+  DATA.q = (qr && qr.quotes && qr.quotes[sym]) || null;
+  DATA.bars = (br && br.bars && br.bars[sym]) || [];
+  DATA.predict = (pr && !pr.error) ? pr : null;
+  let sig = null;
+  if (sr && Array.isArray(sr.signals)) sig = sr.signals.find(s => s && s.sym === sym) || null;
+  else if (sr && sr.signals && typeof sr.signals === 'object') sig = sr.signals[sym] || null;
+  DATA.signal = sig;
+}
+
+function paint() {
+  const q = DATA.q;
+  const meg = document.getElementById('megaPx');
+  const mc = document.getElementById('megaChg');
+  if (!q || !(q.last > 0)) {
+    meg.textContent = '—'; meg.style.color = 'var(--text-primary)';
+    mc.textContent = 'No live quote for ' + currentSym; mc.style.color = 'var(--text-muted)';
+    ['kBid', 'kAsk', 'kSpread', 'kVol', 'kBrain'].forEach(id => { document.getElementById(id).textContent = '—'; });
+    renderBars(); renderSignals();
+    return;
+  }
+  const px = q.last, chg = q.changePct || 0;
+  meg.textContent = px.toFixed(2);
+  const col = chg > 0 ? 'var(--green)' : chg < 0 ? 'var(--red)' : 'var(--text-primary)';
+  meg.style.color = col;
+  if (lastPx != null && px !== lastPx) {
+    meg.classList.remove('flash-up', 'flash-dn'); void meg.offsetWidth;
+    meg.classList.add(px > lastPx ? 'flash-up' : 'flash-dn');
+  }
+  lastPx = px;
+  const dollarChg = (q.prevClose > 0) ? (px - q.prevClose) : px * (chg / 100);
+  mc.textContent = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '% · ' + (dollarChg >= 0 ? '+' : '-') + '$' + Math.abs(dollarChg).toFixed(2);
+  mc.style.color = col;
+
+  // KPIs — REAL (day high/low, prev close, volume); bid/ask need an L1 feed we don't have
+  document.getElementById('kBid').textContent = q.dayHigh > 0 ? q.dayHigh.toFixed(2) : '—';
+  document.getElementById('kAsk').textContent = q.dayLow > 0 ? q.dayLow.toFixed(2) : '—';
+  document.getElementById('kSpread').textContent = q.prevClose > 0 ? q.prevClose.toFixed(2) : '—';
+  document.getElementById('kVol').textContent = q.volume ? (q.volume / 1e6).toFixed(2) + 'M' : '—';
+
+  // Brain score. Pass 342: the live-calibrated call the desk publishes (/brain/signals), not /brain/predict's
+  // bootstrap-Platt number (SPY 80% on 11/13's NO PLAY day); on NO PLAY days there is no score at all.
+  const kb = document.getElementById('kBrain');
+  const sg = DATA.signal;
+  const noRead = sg && /^no play/i.test(sg.reason || '');
+  if (noRead) { kb.textContent = 'NO PLAY'; kb.style.color = 'var(--text-muted)'; kb.title = 'The daily calibration says the direction signal is uninformative today'; }
+  else if (sg && typeof sg.predProb === 'number') {
+    const up = sg.predProb >= 0.5;
+    kb.textContent = Math.round((up ? sg.predProb : 1 - sg.predProb) * 100) + '% ' + (up ? 'L' : 'S');
+    kb.style.color = up ? 'var(--green)' : 'var(--red)';
+  } else { kb.textContent = '—'; kb.style.color = 'var(--text-muted)'; }
+
+  renderBars(); renderSignals();
+}
+
+function renderBars() {
+  const body = document.getElementById('tapeBody');
+  const bars = DATA.bars;
+  if (!bars || !bars.length) { body.innerHTML = '<div style="padding:16px;color:var(--text-muted);font-size:12px;">No daily bars for ' + currentSym + '.</div>'; return; }
+  const rows = bars.slice(-30).reverse();
+  body.innerHTML = rows.map((b, i) => {
+    const prev = rows[i + 1];
+    const chg = (prev && prev.c > 0) ? ((b.c - prev.c) / prev.c * 100) : 0;
+    const up = chg >= 0;
+    const date = b.ts ? new Date(b.ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+    const vol = b.v ? (b.v / 1e6).toFixed(1) + 'M' : '—';
+    return '<div class="tape-row ' + (up ? 'buy' : 'sell') + '"><div>' + date + '</div><div>' + (b.c != null ? b.c.toFixed(2) : '—') + '</div><div>' + (up ? '+' : '') + chg.toFixed(2) + '%</div><div>' + vol + '</div></div>';
+  }).join('');
+}
+
+function renderSignals() {
+  const sb = document.getElementById('signalsBody');
+  const p = DATA.predict, sig = DATA.signal;
+  let html = '';
+  // Pass 342: the brain read is the live-calibrated call the desk publishes (the scanner row), and none on NO PLAY
+  // days. /brain/predict's old bootstrap-Platt number read "LONG 80%" for SPY on 11/13's NO PLAY day.
+  const noRead = (sig && /^no play/i.test(sig.reason || '')) || (p && p.no_play);
+  const lp = sig && typeof sig.predProb === 'number' ? sig.predProb : (p && p.live_calibrated && typeof p.predProb === 'number' ? p.predProb : null);
+  if (noRead) {
+    html += '<div style="padding:12px;border-bottom:1px solid var(--border);">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:12px;">Brain read</strong><span style="color:var(--text-muted);font-weight:700;font-family:var(--font-mono);">NO PLAY</span></div>'
+      + '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">The daily calibration on the brain\u2019s own graded 5-day calls says its direction signal is uninformative today, so there is no read. <a href="today.html" style="color:var(--accent);">Why →</a></div></div>';
+  } else if (lp != null) {
+    const up = lp >= 0.5, pct = Math.round((up ? lp : 1 - lp) * 100);
+    const dirCol = up ? 'var(--green)' : 'var(--red)';
+    html += '<div style="padding:12px;border-bottom:1px solid var(--border);">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:12px;">Brain read</strong><span style="color:' + dirCol + ';font-weight:700;font-family:var(--font-mono);">' + (up ? 'LONG' : 'SHORT') + ' ' + pct + '%</span></div>'
+      + '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">5-day directional probability, live-calibrated on the brain\u2019s own graded record (no proven edge over drift). ' + ((p && p.bars_in_history) || 0) + ' bars of history.</div></div>';
+  }
+  if (sig && sig.signal) {
+    const sc = sig.signal.indexOf('BUY') >= 0 ? 'var(--green)' : sig.signal.indexOf('SELL') >= 0 ? 'var(--red)' : 'var(--accent)';
+    html += '<div style="padding:12px;border-bottom:1px solid var(--border);">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:12px;">Scanner signal</strong><span style="color:' + sc + ';font-weight:700;">' + sig.signal + '</span></div>'
+      + '<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">' + (sig.reason || '') + '</div></div>';
+  }
+  if (!html) {
+    html = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12px;">No brain signal for ' + currentSym + (DATA.q && !DATA.predict ? ' — not in the brain universe.' : ' yet.') + '</div>';
+  }
+  sb.innerHTML = html;
+}
+
+async function loadSym() {
+  currentSym = (document.getElementById('symInput').value || 'SPY').toUpperCase().trim() || 'SPY';
+  document.getElementById('symDisplay').textContent = currentSym;
+  document.getElementById('tapeBody').innerHTML = '<div style="padding:16px;color:var(--text-muted);font-size:12px;">Loading ' + currentSym + '...</div>';
+  lastPx = null;
+  await fetchSym(currentSym);
+  paint();
+}
+loadSym();
+
+document.getElementById('loadBtn').addEventListener('click', loadSym);
+document.getElementById('symInput').addEventListener('keypress', e => { if (e.key === 'Enter') loadSym(); });
+
+// Auto from ?sym=
+const params = new URLSearchParams(location.search);
+const presym = params.get('sym');
+if (presym) { document.getElementById('symInput').value = presym; loadSym(); }
+
+// Worker quotes are ~15 min delayed; refresh once a minute (no fake per-tick tape).
+setInterval(loadSym, 60000);
+
+// Brain alerts popup
+window.addEventListener('bpleone:brain-finding', e => {
+  const f = e.detail;
+  if (!f || (f.meta && f.meta.sym !== currentSym)) return;
+  if ((f.severity || 1) < 2) return;
+  const pop = document.getElementById('alertPop');
+  const content = document.getElementById('alertContent');
+  content.innerHTML = '<div style="font-size:11px;color:var(--accent);font-weight:700;letter-spacing:0.5px;">🧠 BRAIN SIGNAL · ' + currentSym + '</div>'
+    + '<div style="font-weight:700;margin-top:4px;">' + (f.title || f.type) + '</div>'
+    + '<div style="font-size:12px;color:var(--text-muted);margin-top:4px;">' + (f.body || '').slice(0, 120) + '</div>';
+  pop.classList.add('show');
+  setTimeout(() => pop.classList.remove('show'), 5000);
+});
+</script>
+</body>
+</html>

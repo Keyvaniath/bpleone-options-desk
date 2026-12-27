@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crypto Derivatives — bpleone / trade</title>
+<meta name="description" content="Live OKX perp funding rates, perp basis, open interest, 24h volume and funding history for BTC/ETH and majors.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=v249">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<style>
+.cr-card { padding:14px; border-radius:10px; background:var(--bg-elevated); border:1px solid var(--border); }
+.cr-card .l { font-size:10px; color:var(--text-muted); font-weight:700; letter-spacing:0.5px; }
+.cr-card .v { font-family:var(--font-mono); font-size:22px; font-weight:700; margin-top:4px; }
+.cr-card .s { font-size:11px; margin-top:2px; }
+.func-row { display:grid; grid-template-columns: 70px 70px 80px 90px 80px 80px 1fr; gap:8px; padding:9px 12px; border-bottom:1px solid var(--border); font-family:var(--font-mono); font-size:11px; align-items:center; }
+</style>
+  <link rel="canonical" href="https://options.bpleone.com/crypto-derivatives.html">
+</head>
+<body>
+<div id="site-nav"></div>
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">⚡ Crypto Derivatives</div>
+      <div class="page-subtitle">OKX perps · live funding · basis · OI · 24h vol · <span id="market-clock">--</span></div>
+    </div>
+    <div class="flex gap-8">
+      <button class="btn btn-secondary" id="refreshBtn">🔄</button>
+    </div>
+  </div>
+
+  <!-- BTC / ETH OVERVIEW -->
+  <div class="grid grid-12 mb-24">
+    <div class="card col-6">
+      <div class="card-header"><div class="card-title">₿ BTC Derivatives</div></div>
+      <div class="grid grid-3" style="gap:10px;" id="btcGrid"></div>
+    </div>
+    <div class="card col-6">
+      <div class="card-header"><div class="card-title">Ξ ETH Derivatives</div></div>
+      <div class="grid grid-3" style="gap:10px;" id="ethGrid"></div>
+    </div>
+  </div>
+
+  <!-- FUNDING RATES TABLE -->
+  <div class="card mb-24" style="padding:0;">
+    <div class="card-header" style="padding:14px 16px;"><div class="card-title">💸 OKX Perp Funding by Asset (current period · annualized)</div><div class="badge" style="background:rgba(16,185,129,0.12);color:var(--green);">LIVE · OKX</div></div>
+    <div class="func-row" style="background:var(--bg-elevated);font-size:9px;color:var(--text-muted);font-weight:800;letter-spacing:0.5px;">
+      <div>EXCH</div><div>ASSET</div><div>FUNDING</div><div>ANNUALIZED</div><div>OI ($M)</div><div>VOL (24h)</div><div>REGIME</div>
+    </div>
+    <div id="fundBody"></div>
+  </div>
+
+  <!-- 24h LIQUIDATIONS + TERM STRUCTURE -->
+  <div class="grid grid-12">
+    <div class="card col-6">
+      <div class="card-header"><div class="card-title">💸 BTC Funding Rate — last 30 periods (real, OKX)</div></div>
+      <div data-fix="pass349" style="position:relative;height:220px;"><canvas id="liqChart"></canvas></div>
+      <div class="mono mt-12" style="font-size:11px;color:var(--text-muted);">
+        Positive = longs pay shorts (crowded long); negative = shorts pay longs. Settled OKX funding, one point per funding period. (Liquidation feeds need a paid aggregator.)
+      </div>
+    </div>
+    <div class="card col-6">
+      <div class="card-header"><div class="card-title">📈 ETH Funding Rate — last 30 periods (real, OKX)</div></div>
+      <div data-fix="pass349" style="position:relative;height:220px;"><canvas id="termChart"></canvas></div>
+      <div class="mono mt-12" style="font-size:11px;color:var(--text-muted);" id="termBody">--</div>
+    </div>
+  </div>
+
+  <!-- INTERPRETATION -->
+  <div class="card mt-24">
+    <div class="card-header"><div class="card-title">🧠 How to read crypto derivatives</div></div>
+    <div class="grid grid-3" style="gap:20px;">
+      <div>
+        <div style="font-weight:700;color:var(--red);margin-bottom:6px;">Funding &gt; +30% annualized</div>
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.6;">Longs paying shorts heavily. Overheated positioning. Mean-revert / short squeeze setups fade. Watch for cascading long liquidations.</div>
+      </div>
+      <div>
+        <div style="font-weight:700;color:var(--accent);margin-bottom:6px;">Basis spread &gt; 10%</div>
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.6;">Cash-and-carry arb opportunity for institutions. Indicates strong directional conviction. Tail risk if basis collapses suddenly.</div>
+      </div>
+      <div>
+        <div style="font-weight:700;color:var(--green);margin-bottom:6px;">OI rising + funding flat</div>
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.6;">Healthy new money entering market. Spot-driven move. Bullish under-the-hood signal even in choppy tape.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="site-footer"></div>
+
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/notify.js?v=v249"></script>
+<script src="js/live.js?v=v249"></script>
+<script src="js/charts.js?v=v249"></script>
+<script src="js/okx-perps.js?v=v249"></script>
+<script>
+buildNav('crypto-derivatives');
+
+// Audit 2026-11-11 (pass 340): this page read Binance USDS-M futures, which answers HTTP 451 to every US
+// visitor ("restricted location"), so it showed only dashes. All data now comes from OKX's public API via
+// js/okx-perps.js (no key, CORS-enabled, reachable from the US): funding, mark/index, OI, 24h volume and
+// settled funding history - real. No long/short ratio: OKX's ratio endpoint sends no CORS header.
+const ASSETS = ['BTC', 'ETH', 'SOL', 'DOGE', 'XRP'];
+function fmtUsd(v) {
+  if (v == null || !isFinite(v)) return '—';
+  if (v >= 1e9) return '$' + (v / 1e9).toFixed(1) + 'B';
+  if (v >= 1e6) return '$' + (v / 1e6).toFixed(1) + 'M';
+  if (v >= 1e3) return '$' + (v / 1e3).toFixed(1) + 'K';
+  return '$' + Math.round(v);
+}
+const annual = d => OkxPerps.annualizedPct(d.funding, d.intervalH);
+// Colour on the annualized rate (+33%/yr is +0.03% per 8 h; -11%/yr is -0.01% per 8 h), so a 4 h or 1 h contract reads the same.
+const fundColor = ann => ann == null ? 'var(--text-primary)' : ann > 33 ? 'var(--red)' : ann < -11 ? 'var(--green)' : 'var(--text-primary)';
+function untilEt(ts) {
+  if (!ts) return { v: '—', s: '' };
+  const mins = Math.max(0, Math.round((ts - Date.now()) / 60000));
+  const at = new Date(ts).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+  return { v: Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm', s: 'settles ' + at + ' ET' };
+}
+
+function renderGrid(id, d) {
+  const ann = annual(d);
+  const nf = untilEt(d.nextFundingTime);
+  const per = d.intervalH ? d.intervalH + 'h' : 'period';
+  const cards = [
+    { l: 'PERP MARK', v: d.mark != null ? '$' + d.mark.toLocaleString(undefined, { maximumFractionDigits: d.mark < 10 ? 4 : 0 }) : '—', s: d.chgPct != null ? (d.chgPct >= 0 ? '+' : '') + d.chgPct.toFixed(2) + '% 24h' : '', col: d.chgPct == null ? 'var(--text-primary)' : d.chgPct >= 0 ? 'var(--green)' : 'var(--red)' },
+    { l: 'FUNDING (' + per + ')', v: d.funding != null ? (d.funding * 100).toFixed(4) + '%' : '—', s: ann != null ? 'Annual ' + ann.toFixed(1) + '%' : '', col: fundColor(ann) },
+    { l: 'PERP BASIS', v: d.basisPct != null ? (d.basisPct >= 0 ? '+' : '') + d.basisPct.toFixed(3) + '%' : '—', s: 'mark vs index', col: 'var(--accent)' },
+    { l: 'OPEN INTEREST', v: fmtUsd(d.oiUsd), s: 'OKX USDT perp', col: 'var(--text-primary)' },
+    { l: '24h VOL', v: fmtUsd(d.vol24Usd), s: 'OKX USDT perp', col: 'var(--text-primary)' },
+    { l: 'NEXT FUNDING', v: nf.v, s: nf.s, col: 'var(--text-primary)' }
+  ];
+  document.getElementById(id).innerHTML = cards.map(c =>
+    '<div class="cr-card"><div class="l">' + c.l + '</div><div class="v" style="color:' + (c.col || 'var(--text-primary)') + ';">' + c.v + '</div><div class="s" style="color:var(--text-muted);">' + c.s + '</div></div>'
+  ).join('');
+}
+
+function renderFundingTable(rows) {
+  const fb = document.getElementById('fundBody');
+  fb.innerHTML = '';
+  rows.forEach(d => {
+    const ann = annual(d);
+    const regime = ann == null ? '—' : ann > 30 ? 'OVERHEATED' : ann < -5 ? 'CAPITULATION' : 'NEUTRAL';
+    const col = ann == null ? 'var(--text-muted)' : ann > 30 ? 'var(--red)' : ann < -5 ? 'var(--green)' : 'var(--accent)';
+    const row = document.createElement('div');
+    row.className = 'func-row';
+    row.innerHTML = '<div>OKX</div>'
+      + '<div><strong>' + d.asset + '</strong></div>'
+      + '<div style="color:' + col + ';">' + (d.funding != null ? (d.funding * 100).toFixed(4) + '%' : '—') + '</div>'
+      + '<div style="color:' + col + ';">' + (ann != null ? (ann >= 0 ? '+' : '') + ann.toFixed(1) + '%' : '—') + '</div>'
+      + '<div>' + fmtUsd(d.oiUsd) + '</div>'
+      + '<div>' + fmtUsd(d.vol24Usd) + '</div>'
+      + '<div style="color:' + col + ';font-weight:700;font-size:9px;">' + regime + '</div>';
+    fb.appendChild(row);
+  });
+}
+
+async function paintFundingChart(sym, canvasId, store, color) {
+  const hist = await OkxPerps.fundingHistory(sym, 30);
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  if (window[store]) window[store].destroy();
+  if (!Array.isArray(hist) || !hist.length) return;
+  const labels = hist.map(h => new Date(h.ts).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }));
+  const data = hist.map(h => +(h.rate * 100).toFixed(4));
+  window[store] = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets: [{ label: sym + ' funding %', data, borderColor: color, backgroundColor: 'rgba(0,212,255,0.08)', fill: true, tension: 0.25, pointRadius: 0, borderWidth: 2 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b7280', font: { size: 9 }, maxTicksLimit: 8 } }, y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7280' } } } }
+  });
+}
+
+let lastLoad = 0;
+async function loadAll() {
+  lastLoad = Date.now();
+  // One snapshot per asset (5 small OKX calls each, well inside OKX's per-IP limits), reused by the grids and the table.
+  const rows = await Promise.all(ASSETS.map(a => OkxPerps.snapshot(a)));
+  const btc = rows[0], eth = rows[1];
+  if (btc.mark == null && eth.mark == null) {
+    document.getElementById('btcGrid').innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:10px;">OKX API unreachable from this network. No synthetic data is shown; funding / OI / basis appear when it answers.</div>';
+    document.getElementById('ethGrid').innerHTML = '';
+  } else {
+    renderGrid('btcGrid', btc);
+    renderGrid('ethGrid', eth);
+  }
+  renderFundingTable(rows);
+  await paintFundingChart('BTC', 'liqChart', '_liq', 'rgba(247,147,26,1)');
+  await paintFundingChart('ETH', 'termChart', '_term', 'rgba(0,212,255,1)');
+  const ethAnn = annual(eth);
+  document.getElementById('termBody').textContent = ethAnn != null
+    ? 'ETH funding annualizes to ' + (ethAnn >= 0 ? '+' : '') + ethAnn.toFixed(1) + '% - ' + (ethAnn > 30 ? 'crowded longs' : ethAnn < -5 ? 'crowded shorts' : 'balanced positioning')
+    : 'Waiting for OKX funding...';
+}
+
+loadAll();
+document.getElementById('refreshBtn').addEventListener('click', loadAll);
+// Visibility-gated (pass 299): a background tab does not poll; it catches up when shown.
+setInterval(() => { if (!document.hidden) loadAll(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastLoad > 30000) loadAll(); });
+</script>
+</body>
+</html>

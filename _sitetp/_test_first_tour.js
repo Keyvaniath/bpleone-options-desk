@@ -1,0 +1,24 @@
+// First-visit tour (12/27): shows once, stores only the choice, two paths, paper practice said up front.
+const assert = require('assert'); const T = require('./js/first-tour.js');
+let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+const st = () => ({ v: {}, getItem(k) { return k in this.v ? this.v[k] : null; }, setItem(k, x) { this.v[k] = String(x); } });
+const s = st();
+ok(T.shouldShow(s, '') === true, 'shows on a first visit');
+T.set('skip', s); ok(T.shouldShow(s, '') === false, 'skipped: never comes back by itself');
+ok(T.shouldShow(s, '?tour=1') && T.shouldShow(s, '?sym=SPY&tour=1') && !T.shouldShow(s, '?tour=10'), 'the footer link (?tour=1) reopens it');
+const s2 = st(); T.set('new', s2); ok(!T.shouldShow(s2, ''), 'answered: does not come back');
+ok(Object.keys(s2.v).join() === 'bpl_tour' && s2.v.bpl_tour === 'new', 'stores only the one choice');
+const N = T.steps('new'), R = T.steps('trader');
+ok(N.length === 5 && R.length === 5 && T.steps('x') === null, 'five steps on each path');
+ok(N.concat(R).every(x => /\.html/.test(x.href) && x.t && x.b && x.go), 'every step points to a real page');
+const pages = new Set(N.concat(R).map(x => x.href.split('?')[0])); const fs = require('fs');
+ok([...pages].every(p => fs.existsSync(p)), 'every page exists in the repo: ' + [...pages].join(', '));
+ok(!/(delta|gamma|IV|straddle|skew|Black-Scholes)/.test(N.map(x => x.b).join(' ')), 'beginner path stays in plain words');
+ok(/straddle/.test(R[1].b) && /delta, gamma, theta and vega/.test(R[3].b) && /Black-Scholes/.test(R[0].b), 'trader path goes to the numbers');
+const first = T.screen(null, 0);
+ok(/paper practice/.test(first) && /never places a trade/.test(first) && /not advice|nothing here is advice/.test(first), 'first screen says paper practice up front');
+ok(/I\u2019m new to options/.test(first) && /I trade options/.test(first) && /Skip the tour/.test(first), 'two choices and skip on the first screen');
+ok(/Step 1 of 5/.test(T.screen('new', 0)) && /Change path/.test(T.screen('new', 0)) && /data-act="done"/.test(T.screen('trader', 4)) && /Back/.test(T.screen('trader', 4)), 'step screens with back, next and done');
+const app = fs.readFileSync('js/app.js', 'utf8'); ok(/first-tour\.js/.test(app) && /Take the tour/.test(app), 'loaded on coach pages, footer link to reopen');
+ok(/classList\.contains\('coach'\)\) return null/.test(fs.readFileSync('js/onboarding.js', 'utf8')), 'old desk tour stays off the coach pages');
+console.log('first tour: ' + n + ' checks passed');
