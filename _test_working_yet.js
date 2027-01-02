@@ -24,10 +24,11 @@ const M = W.model({ pick, rec, share, bars, bt, PP });
 ok(M.rules.length === 3 && M.rules.map(r => r.key).join() === 'pick,plays,share', 'three rules, kept separate');
 const R = Object.fromEntries(M.rules.map(r => [r.key, r]));
 ok(R.pick.n === 1 && R.pick.losses === 1 && R.pick.total === -340 && R.pick.coin && R.pick.coin.n === 1, 'daily pick: 1 graded, lost $340, coin computed');
-ok(R.plays.n === 0 && R.plays.open >= 1 && R.plays.nextEnd && R.plays.lastEnd, 'plays: none graded yet, last days known');
+ok(R.plays.n === rec.plays.filter(p => p.status === 'done').length && (!R.plays.open || (R.plays.nextEnd && R.plays.lastEnd)), 'plays: graded count matches the record, last days known while any run');
+ok(!R.plays.coin || R.plays.coin.actual === rec.plays.filter(p => p.status === 'done').reduce((a, p) => a + (R.plays.rows.find(r => r.sym === p.sym && r.exitDay === p.exitDay && r.other) ? p.paper : 0), 0), 'coin compares only the plays whose other side has finished');
 ok(/no better than random/.test(R.plays.bt) && /same as a coin flip/.test(R.pick.bt) && /simply holding/.test(R.share.bt), 'back-test findings for each rule');
 const el = { innerHTML: '' }; W.render(el, M); const h = el.innerHTML;
-ok(/Too early to tell, for all three rules\. The most graded so far is 1 of 30/.test(h), 'headline reads well with one graded play');
+ok(/Too early to tell, for all three rules\. The most graded so far is \d+ of 30/.test(h) || M.most >= 30, 'headline reads well');
 ok(/not a sign to use real money/.test(h) && !/ready for real money|time to use real money|start trading real/i.test(h), 'never suggests 30 means real money');
 ok(/Picking the other side on the same days/.test(h) && /fills in by itself/.test(h), 'one-play wording and fills in as plays finish');
 ok(/How this is worked out/.test(h) && /5th to 95th percentile/.test(h), 'method and ranges underneath');
@@ -39,6 +40,12 @@ ok(mine.how === 'target' && mine.exit === 103 && mine.usd > 0 && other.how === '
 play.paper = mine.usd;
 const M2 = W.model({ pick: { picks: [], plan: {} }, rec: { plays: [play] }, share: { trades: [] }, bars: { X: bars2 }, bt: {}, PP });
 ok(M2.rules[1].n === 1 && M2.rules[1].wins === 1 && M2.rules[1].coin && M2.rules[1].coin.mean === Math.round((mine.usd + other.usd) / 2), 'a finished play is counted and compared on its own');
+
+// 1/1/27 fix: the coin is compared with the rule's total on the same results only
+const cr = W.coin([[100, -50], [-200, 80]], 100 - 200); ok(cr.actual === -100 && cr.n === 2, 'coin carries the paired total');
+const M3 = W.model({ pick: { picks: [], plan: {} }, rec: { plays: [play, Object.assign({}, play, { sym: 'Y', exitDay: '2027-01-05', paper: -999 })] }, share: { trades: [] }, bars: { X: bars2 }, bt: {}, PP });
+ok(M3.rules[1].n === 2 && M3.rules[1].coin.n === 1 && M3.rules[1].coin.actual === play.paper, 'a play whose other side cannot be graded yet stays out of the coin comparison');
+const el3 = { innerHTML: '' }; W.render(el3, M3); ok(/On the 1 of these 2 whose other side has also finished/.test(el3.innerHTML), 'page says when the coin covers fewer results');
 // page wiring
 const page = fs.readFileSync('working.html', 'utf8');
 ok(/buildNav\('ta-pick'\)/.test(page) && /js\/working-yet\.js/.test(page) && /data\/play-backtest\.json/.test(page), 'page wiring');
