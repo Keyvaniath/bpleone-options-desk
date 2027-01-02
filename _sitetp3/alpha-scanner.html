@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alpha Scanner — Unusual Volume + Brain Signals — bpleone / trade</title>
+<meta name="description" content="Scans the universe for unusual relative-volume surges (the equity whale-proxy) and pairs them with the brain's 5-day conviction to emit plain BUY / SELL / WATCH signals.">
+<link rel="stylesheet" href="css/style.css?v=v249">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#00d4ff">
+<style>
+.sig-pill { display:inline-block;padding:3px 10px;border-radius:6px;font-family:var(--font-mono);font-weight:800;font-size:12px;letter-spacing:0.4px; }
+.sig-BUY { background:rgba(16,185,129,0.16);color:var(--green); }
+.sig-SELL { background:rgba(220,38,38,0.16);color:var(--red); }
+.sig-WATCH { background:rgba(234,179,8,0.16);color:var(--yellow); }
+.sig-LEANBUY { background:rgba(16,185,129,0.08);color:var(--green); }
+.sig-LEANSELL { background:rgba(220,38,38,0.08);color:var(--red); }
+.sig-HOLD { background:rgba(148,163,184,0.12);color:var(--text-muted); }
+.scan-table { width:100%;border-collapse:collapse;font-family:var(--font-mono);font-size:13px; }
+.scan-table th { text-align:left;padding:8px 10px;color:var(--text-muted);font-size:10px;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid var(--border); }
+.scan-table td { padding:9px 10px;border-bottom:1px solid rgba(255,255,255,0.04); }
+.scan-table tr:hover { background:rgba(0,212,255,0.04); }
+.rvol-bar { display:inline-block;height:8px;border-radius:4px;background:var(--accent);vertical-align:middle;margin-left:6px; }
+.filter-btn { padding:7px 14px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--text-secondary);cursor:pointer;font-family:var(--font-mono);font-weight:700;font-size:12px;transition:all 0.15s; }
+.filter-btn.active { border-color:var(--accent);color:var(--accent);background:rgba(0,212,255,0.08); }
+.stat-chip { padding:14px 18px;border-radius:10px;background:var(--bg-elevated);text-align:center; }
+.stat-chip .n { font-family:var(--font-mono);font-size:28px;font-weight:800; }
+.stat-chip .l { font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);margin-top:4px; }
+</style>
+  <link rel="canonical" href="https://options.bpleone.com/alpha-scanner.html">
+</head>
+<body>
+<div id="site-nav"></div>
+
+<div class="container">
+  <div class="page-header">
+    <div>
+      <div class="page-title">📡 Alpha Scanner</div>
+      <div class="page-subtitle">Unusual <strong>relative-volume</strong> surges (the equity whale-proxy) crossed with the brain's 5-day conviction → plain <span style="color:var(--green);">BUY</span> / <span style="color:var(--red);">SELL</span> / <span style="color:var(--yellow);">WATCH</span> calls. Refreshed by the 24/7 worker as symbols rotate.</div>
+    </div>
+    <button class="action-btn" onclick="loadSignals()" style="padding:12px 22px;border-radius:8px;border:1px solid rgba(0,212,255,0.4);background:transparent;color:var(--accent);cursor:pointer;font-family:var(--font-mono);font-weight:700;">↻ Refresh</button>
+  </div>
+
+  <div id="live-status" style="margin-bottom:12px;padding:10px 14px;border-radius:8px;background:var(--bg-elevated);font-family:var(--font-mono);font-size:12px;color:var(--text-muted);">Checking live data feed…</div>
+
+  <div id="regime-banner" style="margin-bottom:16px;padding:12px 16px;border-radius:8px;display:none;font-size:13px;line-height:1.5;"></div>
+
+  <details id="training-status" style="margin-bottom:16px;border-radius:8px;background:var(--bg-elevated);border:1px solid var(--border);">
+    <summary style="padding:11px 14px;cursor:pointer;font-weight:700;font-size:13px;color:var(--text);">🧠 Is the brain training? <span id="ts-headline" style="font-weight:500;color:var(--text-muted);">checking…</span></summary>
+    <div id="ts-body" style="padding:4px 16px 16px;font-size:12.5px;color:var(--text-secondary);line-height:1.7;">—</div>
+  </details>
+
+  <div id="into-close" style="display:none;margin-bottom:16px;padding:14px 18px;border-radius:10px;background:rgba(168,85,247,0.10);border:1px solid rgba(168,85,247,0.4);">
+    <div style="font-weight:800;font-size:14px;color:#c084fc;margin-bottom:8px;">🔔 Large trades into the close <span id="ic-count" style="font-weight:500;color:var(--text-muted);font-size:12px;"></span></div>
+    <div id="ic-body" style="font-size:12.5px;color:var(--text-secondary);line-height:1.7;"></div>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:8px;">Unusual volume hitting the tape in the final hour (3–4pm ET) — the free-data proxy for institutional positioning into the close. Up + heavy volume = accumulation; down + heavy = distribution.</div>
+  </div>
+
+  <div class="grid grid-4 mb-24" id="stat-row">
+    <div class="stat-chip"><div class="n" id="c-buy" style="color:var(--green);">—</div><div class="l">Buy signals</div></div>
+    <div class="stat-chip"><div class="n" id="c-sell" style="color:var(--red);">—</div><div class="l">Sell / avoid</div></div>
+    <div class="stat-chip"><div class="n" id="c-watch" style="color:var(--yellow);">—</div><div class="l">Watch (vol surge)</div></div>
+    <div class="stat-chip"><div class="n" id="c-age">—</div><div class="l">Snapshot age</div></div>
+  </div>
+
+  <div class="flex gap-8 mb-16" id="filters">
+    <button class="filter-btn active" data-f="ACTIONABLE" onclick="setFilter('ACTIONABLE')">Actionable</button>
+    <button class="filter-btn" data-f="BUY" onclick="setFilter('BUY')">Buy</button>
+    <button class="filter-btn" data-f="SELL" onclick="setFilter('SELL')">Sell</button>
+    <button class="filter-btn" data-f="WATCH" onclick="setFilter('WATCH')">Watch</button>
+    <button class="filter-btn" data-f="ALL" onclick="setFilter('ALL')">All</button>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">Live signals</div><div class="mono" id="updated-at" style="font-size:11px;color:var(--text-muted);">—</div></div>
+    <div style="overflow-x:auto;">
+      <table class="scan-table">
+        <thead><tr>
+          <th>Symbol</th><th>Last</th><th>Day %</th><th>RVOL</th><th>Brain (5d)</th><th>Signal</th><th>Why</th>
+        </tr></thead>
+        <tbody id="scan-body"><tr><td colspan="7" style="padding:24px;text-align:center;color:var(--text-muted);">Loading signals…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="margin-top:18px;padding:14px 18px;border-radius:10px;background:rgba(148,163,184,0.06);border-left:3px solid var(--text-muted);font-size:12px;color:var(--text-muted);line-height:1.6;">
+    <strong>How to read this.</strong> Signals are <strong>cross-sectional relative strength</strong> — each name is ranked against the current universe, not an absolute line, so the list stays balanced in any regime. <span style="color:var(--green);">BUY</span> = strongest of the pack + volume confirmation. <span style="color:var(--red);">SELL</span> = weakest of the pack + volume (distribution / avoid / short). <span style="color:var(--yellow);">WATCH</span> = big volume surge, mid-pack strength — something's happening. Check the <strong>regime banner</strong> up top: in a bearish tape a "BUY" is the <em>relatively</em> strongest name (may still fall), so favor cash/shorts; in a bullish tape BUYs are outright longs. The "Brain 5D" column shows each name's live-calibrated P(up) for context, and a dash on NO PLAY days, when the daily calibration finds the model's direction signal uninformative. RVOL is time-of-day adjusted. The brain has <strong>no proven edge over market drift</strong> (graded live on the <a href="edge-scorecard.html" style="color:var(--accent);">Edge Scorecard</a>): treat every row as research, never as sizing.
+    <br><br>
+    <strong>What this is NOT.</strong> This is unusual <em>volume</em> + price action on free equity data — the honest TA proxy for institutional activity. It is <em>not</em> options-flow whale prints (sweeps/blocks/premium), which require a paid OPRA data feed. If you want true options flow, that's a data-subscription decision.
+  </div>
+</div>
+
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/notify.js?v=v249"></script>
+<script src="js/live.js?v=v249"></script>
+<script src="js/worker-bridge.js?v=v249"></script>
+<script>
+buildNav('alpha-scanner');
+
+const WORKER = (window.WorkerBridge && WorkerBridge.getUrl && WorkerBridge.getUrl())
+  || 'https://bpleone-brain-worker.brandonpleone.workers.dev';
+
+let _allSignals = [];
+let _filter = 'ACTIONABLE';
+let _stale = false;
+// Pass 342 (Brandon's 11/13 screenshot): on NO PLAY days the live calibration maps every name to the same constant
+// (44.8% on 11/13), so the page printed "55% ↓" on every row and a "BEARISH regime" computed from that constant.
+// When the brain has no read, say so: no per-row probability, no regime.
+let _noRead = false;
+function brainHasNoRead(sigs) {
+  if (!sigs.length) return false;
+  if (sigs.every(s => /^no play/i.test(s.reason || ''))) return true;
+  return new Set(sigs.map(s => Number(s.predProb).toFixed(4))).size === 1;
+}
+
+function pillClass(sig) {
+  return 'sig-pill sig-' + String(sig || 'HOLD').replace(/\s+/g, '');
+}
+function fmtVol(rvol) {
+  if (rvol == null) return '<span style="color:var(--text-muted);">—</span>';
+  const w = Math.min(60, Math.round(rvol * 14));
+  const col = rvol >= 2.5 ? 'var(--yellow)' : rvol >= 1.5 ? 'var(--accent)' : 'var(--text-muted)';
+  return '<span style="color:' + col + ';font-weight:700;">' + rvol.toFixed(1) + '×</span>'
+    + '<span class="rvol-bar" style="width:' + w + 'px;background:' + col + ';"></span>';
+}
+function fmtBrain(s) {
+  if (_noRead || s.predProb == null) return '<span style="color:var(--text-muted);" title="No read: NO PLAY (the daily calibration says the direction signal is uninformative)">—</span>';
+  const pct = Math.round(s.predProb * 100);
+  const up = s.dirUp;
+  const shown = up ? pct : (100 - pct);
+  const col = up ? 'var(--green)' : 'var(--red)';
+  return '<span style="color:' + col + ';font-weight:700;">' + shown + '% ' + (up ? '↑' : '↓') + '</span>';
+}
+function setFilter(f) {
+  _filter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.f === f));
+  render();
+}
+function render() {
+  const body = document.getElementById('scan-body');
+  let rows = _allSignals.slice();
+  let fallbackNote = '';
+  if (_filter === 'ACTIONABLE') {
+    rows = rows.filter(s => s.signal === 'BUY' || s.signal === 'SELL' || s.signal === 'WATCH');
+    // Never show an empty page: if nothing is actionable, surface the most
+    // active names (top by conviction x volume) so there's always a watchlist.
+    if (rows.length === 0 && _allSignals.length > 0) {
+      // Pass 342: rank by what the note says. The old sort used `rank`, which put 0.5x-volume bond ETFs on top.
+      rows = _allSignals.slice().sort((a, b) => (b.rvol || 0) - (a.rvol || 0)).slice(0, 10);
+      fallbackNote = _noRead
+        ? 'No calls today (NO PLAY: the brain\u2019s direction signal is uninformative). Showing the 10 names with the highest relative volume: volume only, not a signal.'
+        : 'No high-conviction signals right now. Showing the 10 names with the highest relative volume: volume only, not a signal.';
+    }
+  } else if (_filter !== 'ALL') {
+    rows = rows.filter(s => s.signal === _filter);
+  }
+  if (rows.length === 0) {
+    body.innerHTML = '<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--text-muted);">No ' + (_filter === 'ALL' ? '' : _filter.toLowerCase() + ' ') + 'signals right now. The scanner refreshes as the worker rotates symbols (market hours, ~6 min full cycle).</td></tr>';
+    return;
+  }
+  let noteHtml = '';
+  if (_stale) noteHtml += '<tr><td colspan="7" style="padding:10px 12px;background:rgba(234,179,8,0.10);color:var(--yellow);font-size:11px;">⏸ Market closed — values are from the last scan, not live. They refresh when the market reopens (8am–5pm ET).</td></tr>';
+  if (fallbackNote) noteHtml += '<tr><td colspan="7" style="padding:10px 12px;background:rgba(234,179,8,0.06);color:var(--yellow);font-size:11px;">' + fallbackNote + '</td></tr>';
+  body.innerHTML = noteHtml;
+  body.innerHTML += rows.map(s => {
+    const chgCol = (s.changePct || 0) >= 0 ? 'var(--green)' : 'var(--red)';
+    return '<tr>'
+      + '<td style="font-weight:800;">' + s.sym + '</td>'
+      + '<td>$' + (s.last != null ? Number(s.last).toFixed(2) : '—') + '</td>'
+      + '<td style="color:' + chgCol + ';">' + ((s.changePct || 0) >= 0 ? '+' : '') + (s.changePct || 0).toFixed(2) + '%</td>'
+      + '<td>' + fmtVol(s.rvol) + '</td>'
+      + '<td>' + fmtBrain(s) + '</td>'
+      + '<td><span class="' + pillClass(s.signal) + '">' + s.signal + '</span></td>'
+      + '<td style="color:var(--text-secondary);font-size:12px;">' + (s.reason || '') + '</td>'
+      + '</tr>';
+  }).join('');
+}
+async function loadSignals() {
+  const body = document.getElementById('scan-body');
+  try {
+    const r = await fetch(WORKER + '/brain/signals', { cache: 'no-store' });
+    const j = await r.json();
+    _allSignals = Array.isArray(j.signals) ? j.signals : [];
+    _noRead = brainHasNoRead(_allSignals);
+    const counts = j.counts || {};
+    document.getElementById('c-buy').textContent = counts.BUY || 0;
+    document.getElementById('c-sell').textContent = counts.SELL || 0;
+    document.getElementById('c-watch').textContent = counts.WATCH || 0;
+    // Pass 236: regime banner — context for the cross-sectional signals
+    const rb = document.getElementById('regime-banner');
+    if (rb && _noRead) {
+      rb.style.display = 'block';
+      rb.style.background = 'rgba(148,163,184,0.08)';
+      rb.style.borderLeft = '4px solid var(--text-muted)';
+      rb.innerHTML = 'Brain regime: <strong style="color:var(--text-secondary);">NO READ</strong> '
+        + '<span style="color:var(--text-muted);">(NO PLAY today)</span><br>'
+        + '<span style="color:var(--text-secondary);font-size:12px;">The brain refits its calibration daily on its own graded 5-day calls; today the fit says its direction signal carries no information, so every name maps to the same probability and there is no regime to read. <a href="today.html" style="color:var(--accent);">Why →</a></span>';
+    } else if (rb && j.regime && j.regime !== 'unknown') {
+      const mp = Math.round((j.universe_mean_prob || 0.5) * 100);
+      const cfg = {
+        bullish: { c: 'var(--green)', bg: 'rgba(16,185,129,0.10)', t: 'BULLISH', m: 'The brain is net-bullish on the tape — favor the long (BUY) names below.' },
+        bearish: { c: 'var(--red)', bg: 'rgba(220,38,38,0.10)', t: 'BEARISH', m: 'The brain is net-bearish — favor cash / shorts. "BUY" rows are RELATIVE strength (strongest of the pack) and can still fall in a down tape.' },
+        neutral: { c: 'var(--yellow)', bg: 'rgba(234,179,8,0.10)', t: 'NEUTRAL', m: 'Mixed tape — the long/short split is balanced; trade the strongest vs the weakest.' }
+      }[j.regime];
+      if (cfg) {
+        rb.style.display = 'block';
+        rb.style.background = cfg.bg;
+        rb.style.borderLeft = '4px solid ' + cfg.c;
+        rb.innerHTML = 'Brain regime: <strong style="color:' + cfg.c + ';">' + cfg.t + '</strong> '
+          + '<span style="color:var(--text-muted);">(avg 5d outlook ' + mp + '% up across ' + _allSignals.length + ' names)</span><br>'
+          + '<span style="color:var(--text-secondary);font-size:12px;">' + cfg.m + ' Signals are cross-sectional relative strength — each name ranked vs the universe, so the list stays balanced in any regime.</span>';
+      }
+    } else if (rb) { rb.style.display = 'none'; }
+    const ageSec = j.ageSec || 0;
+    const stale = j.updatedAt && ageSec > 1800;  // >30 min → market closed / scanner idle
+    const ageStr = !j.updatedAt ? '—'
+      : ageSec < 90 ? (ageSec + 's')
+      : ageSec < 5400 ? (Math.round(ageSec / 60) + 'm')
+      : (Math.round(ageSec / 360) / 10 + 'h');
+    document.getElementById('c-age').textContent = ageStr;
+    const ua = document.getElementById('updated-at');
+    if (!j.updatedAt) {
+      ua.textContent = 'no snapshot yet — connect the worker on worker-setup';
+      ua.style.color = 'var(--text-muted)';
+    } else if (stale) {
+      ua.innerHTML = '⏸ Market closed · last scan ' + ageStr + ' ago (' + new Date(j.updatedAt).toLocaleString() + ') — signals resume at next open';
+      ua.style.color = 'var(--yellow)';
+    } else {
+      ua.textContent = 'live · updated ' + new Date(j.updatedAt).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET · ' + _allSignals.length + ' symbols';
+      ua.style.color = 'var(--text-muted)';
+    }
+    _stale = stale;
+    // Pass 241: large-trades-into-the-close highlight
+    const ic = document.getElementById('into-close');
+    const icList = Array.isArray(j.into_close) ? j.into_close : [];
+    if (ic) {
+      if (!stale && icList.length > 0) {
+        document.getElementById('ic-count').textContent = '· ' + j.into_close_count + ' name' + (j.into_close_count === 1 ? '' : 's') + ' flagged';
+        document.getElementById('ic-body').innerHTML = icList.map(s => {
+          const col = (s.changePct || 0) >= 0 ? 'var(--green)' : 'var(--red)';
+          return '<div style="padding:3px 0;"><strong>' + s.sym + '</strong> <span style="color:' + col + ';">' + ((s.changePct||0)>=0?'+':'') + (s.changePct||0).toFixed(2) + '%</span> · <span style="color:#c084fc;font-weight:700;">' + (s.rvol||0).toFixed(1) + '× vol</span> — ' + (s.closeNote || '') + '</div>';
+        }).join('');
+        ic.style.display = 'block';
+      } else {
+        ic.style.display = 'none';
+      }
+    }
+    render();
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--red);">Could not reach the brain worker. Connect it on <a href="worker-setup.html" style="color:var(--accent);">worker-setup</a>.</td></tr>';
+  }
+}
+async function loadHealth() {
+  const el = document.getElementById('live-status');
+  if (!el) return;
+  try {
+    const r = await fetch(WORKER + '/brain/health', { cache: 'no-store' });
+    const h = await r.json();
+    const tickAgo = h.lastTickAgo;
+    const live = h.market_open && tickAgo != null && tickAgo < 180;
+    const dot = live ? '🟢' : ((h.self_sustaining || h.audit_pass) ? '🟡' : '🔴');
+    const state = h.market_open ? (live ? 'LIVE' : 'connecting…') : 'market closed';
+    const trained = (h.model_trained || 0).toLocaleString();
+    el.innerHTML = dot + ' <strong style="color:' + (live ? 'var(--green)' : 'var(--yellow)') + ';">' + state + '</strong>'
+      + ' &middot; brain trained on <strong style="color:var(--text);">' + trained + '</strong> real examples'
+      + ' &middot; worker <span style="color:var(--text-secondary);">' + (h.worker_version || '?') + '</span>'
+      + ' &middot; last tick ' + (tickAgo != null ? tickAgo + 's ago' : '—')
+      + ' &middot; data: <span style="color:var(--text-secondary);">' + (h.data_source || '?') + '</span>';
+    el.style.color = 'var(--text-secondary)';
+  } catch (e) {
+    el.innerHTML = '🔴 <strong style="color:var(--red);">Brain worker unreachable</strong> — connect it on <a href="worker-setup.html" style="color:var(--accent);">worker-setup</a>';
+  }
+}
+async function loadLearning() {
+  const head = document.getElementById('ts-headline');
+  const body = document.getElementById('ts-body');
+  if (!head || !body) return;
+  try {
+    const r = await fetch(WORKER + '/brain/learning', { cache: 'no-store' });
+    const L = await r.json();
+    const trained = (L.foundation_trained || 0).toLocaleString();
+    const pct = v => v == null ? '—' : (v * 100).toFixed(1) + '%';
+    const midActive = L.mid_learning_active;
+    head.innerHTML = midActive
+      ? '<span style="color:var(--green);">Yes — learning from live results</span>'
+      : '<span style="color:var(--accent);">Yes (on history) — live self-learning starts in ~' + (L.days_to_first_mid_resolution ?? '?') + ' days</span>';
+    // Stage 1
+    let html = '<div style="margin-bottom:10px;"><strong style="color:var(--green);">✅ Stage 1 — Foundation (done):</strong> trained on <strong style="color:var(--text);">' + trained + '</strong> real historical examples'
+      + (L.last_champion ? ' · winning config <span style="color:var(--accent);">' + L.last_champion + '</span>' : '')
+      + (L.sym_bias_symbols ? ' · ' + L.sym_bias_symbols + ' symbols individually calibrated' : '') + '</div>';
+    // Stage 2
+    const s2icon = midActive ? '✅' : '⏳';
+    const s2col = midActive ? 'var(--green)' : 'var(--yellow)';
+    html += '<div style="margin-bottom:10px;"><strong style="color:' + s2col + ';">' + s2icon + ' Stage 2 — Live self-learning'
+      + (midActive ? ' (active):</strong> ' : ' (pending):</strong> ')
+      + '<strong style="color:var(--text);">' + (L.live_captures_clean || 0).toLocaleString() + '</strong> live predictions captured · '
+      + '<strong style="color:var(--text);">' + (L.mid_resolved || 0) + '</strong> scored at 5 days'
+      + (midActive ? ' (<strong style="color:var(--text);">' + pct(L.mid_accuracy) + '</strong> correct, the brain learns from each)' : ' — first scores in <strong>~' + (L.days_to_first_mid_resolution ?? '?') + ' days</strong> (a 5-trading-day call can\'t be graded until 5 days pass)')
+      + '</div>';
+    // Early read
+    if (L.early_read_1d_resolved > 0) {
+      const er = L.early_read_1d_accuracy;
+      const erCol = er == null ? 'var(--text-muted)' : er >= 0.5 ? 'var(--green)' : 'var(--red)';
+      html += '<div style="margin-bottom:10px;">📊 <strong>1-day early read</strong> (leading indicator, not what it trains on): <strong style="color:' + erCol + ';">' + pct(er) + '</strong> directional accuracy over ' + L.early_read_1d_resolved + ' recent calls.</div>';
+    }
+    // Signal pipeline
+    html += '<div style="font-size:11.5px;color:var(--text-muted);border-top:1px solid var(--border);padding-top:9px;">How training becomes a signal: <span style="color:var(--text-secondary);">model weights → probability per symbol → ranked against the whole universe → BUY / SELL / WATCH below.</span> Every time it learns, those probabilities shift, so the signals improve.</div>';
+    body.innerHTML = html;
+  } catch (e) {
+    head.innerHTML = '<span style="color:var(--text-muted);">worker unreachable</span>';
+    body.innerHTML = '<span style="color:var(--text-muted);">Could not load training status.</span>';
+  }
+}
+loadHealth();
+loadLearning();
+loadSignals();
+setInterval(loadHealth, 60000);
+setInterval(loadLearning, 120000);
+setInterval(loadSignals, 60000);
+</script>
+<div id="site-footer"></div>
+</body>
+</html>

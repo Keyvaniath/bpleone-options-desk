@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" class="coach">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My watchlist · bpleone / trade</title>
+<meta name="description" content="The names you follow, one short card each: trend, this week's priced move, whether options look pricey, any open paper play and the next earnings date. Saved only in your browser.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/style.css?v=v249">
+<link rel="stylesheet" href="css/coach.css?v=10">
+<link rel="stylesheet" href="css/tracker.css?v=v249">
+<link rel="stylesheet" href="css/watch-cards.css?v=1">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f3f5ff">
+<link rel="canonical" href="https://options.bpleone.com/my-watchlist.html">
+</head>
+<body>
+<div id="site-nav"></div>
+<div class="container" id="main-content">
+  <div class="page-header"><div>
+    <div class="page-title">⭐ My watchlist</div>
+    <div class="page-subtitle">The names you follow, one short card each</div>
+  </div></div>
+  <div class="card mb-16 mw" id="list"><p class="mw-note">Reading your names…</p></div>
+</div>
+<div id="site-footer"></div>
+<script src="js/data-provider.js?v=v249"></script>
+<script src="js/ai-client.js?v=v249"></script>
+<script src="js/app.js?v=v249"></script>
+<script src="js/options-snap.js?v=v249"></script>
+<script src="js/trade-plan.js?v=2"></script>
+<script src="js/pick-plan.js?v=6"></script>
+<script src="js/vol-sheet.js?v=2"></script>
+<script src="js/open-board.js?v=3"></script>
+<script src="js/watch-cards.js?v=1"></script>
+<script>
+buildNav('tracker');
+(async () => {
+  const get = async u => { try { const r = await fetch(u + '?b=' + Math.floor(Date.now() / 300000)); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+  const el = document.getElementById('list');
+  const [screen, rec, quotes, pq, crush] = await Promise.all([get('data/snap/ta-screen.json'), get('data/snap/play-record.json'), get('data/snap/quotes.json'), get('data/snap/play-quotes.json'), get('data/iv-crush.json')]);
+  if (!screen || !screen.rows) { el.innerHTML = '<p class="mw-note">Your watchlist could not load: the chart data did not come through. Try again in a minute.</p>'; return; }
+  let board = null; try { if (rec) board = OpenBoard.model(rec, screen, quotes, pq, Date.now(), { PP: window.PickPlan, TP: window.TradePlan }); } catch (e) {}
+  const chains = {};
+  const draw = async () => {
+    const watch = WatchCards.load();
+    const need = WatchCards.names(watch, screen).filter(s => !(s in chains));
+    const got = await Promise.all(need.map(s => OptionsSnap.chain(s).catch(() => null)));
+    need.forEach((s, i) => { chains[s] = got[i]; });
+    const ok = {}; Object.keys(chains).forEach(s => { if (chains[s]) ok[s] = chains[s]; });
+    const vol = VolSheet.model(ok, screen, crush, window.PickPlan);
+    WatchCards.render(el, WatchCards.model({ watch, screen, vol, rec, board, crush }), {
+      onAdd: s => { const w = WatchCards.load(); if (w.indexOf(s) < 0) w.push(s); WatchCards.save(w); draw().then(() => { const c = document.getElementById('mw-' + s); if (c) c.scrollIntoView({ block: 'start' }); }); },
+      onRemove: s => { WatchCards.save(WatchCards.load().filter(x => x !== s)); draw(); }
+    });
+  };
+  await draw();
+})();
+</script>
+<script src="js/analytics.js?v=v249" defer></script>
+</body>
+</html>
