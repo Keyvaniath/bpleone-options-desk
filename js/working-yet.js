@@ -62,6 +62,9 @@
 
   // Coin-flip totals from pairs [ruleSide, otherSide]: mean, 5th and 95th percentile, and how often the coin did at
   // least as well as the rule's real total.
+  // The rule's own total on the results whose other side has also finished (the coin compares like with like).
+  function paired(pairs) { return pairs.reduce(function (a, x) { return a + x[0]; }, 0); }
+
   function coin(pairs, actual) {
     var n = pairs.length; if (!n) return null;
     var mean = pairs.reduce(function (a, x) { return a + (x[0] + x[1]) / 2; }, 0);
@@ -70,26 +73,26 @@
       pairs.forEach(function (x) { var nx = []; sums.forEach(function (s) { nx.push(s + x[0], s + x[1]); }); sums = nx; });
       sums.sort(function (a, b) { return a - b; });
       var q = function (f) { return sums[Math.min(sums.length - 1, Math.max(0, Math.round(f * (sums.length - 1))))]; };
-      return { mean: Math.round(mean), lo: Math.round(q(0.05)), hi: Math.round(q(0.95)), atLeast: r2(sums.filter(function (s) { return s >= actual - 1e-9; }).length / sums.length), exact: true, n: n };
+      return { mean: Math.round(mean), lo: Math.round(q(0.05)), hi: Math.round(q(0.95)), atLeast: r2(sums.filter(function (s) { return s >= actual - 1e-9; }).length / sums.length), exact: true, n: n, actual: Math.round(actual) };
     }
     var sd = Math.sqrt(pairs.reduce(function (a, x) { var h = (x[0] - x[1]) / 2; return a + h * h; }, 0));
-    return { mean: Math.round(mean), lo: Math.round(mean - 1.645 * sd), hi: Math.round(mean + 1.645 * sd), atLeast: sd > 0 ? r2(1 - TP().ncdf((actual - mean) / sd)) : (actual <= mean ? 1 : 0), exact: false, n: n };
+    return { mean: Math.round(mean), lo: Math.round(mean - 1.645 * sd), hi: Math.round(mean + 1.645 * sd), atLeast: sd > 0 ? r2(1 - TP().ncdf((actual - mean) / sd)) : (actual <= mean ? 1 : 0), exact: false, n: n, actual: Math.round(actual) };
   }
 
   // Share rule coin: returns for the same holding length bought at a random open over the prior window.
   function shareCoin(trades, barsBy) {
-    var mu = 0, v = 0, used = 0;
+    var mu = 0, v = 0, used = 0, actual = 0;
     trades.forEach(function (t) {
       var b = barsBy[t.sym] || [], ei = idx(b, t.entryDay), xi = idx(b, t.exitDay); if (ei < 0 || xi < 0) return;
       var h = xi - ei, rs = [];
       for (var i = Math.max(0, ei - SHARE_WINDOW); i < ei && i + h < b.length; i++) rs.push((b[i + h].o / b[i].o - 1) * 100 - SHARE_COST);
       if (rs.length < 20) return;
       var m = rs.reduce(function (a, x) { return a + x; }, 0) / rs.length, s2 = rs.reduce(function (a, x) { return a + (x - m) * (x - m); }, 0) / (rs.length - 1);
-      mu += m; v += s2; used++;
+      mu += m; v += s2; used++; actual += t.retPct || 0;
     });
     if (!used) return null;
-    var actual = trades.reduce(function (a, t) { return a + (t.retPct || 0); }, 0), sd = Math.sqrt(v);
-    return { mean: r2(mu), lo: r2(mu - 1.645 * sd), hi: r2(mu + 1.645 * sd), atLeast: sd > 0 ? r2(1 - TP().ncdf((actual - mu) / sd)) : null, n: used, unit: 'pct' };
+    var sd = Math.sqrt(v);
+    return { mean: r2(mu), lo: r2(mu - 1.645 * sd), hi: r2(mu + 1.645 * sd), atLeast: sd > 0 ? r2(1 - TP().ncdf((actual - mu) / sd)) : null, n: used, unit: 'pct', actual: r2(actual) };
   }
 
   // One honest line.
@@ -119,14 +122,14 @@
       pRows.push({ sym: p.sym, side: p.side, entryDay: p.entryDay, exitDay: p.exitDay, how: p.how, usd: p.usdPerContract, other: other });
       if (other) pPairs.push([p.usdPerContract, other.usd]);
     });
-    var pUsd = pDone.reduce(function (a, p) { return a + (p.usdPerContract || 0); }, 0), pC = coin(pPairs, pUsd);
+    var pUsd = pDone.reduce(function (a, p) { return a + (p.usdPerContract || 0); }, 0), pC = coin(pPairs, paired(pPairs));
     var pOpen = pk.filter(function (p) { return p.status !== 'done'; });
     var tb = inp.bt && inp.bt.ta, tbS = tb && tb.daily && tb.daily.SPY && tb.daily.SPY['wide/rsi2_pullback'], tbQ = tb && tb.daily && tb.daily.QQQ && tb.daily.QQQ['hold1/macd_cross'];
     var tbB = tb && tb.daily && tb.daily.SPY && tb.daily.SPY['wide/baseline_call_every_day'];
     rules.push({ key: 'pick', name: 'Daily SPY and QQQ pick', what: 'One call or put on SPY or QQQ when its chart rule fires, in at the next open, out within a few days.',
       n: pDone.length, wins: pDone.filter(function (p) { return p.usdPerContract > 0; }).length, losses: pDone.filter(function (p) { return !(p.usdPerContract > 0); }).length,
       total: pUsd, unit: 'usd', coin: pC, rows: pRows, open: pOpen.length, nextEnd: pOpen.length && PP ? pOpen.map(function (p) { return p.entryDay ? PP.nthSession(p.entryDay, (plan[p.sym] || {}).maxHold || 1) : null; }).filter(Boolean).sort()[0] || null : null,
-      verdict: verdict(pDone.length, pUsd, pC),
+      verdict: verdict(pDone.length, pC ? pC.actual : pUsd, pC),
       bt: tbS && tbQ ? 'In its back-test on 2019 onward, years the rule never saw when it was chosen, SPY\u2019s rule was right about direction ' + Math.round(tbS.test.dir_hit_pct) + '% of the time, the same as a coin flip, and over ' + tbS.test.n + ' picks lost ' + Math.abs(tbS.test.total_units).toFixed(1) + ' times what one option cost. QQQ\u2019s made ' + tbQ.test.total_units.toFixed(1) + ' times the cost of one option over ' + tbQ.test.n + ' picks, about break-even.' + (tbB ? ' Buying a SPY call every day lost ' + Math.abs(tbB.test.total_units).toFixed(1) + ' times the cost of one option.' : '') : null });
     // ---- four-check paper plays
     var pl = (inp.rec && inp.rec.plays) || [], lDone = pl.filter(function (p) { return p.status === 'done'; }), lPairs = [], lRows = [];
@@ -135,20 +138,20 @@
       lRows.push({ sym: p.sym, side: p.side, entryDay: p.entryDay, exitDay: p.exitDay, how: p.how, usd: p.paper, other: other });
       if (other && p.paper != null) lPairs.push([p.paper, other.usd]);
     });
-    var lUsd = lDone.reduce(function (a, p) { return a + (p.paper || 0); }, 0), lC = coin(lPairs, lUsd);
+    var lUsd = lDone.reduce(function (a, p) { return a + (p.paper || 0); }, 0), lC = coin(lPairs, paired(lPairs));
     var lOpen = pl.filter(function (p) { return p.status === 'open'; }), lWait = pl.filter(function (p) { return p.status === 'waiting'; });
     var ends = lOpen.map(function (p) { return PP ? PP.nthSession(p.entryDay, PLAY_HOLD) : null; }).filter(Boolean).sort();
     var pb = inp.bt && inp.bt.play, pbR = pb && pb.pooled && pb.pooled.late, pbX = pb && pb.random && pb.random.late;
     rules.push({ key: 'plays', name: 'Paper plays (four checks)', what: 'A call or put on any of the site\u2019s other names when all four chart checks agree, with a stop, a target and five days at most.',
       n: lDone.length, wins: lDone.filter(function (p) { return p.paper > 0; }).length, losses: lDone.filter(function (p) { return !(p.paper > 0); }).length,
       total: lUsd, unit: 'usd', coin: lC, rows: lRows, open: lOpen.length, waiting: lWait.length, nextEnd: ends[0] || null, lastEnd: ends[ends.length - 1] || null,
-      verdict: verdict(lDone.length, lUsd, lC),
+      verdict: verdict(lDone.length, lC ? lC.actual : lUsd, lC),
       bt: pbR && pbX ? 'In its back-test from 2019 on, ' + pbR.plays.toLocaleString('en-US') + ' plays were right about direction ' + pbR.dirRight.toFixed(0) + '% of the time and the option lost ' + Math.abs(pbR.avgOpt).toFixed(1) + '% a play on average. Picking call or put at random on the same names lost ' + Math.abs(pbX.avgOpt).toFixed(1) + '% a play and was right ' + pbX.dirRight.toFixed(0) + '% of the time: the rule did no better than random.' : null });
     // ---- share rule
     var tr = (inp.share && inp.share.trades) || [], sDone = tr.filter(function (t) { return t.status === 'done'; });
     var sPct = r2(sDone.reduce(function (a, t) { return a + (t.retPct || 0); }, 0)), sC = shareCoin(sDone, bars);
     var sb = inp.bt && inp.bt.share && inp.bt.share.names, sbS = sb && sb.SPY && sb.SPY.since2019, sbQ = sb && sb.QQQ && sb.QQQ.since2019;
-    var sv = verdict(sDone.length, sPct, sC ? { lo: sC.lo, hi: sC.hi, atLeast: sC.atLeast } : null);
+    var sv = verdict(sDone.length, sC ? sC.actual : sPct, sC ? { lo: sC.lo, hi: sC.hi, atLeast: sC.atLeast } : null);
     rules.push({ key: 'share', name: 'Share rule (SPY and QQQ shares)', what: 'Buy shares after a weak close, sell after a strong close. Shares only, no options.',
       n: sDone.length, wins: sDone.filter(function (t) { return t.retPct > 0; }).length, losses: sDone.filter(function (t) { return !(t.retPct > 0); }).length,
       total: sPct, unit: 'pct', coin: sC, rows: sDone.map(function (t) { return { sym: t.sym, side: 'shares', entryDay: t.entryDay, exitDay: t.exitDay, pct: t.retPct }; }),
@@ -171,8 +174,10 @@
       + '<div class="wy-count"><b>' + r.n + ' of ' + need + '</b> graded</div>';
     if (r.n) {
       h += '<p class="wy-big">Won ' + r.wins + ', lost ' + r.losses + ': <b class="' + (r.total >= 0 ? 'g' : 'r') + '">' + amt(r, r.total) + '</b> ' + (r.unit === 'pct' ? 'added up across trades' : 'on paper, one contract each') + '.</p>';
-      if (r.coin && r.coin.n === 1 && r.rows[0] && r.rows[0].other) h += '<p>Picking the other side on the same days, with the same stop, target and pricing, would have made <b>' + amt(r, r.rows[0].other.usd) + '</b>. A coin flip between the two averages ' + amt(r, r.coin.mean) + '.</p>';
-      else if (r.coin) h += '<p>A coin flip on the same days' + (r.unit === 'pct' ? ', holding as long,' : ', with the same stops, targets and pricing,') + ' would average <b>' + amt(r, r.coin.mean) + '</b>, and 9 times in 10 land between ' + amt(r, r.coin.lo) + ' and ' + amt(r, r.coin.hi) + '.</p>';
+      var one = r.coin && r.coin.n === 1 ? r.rows.filter(function (x) { return x.other; })[0] : null;
+      var part = r.coin && r.coin.n < r.n ? 'On the ' + r.coin.n + ' of these ' + r.n + ' whose other side has also finished, the rule made <b>' + amt(r, r.coin.actual) + '</b>. ' : '';
+      if (one) h += '<p>' + part + 'Picking the other side on the same days, with the same stop, target and pricing, would have made <b>' + amt(r, one.other.usd) + '</b>. A coin flip between the two averages ' + amt(r, r.coin.mean) + '.</p>';
+      else if (r.coin) h += '<p>' + part + 'A coin flip on the same days' + (r.unit === 'pct' ? ', holding as long,' : ', with the same stops, targets and pricing,') + ' would average <b>' + amt(r, r.coin.mean) + '</b>, and 9 times in 10 land between ' + amt(r, r.coin.lo) + ' and ' + amt(r, r.coin.hi) + '.</p>';
     }
     h += '<p class="wy-line"><b>' + esc(V.label) + ':</b> ' + esc(V.line) + '</p>';
     if (r.key === 'plays' && (r.open || r.waiting)) h += '<p class="wy-sub">Running now: ' + r.open + (r.waiting ? ', plus ' + r.waiting + ' waiting for the next open' : '') + '.' + (r.nextEnd ? ' They reach their last day ' + (r.lastEnd && r.lastEnd !== r.nextEnd ? 'between ' + day(r.nextEnd) + ' and ' + day(r.lastEnd) : 'on ' + day(r.nextEnd)) + ', and any can end sooner at its stop or target. This page fills in by itself as they finish.' : '') + '</p>';
