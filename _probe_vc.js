@@ -1,14 +1,16 @@
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch();
-  for (const [w, tag] of [[390, 'p'], [1280, 'd']]) {
-    const ctx = await b.newContext({ viewport: { width: w, height: 900 } });
+  const P = [['ta-pick.html', ['#scoreStrip', '#scoreBody', '#recordSum', '#playSum']], ['about.html', ['main']], ['index.html', ['main']], ['working.html', ['#wy']], ['week.html', ['main']],
+    ['play-lessons.html', ['main']], ['open-plays.html', ['main']], ['learn.html', ['main']], ['options-basics.html', ['main']], ['edge-scorecard.html', ['main']], ['proof.html', ['main']], ['today.html', ['main']]];
+  for (const [p, sels] of P) {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(() => { try { localStorage.setItem('tour_seen_v1', '1'); localStorage.setItem('bpleone_no_track', '1'); } catch (e) {} });
-    const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e.message).slice(0, 120)));
-    const r = await pg.goto('https://options.bpleone.com/working.html?v=' + Date.now(), { waitUntil: 'networkidle' }); await pg.waitForTimeout(6000);
-    const o = await pg.evaluate(() => { const s = [...document.scripts].map(x => x.getAttribute('src') || '').find(x => /working-yet/.test(x)); const c = document.querySelector('#rule-plays'); return { src: s, over: document.documentElement.scrollWidth - innerWidth, plays: c ? c.innerText.replace(/\s+/g, ' ').slice(0, 700) : 'missing' }; });
-    console.log('PAGE ' + tag + ' status=' + (r && r.status()) + ' ' + JSON.stringify(o) + ' ERRS=' + JSON.stringify(errs));
-    const e = await pg.$('#rule-plays'); if (e) await e.screenshot({ path: '/tmp/shots/wy-' + tag + '.jpg', type: 'jpeg', quality: 60 });
+    const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e.message).slice(0, 100)));
+    const r = await pg.goto('https://options.bpleone.com/' + p, { waitUntil: 'networkidle' }).catch(() => null); await pg.waitForTimeout(7000);
+    const out = await pg.evaluate(ss => ss.map(s => { const e = document.querySelector(s) || document.body; return s + ': ' + e.innerText.replace(/\s+/g, ' ').slice(0, 2500); }), sels);
+    console.log('PAGE ' + p + ' status=' + (r && r.status()) + ' ERRS=' + JSON.stringify(errs));
+    out.forEach(t => { const m = t.match(/.{0,110}(\bwon\b|\blost\b|wins?\b|loss|graded|record|\$[0-9,]+|win rate|coin|edge|beats?|accura|\d+%).{0,110}/gi) || []; console.log('  ' + t.slice(0, 40) + ' :: ' + JSON.stringify(m.slice(0, 14))); });
     await ctx.close();
   }
   await b.close();
