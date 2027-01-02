@@ -616,7 +616,7 @@ function buildFooter() {
     + '<div style="max-width:1400px;margin:0 auto;"><div class="disclaimer">'
     + '<strong>Risk Disclosure:</strong> Content on bpleone.com is for educational and informational purposes only and is not investment advice or a recommendation to buy or sell any security. Options trading involves substantial risk of loss and is not suitable for every investor. Past performance is not indicative of future results. Always consult a licensed financial advisor before making investment decisions.'
     + '</div></div>'
-    + '<div class="footer-bottom"><div>© 2026 bpleone. All rights reserved.</div><div>Made in Southern California</div></div>'
+    + '<div class="footer-bottom"><div>© ' + new Date().getFullYear() + ' bpleone. All rights reserved.</div><div>Made in Southern California</div></div>'
     + '</footer>';
 }
 

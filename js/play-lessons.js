@@ -127,7 +127,9 @@
 
   function render(el, M) {
     var n = M.done.length;
-    var head = '<div class="pl-sum"><div class="pl-big"><b>' + n + '</b> finished paper play' + (n === 1 ? '' : 's') + '</div>'
+    var nPick = M.done.filter(function (x) { return x.src === 'pick'; }).length, nPlay = n - nPick;
+    // 1/2/27: the other pages count the two rules apart (18 paper plays, 1 daily pick), so this total says what it adds up.
+    var head = '<div class="pl-sum"><div class="pl-big"><b>' + n + '</b> finished paper trade' + (n === 1 ? '' : 's') + (nPick && nPlay ? ': ' + nPlay + ' paper play' + (nPlay === 1 ? '' : 's') + ' and ' + nPick + ' daily pick' + (nPick === 1 ? '' : 's') : '') + '</div>'
       + (n ? '<div class="pl-split"><span class="g">' + M.wins + ' won</span> \u00b7 <span class="r">' + M.losses + ' lost</span> \u00b7 ' + usd(M.usd) + ' on paper</div>' : '') + '</div>';
     var src = n ? '<div class="pl-all"><div class="pl-tt">Where all the results came from</div>' + bars({ parts: M.parts }) + '</div>' : '';
     var open = M.open.length ? '<p class="pl-note">' + M.open.length + ' more ' + (M.open.length === 1 ? 'play is' : 'plays are') + ' still running (' + M.open.map(function (o) { return esc(o.sym); }).join(', ') + '). Each gets its lesson here the evening it finishes.</p>' : '';

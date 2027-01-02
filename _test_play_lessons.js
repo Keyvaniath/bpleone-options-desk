@@ -20,7 +20,7 @@ ok(M.done.length === 2 && M.wins === 1 && M.losses === 1 && M.usd === 3147, 'cou
 ok(M.done[0].sym === 'AMD', 'newest finish first');
 ok(M.open.map(o => o.sym).join() === 'DIA,AAPL', 'still-running plays listed');
 const el = { innerHTML: '' }; L.render(el, M); const h = el.innerHTML;
-ok(/2<\/b> finished paper plays/.test(h) && /1 won/.test(h) && /Where all the results came from/.test(h), 'summary');
+ok(/2<\/b> finished paper trades: 1 paper play and 1 daily pick/.test(h) && /1 won/.test(h) && /Where all the results came from/.test(h), 'summary');
 ok(/The idea/.test(h) && /What the stock did/.test(h) && /What the option did/.test(h) && /Why/.test(h) && /Takeaway:/.test(h), 'every card tells the story in order');
 ok(/bounce likely to fade/.test(h), 'SPY signal explained in plain words');
 ok(/Paper practice only/.test(h) && /not advice/i.test(h), 'practice wording');
