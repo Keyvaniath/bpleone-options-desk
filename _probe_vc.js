@@ -1,15 +1,15 @@
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch();
-  const pages = ['https://options.bpleone.com/index.html', 'https://options.bpleone.com/ta-pick.html', 'https://options.bpleone.com/week.html', 'https://options.bpleone.com/options-today.html', 'https://options.bpleone.com/open-plays.html', 'https://options.bpleone.com/working.html', 'https://betting.bpleone.com/index.html'];
-  for (const u of pages) {
-    const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  for (const [w, tag] of [[390, 'p'], [1280, 'd']]) {
+    const ctx = await b.newContext({ viewport: { width: w, height: 900 } });
     await ctx.addInitScript(() => { try { localStorage.setItem('tour_seen_v1', '1'); localStorage.setItem('bpleone_no_track', '1'); } catch (e) {} });
     const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e.message).slice(0, 120)));
-    await pg.goto(u, { waitUntil: 'networkidle' }).catch(() => null); await pg.waitForTimeout(8000);
-    const t = await pg.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
-    const hits = (t.match(/.{0,70}(closed|holiday|New Year|Jan(uary)? 1\b|Jan 4|2027|Dec 31|Week of|This week|last week).{0,70}/gi) || []).slice(0, 8);
-    console.log('PAGE ' + u + ' ERRS=' + JSON.stringify(errs) + ' HITS=' + JSON.stringify(hits));
+    const r = await pg.goto('https://options.bpleone.com/working.html?v=' + Date.now(), { waitUntil: 'networkidle' }); await pg.waitForTimeout(6000);
+    const o = await pg.evaluate(() => { const s = [...document.scripts].map(x => x.getAttribute('src') || '').find(x => /working-yet/.test(x)); const c = document.querySelector('#rule-plays'); return { src: s, over: document.documentElement.scrollWidth - innerWidth, plays: c ? c.innerText.replace(/\s+/g, ' ').slice(0, 700) : 'missing' }; });
+    console.log('PAGE ' + tag + ' status=' + (r && r.status()) + ' ' + JSON.stringify(o) + ' ERRS=' + JSON.stringify(errs));
+    const e = await pg.$('#rule-plays'); if (e) await e.screenshot({ path: '/tmp/shots/wy-' + tag + '.jpg', type: 'jpeg', quality: 60 });
+    await ctx.close();
   }
   await b.close();
 })();
